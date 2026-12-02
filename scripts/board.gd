@@ -30,17 +30,19 @@ const HOLD_TEX := {
 	LevelState.ORANGE: preload("res://assets/blocks/hold_orange.png"),
 	LevelState.HOLD_WILD: preload("res://assets/blocks/hold_wild.png"),
 }
-const LINK_COLOR := {
-	LevelState.OFF: Color("6d6d7d"),
-	LevelState.YELLOW: Color("d9a640"),
-	LevelState.GREEN: Color("5fb544"),
-	LevelState.BLUE: Color("3f9a8f"),
-	LevelState.PURPLE: Color("8a74d8"),
-	LevelState.PINK: Color("d56d9b"),
-	LevelState.ORANGE: Color("d98c45"),
-	LevelState.HOLD_WILD: Color("8f7fd0"),
+## "Grout" filling the gap between a hold and the blocks it holds: a darker
+## shade of the block's own colour (the colour of each sprite's outline).
+const GROUT_COLOR := {
+	LevelState.OFF: Color8(70, 70, 82),
+	LevelState.YELLOW: Color8(173, 152, 118),
+	LevelState.GREEN: Color8(121, 154, 101),
+	LevelState.BLUE: Color8(92, 141, 138),
+	LevelState.PURPLE: Color8(133, 116, 171),
+	LevelState.PINK: Color8(172, 102, 130),
+	LevelState.ORANGE: Color8(179, 131, 92),
 }
-const LINK_OUTLINE := Color(0.06, 0.06, 0.12, 0.9)
+const BLOCK_EDGE := 12   # blocks' straight edges run from 12px to 84px along each side
+const HOLD_INSET := 8    # holds are drawn 8px smaller on every side
 const EYE_COLOR := Color("1d1b26")
 
 var state: LevelState
@@ -185,27 +187,43 @@ func _draw() -> void:
 		_draw_hover()
 
 
-## Clamps along each hold's straight lines, from the hold to every held block.
+## Fills the gap between each held block and the next tile back towards its
+## hold, like grout between floor tiles.
 func _draw_links() -> void:
 	for i in state.lock_map.size():
-		var lock := state.lock_map[i]
-		if lock == LevelState.NO_LOCK:
+		if state.lock_map[i] == LevelState.NO_LOCK:
 			continue
 		var p := state.cell(i)
-		var from := state.cell(state.lock_from[i])
-		var back := p + (from - p).sign()  # one cell back towards the hold
+		var back := p + (state.cell(state.lock_from[i]) - p).sign()  # one cell towards the hold
 		var j := state.idx(back)
-		if state.id_map[j] != LevelState.EMPTY:
-			_draw_link(_vis[state.id_map[i]], _vis[state.id_map[j]], LINK_COLOR[lock])
+		if state.id_map[j] == LevelState.EMPTY:
+			continue
+		var inset := HOLD_INSET if state.hold_map[j] != LevelState.EMPTY else 0
+		_draw_grout(_vis[state.id_map[i]], _vis[state.id_map[j]], inset, GROUT_COLOR[state.color_map[i]])
 
 
-func _draw_link(a: Vector2, b: Vector2, col: Color) -> void:
-	var mid := (a + b) * 0.5 + Vector2(TILE, TILE) * 0.5
-	var horizontal := absf(a.x - b.x) > absf(a.y - b.y)
-	var size := Vector2(7, 4) * ART_PX if horizontal else Vector2(4, 7) * ART_PX
-	var r := Rect2(mid - size * 0.5, size)
-	draw_rect(r, LINK_OUTLINE)
-	draw_rect(r.grow(-ART_PX), col)
+## Fills the space between tile `a` and tile `b` (whose drawn edge is inset by
+## `b_inset` pixels) across the full straight part of their facing edges.
+func _draw_grout(a: Vector2, b: Vector2, b_inset: int, col: Color) -> void:
+	var r: Rect2
+	if absf(a.x - b.x) > absf(a.y - b.y):
+		var left := a if a.x < b.x else b
+		var right := b if a.x < b.x else a
+		var l_inset := b_inset if left == b else 0
+		var r_inset := b_inset if right == b else 0
+		var x0 := left.x + TILE - l_inset
+		var x1 := right.x + r_inset
+		r = Rect2(x0, a.y + BLOCK_EDGE, x1 - x0, TILE - BLOCK_EDGE * 2)
+	else:
+		var top := a if a.y < b.y else b
+		var bottom := b if a.y < b.y else a
+		var t_inset := b_inset if top == b else 0
+		var b_in := b_inset if bottom == b else 0
+		var y0 := top.y + TILE - t_inset
+		var y1 := bottom.y + b_in
+		r = Rect2(a.x + BLOCK_EDGE, y0, TILE - BLOCK_EDGE * 2, y1 - y0)
+	if r.size.x > 0 and r.size.y > 0:
+		draw_rect(r, col)
 
 
 ## A bright frame around the finished goal chain.
