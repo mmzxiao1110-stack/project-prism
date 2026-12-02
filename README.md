@@ -13,6 +13,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - **Top bar:** level name, **Edit / Play** switch, New, Open, Save, Undo and Redo.
 - **Play** (Tab) tests the level with the real rules. Stop (Esc) brings you back to exactly what you built.
 - Your work is autosaved, and the last level you had open comes back when you relaunch. Saved levels are listed under **Open**, where you can also copy a level to the clipboard as text or paste one in.
+- **Open → Puzzles** lists the puzzles that ship with the game (`levels/`). If a level has a known solution, play mode shows a **Show solution** button that plays it out step by step. Editing a level removes its stored solution, since the solution may no longer work.
 
 ### Shortcuts
 | Editor | |
@@ -56,6 +57,33 @@ Levels are JSON. The board is stored as two number matrices, one for blocks and 
 ```
 
 They're saved in Godot's user folder (`user://levels`). The Open dialog shows the full path.
+
+## Prism Lab (simulations)
+`tools/prism_lab/` is a fast C++ copy of the game rules for designing puzzles:
+
+```bash
+g++ -O2 -std=c++17 -o prism_lab tools/prism_lab/prism_lab.cpp
+```
+
+```bash
+./prism_lab solve levels/some-level.json
+```
+
+```bash
+./prism_lab generate out.json 1 600 10 10 3
+```
+
+```bash
+./prism_lab improve out.json better.json 2 600 1500000
+```
+
+- **solve** finds the optimal solution: the fewest pushes and colour shifts. It prints the keys to press, how many separate decisions the solution needs, and how many board positions it searched.
+- **generate** runs a simulated-annealing search that builds random levels with walls (OFF holds braced by OFF blocks on every side, so they can't move). It solves each candidate, mutates the hardest, and keeps going for the given number of seconds. Arguments: output file, seed, seconds, width, height, colours. Difficulty is scored mainly by decisions: one long push of the same block counts once. Using colour shifts and pushing holds earns a bonus.
+- **improve** keeps refining an existing level the same way.
+
+Two checks keep the lab honest:
+- **`tools/prism_lab/fuzz_parity.sh <godot>`** plays random keys on random levels in both the lab and the real game, and compares every board.
+- **`godot --headless --path . --script res://tools/prism_lab/verify_solutions.gd`** replays the stored solution of every puzzle in `levels/` through the real game.
 
 ## Code
 - `scripts/editor.gd`: the editor and play-test UI (main scene).

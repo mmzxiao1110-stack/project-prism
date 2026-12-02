@@ -27,6 +27,8 @@ var _stroke_erase := false
 var _stroke_last := Vector2i(-1, -1)
 var _autosave_timer := 0.0
 
+var solution_btn: Button
+var _autoplay: Tween
 var play_state: LevelState
 var play_undo: Array[Dictionary] = []
 var won := false
@@ -118,6 +120,7 @@ func _push_undo() -> void:
 	if edit_undo.size() > 300:
 		edit_undo.pop_front()
 	edit_redo.clear()
+	level.erase("solution")  # an edited level may no longer match its solution
 
 
 func edit_undo_action() -> void:
@@ -261,6 +264,7 @@ func _end_stroke() -> void:
 	if level != _stroke_before:
 		edit_undo.append(_stroke_before)
 		edit_redo.clear()
+		level.erase("solution")
 		_level_changed()
 	_stroke_before = {}
 
@@ -413,6 +417,8 @@ func _set_mode(m: int) -> void:
 	play_actions.visible = playing
 	play_goal.visible = playing
 	name_edit.editable = not playing
+	_stop_autoplay()
+	solution_btn.visible = playing and level.has("solution")
 	win_overlay.visible = false
 	board.edit_mode = not playing
 	board.hover_cell = Vector2i(-1, -1)
@@ -472,6 +478,37 @@ func play_undo_action() -> void:
 	win_overlay.visible = false
 	board.on_state_changed(false)
 	_update_status()
+
+
+## Plays the level's stored solution from the start, one step at a time.
+func toggle_solution() -> void:
+	if _autoplay and _autoplay.is_running():
+		_stop_autoplay()
+		return
+	_set_mode(Mode.PLAY)
+	solution_btn.text = "Stop solution"
+	_autoplay = create_tween()
+	for k in str(level.get("solution", "")):
+		_autoplay.tween_interval(0.36 if k == "E" else 0.17)
+		_autoplay.tween_callback(_autoplay_step.bind(k))
+	_autoplay.tween_callback(func(): solution_btn.text = "Show solution")
+
+
+func _autoplay_step(k: String) -> void:
+	match k:
+		"E": _play_interact()
+		"U": _play_move(Vector2i.UP)
+		"D": _play_move(Vector2i.DOWN)
+		"L": _play_move(Vector2i.LEFT)
+		"R": _play_move(Vector2i.RIGHT)
+
+
+func _stop_autoplay() -> void:
+	if _autoplay:
+		_autoplay.kill()
+		_autoplay = null
+	if solution_btn:
+		solution_btn.text = "Show solution"
 
 
 ## Restart is itself undoable.
@@ -560,6 +597,8 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 
 
 func _handle_play_key(k: InputEventKey) -> bool:
+	if _autoplay and _autoplay.is_running() and k.keycode != KEY_ESCAPE:
+		return true
 	match k.keycode:
 		KEY_ESCAPE:
 			if not k.echo:
@@ -701,6 +740,12 @@ func _fill_goal_display() -> void:
 
 func open_levels() -> void:
 	_clear(open_list)
+	var bundled := LevelData.list_bundled()
+	if not bundled.is_empty():
+		open_list.add_child(_section_label("PUZZLES"))
+		for info in bundled:
+			open_list.add_child(_level_row(info, true))
+		open_list.add_child(_section_label("YOUR LEVELS"))
 	var levels := LevelData.list()
 	if levels.is_empty():
 		var empty := _label("No saved levels yet.\nPress Save (Ctrl+S) to keep the level you're building.", 16, UITheme.MUTED)
@@ -709,11 +754,11 @@ func open_levels() -> void:
 		empty.custom_minimum_size.y = 140
 		open_list.add_child(empty)
 	for info in levels:
-		open_list.add_child(_level_row(info))
+		open_list.add_child(_level_row(info, false))
 	open_dialog.visible = true
 
 
-func _level_row(info: Dictionary) -> Control:
+func _level_row(info: Dictionary, bundled: bool) -> Control:
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", UITheme.box(Color(0, 0, 0, 0.22), 10, Color(UITheme.BORDER, 0.6), 1, Vector4(16, 10, 10, 10)))
 	var h := HBoxContainer.new()
@@ -724,7 +769,7 @@ func _level_row(info: Dictionary) -> Control:
 	text.add_theme_constant_override("separation", 0)
 	h.add_child(text)
 	text.add_child(_label(str(info["name"]), 18, UITheme.TEXT))
-	var when := Time.get_datetime_string_from_unix_time(int(info["modified"]), true)
+	var when := "comes with the game" if bundled else Time.get_datetime_string_from_unix_time(int(info["modified"]), true)
 	text.add_child(_label("%d × %d  ·  %d colours  ·  %s" % [info["width"], info["height"], info["colors"], when], 13, UITheme.MUTED))
 	var open_b := _button("Open", func(): _open_file(info["path"]))
 	open_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -739,7 +784,8 @@ func _level_row(info: Dictionary) -> Control:
 		LevelData.delete(info["path"])
 		open_levels()
 		_toast("Deleted “%s”" % info["name"]))
-	h.add_child(del)
+	if not bundled:
+		h.add_child(del)
 	return row
 
 
@@ -920,6 +966,9 @@ func _build_top_bar(root: Control) -> void:
 	play_actions.add_theme_constant_override("separation", 8)
 	play_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(play_actions)
+	solution_btn = _button("Show solution", toggle_solution, "Watch a known solution play out")
+	solution_btn.add_theme_color_override("font_color", UITheme.SPECIAL)
+	play_actions.add_child(solution_btn)
 	play_actions.add_child(_button("↶  Undo", play_undo_action, "Undo a move   [Z]"))
 	play_actions.add_child(_button("Restart", play_restart, "Restart the level   [R]"))
 	play_actions.add_child(_button("■  Stop", func(): _set_mode(Mode.EDIT), "Back to the editor   [Esc]"))
@@ -1056,7 +1105,7 @@ func _build_open_dialog(root: Control) -> void:
 	var box := _dialog_box(open_dialog, 640)
 	var head := HBoxContainer.new()
 	box.add_child(head)
-	var title := _label("Your levels", 28, UITheme.TEXT)
+	var title := _label("Open a level", 28, UITheme.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(_button("✕", func(): open_dialog.visible = false, "Close   [Esc]"))
