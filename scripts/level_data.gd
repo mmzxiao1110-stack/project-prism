@@ -1,0 +1,191 @@
+class_name LevelData
+extends RefCounted
+## Editor levels: creating, resizing, saving and loading.
+##
+## A level is a Dictionary that saves as JSON. The board is two number
+## matrices (one row per line), -1 meaning empty:
+##   {
+##     "name": "My level", "width": 16, "height": 10,
+##     "colors": 3,              # colours in the cycle (1..6), not counting OFF
+##     "player": [8, 5],         # start cell, [-1, -1] if not placed
+##     "goal": [1, 2, 3],        # the chain to build (colour numbers)
+##     "blocks": [[-1, 0, 2, ...], ...],   # block colour per cell
+##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
+##   }
+## Colour numbers: 0 off, 1 yellow, 2 green, 3 blue, 4 purple, 5 pink, 6 orange.
+
+const LEVEL_DIR := "user://levels"
+const AUTOSAVE_PATH := "user://autosave.json"
+const SETTINGS_PATH := "user://settings.cfg"
+const MIN_W := 4
+const MAX_W := 24
+const MIN_H := 3
+const MAX_H := 14
+const MAX_GOAL := 10
+
+
+static func create(w := 16, h := 10, colors := 3) -> Dictionary:
+	return {
+		"name": "Untitled",
+		"width": w,
+		"height": h,
+		"colors": colors,
+		"player": [w / 2, h / 2],
+		"goal": [],
+		"blocks": matrix(w, h, -1),
+		"holds": matrix(w, h, -1),
+	}
+
+
+static func matrix(w: int, h: int, value: int) -> Array:
+	var rows := []
+	for y in h:
+		var row := []
+		row.resize(w)
+		row.fill(value)
+		rows.append(row)
+	return rows
+
+
+static func copy(level: Dictionary) -> Dictionary:
+	return level.duplicate(true)
+
+
+## A copy of `level` at a new size. Content stays anchored to the top-left.
+static func resized(level: Dictionary, w: int, h: int) -> Dictionary:
+	var out := copy(level)
+	out["width"] = w
+	out["height"] = h
+	for key in ["blocks", "holds"]:
+		var m := matrix(w, h, -1)
+		var old: Array = level[key]
+		for y in mini(h, int(level["height"])):
+			for x in mini(w, int(level["width"])):
+				m[y][x] = old[y][x]
+		out[key] = m
+	var p: Array = out["player"]
+	if int(p[0]) >= w or int(p[1]) >= h:
+		out["player"] = [-1, -1]
+	return out
+
+
+# ------------------------------------------------------------------- JSON
+
+## Pretty JSON with each matrix row on one line, so saved files are readable.
+static func to_json(level: Dictionary) -> String:
+	var lines := ["{"]
+	lines.append('\t"name": %s,' % JSON.stringify(str(level["name"])))
+	for key in ["width", "height", "colors"]:
+		lines.append('\t"%s": %d,' % [key, int(level[key])])
+	lines.append('\t"player": %s,' % JSON.stringify(level["player"]))
+	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
+	for key in ["blocks", "holds"]:
+		lines.append('\t"%s": [' % key)
+		var rows: Array = level[key]
+		for y in rows.size():
+			var cells := []
+			for v in rows[y]:
+				cells.append("%3d" % int(v))
+			lines.append("\t\t[%s]%s" % [", ".join(cells), "," if y < rows.size() - 1 else ""])
+		lines.append("\t]%s" % ("," if key == "blocks" else ""))
+	lines.append("}")
+	return "\n".join(lines)
+
+
+## Parses and validates a level. Returns {} if the text isn't a valid level.
+static func from_json(text: String) -> Dictionary:
+	var data = JSON.parse_string(text)
+	if typeof(data) != TYPE_DICTIONARY:
+		return {}
+	var w := clampi(int(data.get("width", 0)), MIN_W, MAX_W)
+	var h := clampi(int(data.get("height", 0)), MIN_H, MAX_H)
+	if not data.has("blocks") or not data.has("holds"):
+		return {}
+	var level := create(w, h, clampi(int(data.get("colors", 3)), 1, LevelState.MAX_COLORS))
+	level["name"] = str(data.get("name", "Untitled"))
+	for key in ["blocks", "holds"]:
+		var src = data[key]
+		if typeof(src) != TYPE_ARRAY:
+			return {}
+		for y in mini(h, src.size()):
+			if typeof(src[y]) != TYPE_ARRAY:
+				return {}
+			for x in mini(w, src[y].size()):
+				level[key][y][x] = int(src[y][x])
+	var p = data.get("player", [-1, -1])
+	if typeof(p) == TYPE_ARRAY and p.size() == 2:
+		level["player"] = [int(p[0]), int(p[1])]
+	var goal := []
+	for c in data.get("goal", []):
+		goal.append(int(c))
+	level["goal"] = goal
+	return level
+
+
+# ------------------------------------------------------------------ files
+
+static func slug(name: String) -> String:
+	var s := ""
+	for ch in name.strip_edges().to_lower():
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+			s += ch
+		elif not s.ends_with("-"):
+			s += "-"
+	s = s.trim_prefix("-").trim_suffix("-")
+	return s if s != "" else "untitled"
+
+
+static func save(level: Dictionary) -> String:
+	DirAccess.make_dir_recursive_absolute(LEVEL_DIR)
+	var path := "%s/%s.json" % [LEVEL_DIR, slug(str(level["name"]))]
+	_write(path, to_json(level))
+	return path
+
+
+static func load_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	return from_json(FileAccess.get_file_as_string(path))
+
+
+static func delete(path: String) -> void:
+	DirAccess.remove_absolute(path)
+
+
+## Saved levels, newest first: [{path, name, width, height, colors, modified}]
+static func list() -> Array:
+	var out := []
+	var dir := DirAccess.open(LEVEL_DIR)
+	if dir == null:
+		return out
+	for f in dir.get_files():
+		if not f.ends_with(".json"):
+			continue
+		var path := "%s/%s" % [LEVEL_DIR, f]
+		var level := load_file(path)
+		if level.is_empty():
+			continue
+		out.append({
+			"path": path,
+			"name": level["name"],
+			"width": level["width"],
+			"height": level["height"],
+			"colors": level["colors"],
+			"modified": FileAccess.get_modified_time(path),
+		})
+	out.sort_custom(func(a, b): return a["modified"] > b["modified"])
+	return out
+
+
+static func autosave(level: Dictionary) -> void:
+	_write(AUTOSAVE_PATH, to_json(level))
+
+
+static func load_autosave() -> Dictionary:
+	return load_file(AUTOSAVE_PATH)
+
+
+static func _write(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(text)

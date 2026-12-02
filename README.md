@@ -1,50 +1,67 @@
 # Project Prism
 
-A colour-cycling block puzzle in the style of Baba Is You. Built with **Godot 4.7.2**.
-Open the folder in Godot and press F5 to play.
+A colour-cycling block puzzle game with a built-in level editor, made with **Godot 4.7.2**.
+Open the folder in Godot and press F5. The game opens straight into the editor.
 
-## Controls
-| Key | Action |
+## The editor
+- **Left panel:** your brushes. The player start, a block for each colour (including OFF), a hold for each colour, the wild hold and the eraser. Left-click or drag to paint; right-click or drag to erase.
+- **Right panel:**
+  - **Colours:** how many colours blocks cycle through, from 1 to 6, with a preview of the cycle.
+  - **Goal chain:** the order players must line blocks up in.
+  - **Board size:** width 4 to 24, height 3 to 14.
+  - **View:** grid on/off and the background preset.
+- **Top bar:** level name, **Edit / Play** switch, New, Open, Save, Undo and Redo.
+- **Play** (Tab) tests the level with the real rules. Stop (Esc) brings you back to exactly what you built.
+- Your work is autosaved, and the last level you had open comes back when you relaunch. Saved levels are listed under **Open**, where you can also copy a level to the clipboard as text or paste one in.
+
+### Shortcuts
+| Editor | |
 | --- | --- |
-| WASD / Arrow keys | Move (and push blocks) |
+| P / X / H | Player, eraser, wild hold |
+| 1–7 / Shift+1–7 | Blocks / holds (1 = OFF) |
+| [ ] | Previous / next brush |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+S, Ctrl+O, Ctrl+N | Save, open, new |
+| Tab | Play / stop |
+| G | Grid on / off |
+
+| Playing | |
+| --- | --- |
+| WASD / Arrows | Move and push |
 | E / Space | Shift every free block to its next colour |
-| Z / Backspace | Undo (hold to repeat). There's also a button. |
-| R | Restart. You can undo a restart. |
-| Esc | Level select |
-| Enter | Next level (after solving) |
+| Z | Undo |
+| R | Restart (undoable) |
+| Esc | Back to the editor |
 
 ## Rules
-- Every level fills the whole screen with grid, and the edge of the screen is the border.
-- Blocks cycle **off → yellow → green → blue → off …** each time you press E. Every free block changes at once.
-- Coloured blocks can be pushed, and a row of them pushes together. **Off** blocks are solid: you can't push them or walk through them.
-- **Hold blocks** (smaller, with a riveted frame) never move or change. A hold reaches out in straight lines, **like a rook in chess**: in each of the 4 directions, the unbroken row of blocks starting right next to it takes the hold's colour and stops cycling. Lines never turn corners. If two holds reach the same block, the nearest one wins.
-- A **wild hold** (four colours) freezes the blocks in its lines at whatever colour they had when they arrived.
+- Blocks cycle **off → colour 1 → … → colour N → off** each time you press E (N = 1 to 6, set per level). Colours come in this order: yellow, green, blue, purple, pink, orange. Every free block changes at once.
+- Coloured blocks **and holds** can be pushed, and a row of them pushes together. **Off** blocks are solid.
+- A **hold** never changes colour. It reaches out in straight lines, **like a rook in chess**: in each of the 4 directions, the unbroken row of blocks starting right next to it takes the hold's colour and stops cycling. Lines never turn corners. If two holds reach the same block, the closer one wins.
+- A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
 - A block pushed out of a hold's line keeps its colour until the next E.
-- **Goal:** the GOAL chain at the top of the screen must be built on the board: blocks side by side, reading left to right along a row or top to bottom down a column.
-- **Walls** are off blocks lined up with an off hold (put the hold at the end, or in the middle for a T). Blocks can touch walls freely, but a block pushed onto the end of a wall's line becomes part of the wall.
+- **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
+- The edge of the board is a wall.
 
-## Making levels
-Levels live in `scripts/levels.gd`. Each one is a 16 × 10 grid of characters:
+## Level files
+Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` off, `1` yellow, `2` green, `3` blue, `4` purple, `5` pink, `6` orange; `100` is the wild hold.
 
-```
-.  floor          P  player start     -  void (not part of the board)
-#  off block      y g b  yellow / green / blue block
-O  off hold       Y G B  yellow / green / blue hold     W  wild hold
-```
-
-`"goal": "ygb"` means a yellow, green and blue block in that order. `"solution"` is a known solution (`U D L R` = move, `E` = interact).
-
-Inside the game the board is stored as number matrices (`scripts/level_state.gd`). Each grid cell has a hidden number per layer: floor or void, hold colour, block colour, block id and lock state.
-
-Check that every level still works. This replays each stored solution through the real game rules, and searches for a solution when none is stored:
-
-```bash
-godot --headless --path . --script res://tools/solve_levels.gd
+```json
+{
+	"name": "My level", "width": 16, "height": 10, "colors": 3,
+	"player": [8, 5],
+	"goal": [1, 2, 3],
+	"blocks": [[ -1,  0,  2, ...], ...],
+	"holds":  [[ -1, -1, 100, ...], ...]
+}
 ```
 
-## Layout
-- `scripts/level_state.gd`: the rules. Pure logic, used by the game, undo and the solver.
-- `scripts/board.gd`: draws the board and animates it.
-- `scripts/main.gd`: input, undo history, HUD, win screen, level select and saved progress.
-- `shaders/dream_waves.gdshader`: the slow animated background.
-- `assets/blocks/`: block and hold sprites. `assets/ui/`: grid art.
+They're saved in Godot's user folder (`user://levels`). The Open dialog shows the full path.
+
+## Code
+- `scripts/editor.gd`: the editor and play-test UI (main scene).
+- `scripts/level_state.gd`: the rules. The board is held as number matrices.
+- `scripts/level_data.gd`: creating, resizing, saving and loading levels.
+- `scripts/board.gd`: draws and animates the board.
+- `scripts/pixel_sky.gd` + `shaders/pixel_sky.gdshader`: the animated background, ported from the Tesella background pack, with its 7 colour presets.
+- `scripts/ui_theme.gd`: the editor's look.
+- `assets/`: block, hold and UI sprites.

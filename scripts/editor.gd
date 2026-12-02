@@ -1,0 +1,1252 @@
+extends Node2D
+## Project Prism level editor. The game opens straight into it.
+##
+## Edit mode: paint blocks, holds and the player start onto the grid, set the
+## number of colours, the board size and the goal chain, then press Play to
+## test the level. Play mode hides the panels and runs the real rules.
+
+const TOP_H := 76.0
+const LEFT_W := 250.0
+const RIGHT_W := 340.0
+const STATUS_H := 40.0
+const GAP := 18.0
+const ICON_PLAYER := preload("res://assets/ui/icon_player.png")
+const ICON_ERASE := preload("res://assets/ui/icon_erase.png")
+
+enum Mode { EDIT, PLAY }
+
+var mode := Mode.EDIT
+var level: Dictionary                 # the level being edited (see LevelData)
+var edit_state: LevelState            # preview of `level`
+var edit_undo: Array[Dictionary] = []
+var edit_redo: Array[Dictionary] = []
+var tools: Array[Dictionary] = []
+var tool_index := 1
+var _stroke_before := {}               # level before the current paint stroke
+var _stroke_erase := false
+var _stroke_last := Vector2i(-1, -1)
+var _autosave_timer := 0.0
+
+var play_state: LevelState
+var play_undo: Array[Dictionary] = []
+var won := false
+
+var sky: PixelSky
+var board: Board
+var board_area: Control
+var name_edit: LineEdit
+var edit_btn: Button
+var play_btn: Button
+var file_actions: HBoxContainer
+var play_actions: HBoxContainer
+var play_goal: HBoxContainer
+var left_panel: PanelContainer
+var right_panel: PanelContainer
+var tool_grid_root: VBoxContainer
+var tool_buttons: Array[Button] = []
+var colors_value: Label
+var cycle_preview: HBoxContainer
+var goal_chain: HBoxContainer
+var goal_add: HFlowContainer
+var width_value: Label
+var height_value: Label
+var grid_toggle: CheckButton
+var bg_option: OptionButton
+var status_left: Label
+var status_right: Label
+var toast: PanelContainer
+var toast_label: Label
+var toast_tween: Tween
+var open_dialog: Control
+var open_list: VBoxContainer
+var win_overlay: Control
+
+
+func _ready() -> void:
+	RenderingServer.set_default_clear_color(UITheme.BG)
+	var bg_layer := CanvasLayer.new()
+	bg_layer.layer = -10
+	add_child(bg_layer)
+	sky = PixelSky.new()
+	bg_layer.add_child(sky)
+
+	board = Board.new()
+	add_child(board)
+	_build_ui()
+	_load_settings()
+
+	level = LevelData.load_autosave()
+	if level.is_empty():
+		level = LevelData.create()
+	_rebuild_tools()
+	_level_changed(false)
+	_select_tool(1)
+	get_viewport().size_changed.connect(_layout)
+	_set_mode(Mode.EDIT)
+
+
+func _process(delta: float) -> void:
+	if _autosave_timer > 0.0:
+		_autosave_timer -= delta
+		if _autosave_timer <= 0.0:
+			LevelData.autosave(level)
+
+
+# ====================================================================== EDIT
+
+## Call after `level` changes. Rebuilds the preview and refreshes the panels.
+func _level_changed(autosave := true) -> void:
+	edit_state = LevelState.from_level(level)
+	if mode == Mode.EDIT:
+		board.set_state(edit_state, true)
+	if name_edit.text != str(level["name"]):
+		name_edit.text = str(level["name"])
+	colors_value.text = str(int(level["colors"]))
+	width_value.text = str(int(level["width"]))
+	height_value.text = str(int(level["height"]))
+	_refresh_cycle_preview()
+	_refresh_goal()
+	_update_status()
+	_layout()
+	if autosave:
+		_autosave_timer = 0.6
+
+
+## Saves an undo point before changing the level.
+func _push_undo() -> void:
+	edit_undo.append(LevelData.copy(level))
+	if edit_undo.size() > 300:
+		edit_undo.pop_front()
+	edit_redo.clear()
+
+
+func edit_undo_action() -> void:
+	if edit_undo.is_empty():
+		_toast("Nothing to undo")
+		return
+	edit_redo.append(LevelData.copy(level))
+	var colors_before := int(level["colors"])
+	level = edit_undo.pop_back()
+	_after_history_jump(colors_before)
+
+
+func edit_redo_action() -> void:
+	if edit_redo.is_empty():
+		_toast("Nothing to redo")
+		return
+	edit_undo.append(LevelData.copy(level))
+	var colors_before := int(level["colors"])
+	level = edit_redo.pop_back()
+	_after_history_jump(colors_before)
+
+
+func _after_history_jump(colors_before: int) -> void:
+	if int(level["colors"]) != colors_before:
+		_rebuild_tools()
+	_level_changed()
+
+
+func new_level() -> void:
+	_push_undo()
+	level = LevelData.create(int(level["width"]), int(level["height"]), int(level["colors"]))
+	_level_changed()
+	_toast("New level  ·  Ctrl+Z brings the old one back")
+
+
+func save_level() -> void:
+	if str(level["name"]).strip_edges() == "":
+		level["name"] = "Untitled"
+		name_edit.text = "Untitled"
+	LevelData.save(level)
+	LevelData.autosave(level)
+	_toast("Saved “%s”" % level["name"])
+
+
+func _on_name_changed(text: String) -> void:
+	level["name"] = text
+	_autosave_timer = 0.6
+
+
+func set_colors(n: int) -> void:
+	n = clampi(n, 1, LevelState.MAX_COLORS)
+	if n == int(level["colors"]):
+		return
+	_push_undo()
+	level["colors"] = n
+	# Goal colours that no longer exist can't be built any more.
+	level["goal"] = level["goal"].filter(func(c): return int(c) <= n)
+	_rebuild_tools()
+	_level_changed()
+
+
+func resize_board(w: int, h: int) -> void:
+	w = clampi(w, LevelData.MIN_W, LevelData.MAX_W)
+	h = clampi(h, LevelData.MIN_H, LevelData.MAX_H)
+	if w == int(level["width"]) and h == int(level["height"]):
+		return
+	_push_undo()
+	level = LevelData.resized(level, w, h)
+	_level_changed()
+
+
+func add_goal(color: int) -> void:
+	if level["goal"].size() >= LevelData.MAX_GOAL:
+		_toast("Goal chains can be up to %d blocks long" % LevelData.MAX_GOAL)
+		return
+	_push_undo()
+	level["goal"].append(color)
+	_level_changed()
+
+
+func remove_goal(index: int) -> void:
+	_push_undo()
+	level["goal"].remove_at(index)
+	_level_changed()
+
+
+func clear_goal() -> void:
+	if level["goal"].is_empty():
+		return
+	_push_undo()
+	level["goal"] = []
+	_level_changed()
+
+
+# -------------------------------------------------------------- painting
+
+func _on_board_input(event: InputEvent) -> void:
+	if mode != Mode.EDIT:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT and mb.button_index != MOUSE_BUTTON_RIGHT:
+			return
+		if mb.pressed:
+			get_viewport().gui_release_focus()
+			_stroke_before = LevelData.copy(level)
+			_stroke_erase = mb.button_index == MOUSE_BUTTON_RIGHT
+			_stroke_last = Vector2i(-1, -1)
+			_paint_to(_cell_at(mb.position))
+		elif not _stroke_before.is_empty():
+			_end_stroke()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		var c := _cell_at(mm.position)
+		board.hover_cell = c
+		_update_status()
+		if not _stroke_before.is_empty() and mm.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT):
+			_paint_to(c)
+
+
+func _cell_at(local_pos: Vector2) -> Vector2i:
+	return board.cell_at(local_pos + board_area.position)
+
+
+## Paints every cell on the line from the last painted cell to `c`, so fast
+## drags don't leave gaps.
+func _paint_to(c: Vector2i) -> void:
+	var cells: Array[Vector2i] = [c]
+	if _stroke_last.x >= 0 and tools[tool_index]["kind"] != "player":
+		cells = _line(_stroke_last, c)
+	var changed := false
+	for cell in cells:
+		changed = _apply_tool(cell) or changed
+	_stroke_last = c
+	if changed:
+		edit_state = LevelState.from_level(level)
+		board.set_state(edit_state, true)
+
+
+func _end_stroke() -> void:
+	if level != _stroke_before:
+		edit_undo.append(_stroke_before)
+		edit_redo.clear()
+		_level_changed()
+	_stroke_before = {}
+
+
+func _apply_tool(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x >= int(level["width"]) or c.y >= int(level["height"]):
+		return false
+	var blocks: Array = level["blocks"]
+	var holds: Array = level["holds"]
+	var is_player: bool = int(level["player"][0]) == c.x and int(level["player"][1]) == c.y
+	var t := tools[tool_index]
+	var kind: String = "erase" if _stroke_erase else t["kind"]
+	match kind:
+		"erase":
+			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1:
+				return false
+			blocks[c.y][c.x] = -1
+			holds[c.y][c.x] = -1
+		"player":
+			if is_player:
+				return false
+			level["player"] = [c.x, c.y]
+			blocks[c.y][c.x] = -1
+			holds[c.y][c.x] = -1
+		"block":
+			if is_player or (blocks[c.y][c.x] == t["color"] and holds[c.y][c.x] == -1):
+				return false
+			blocks[c.y][c.x] = t["color"]
+			holds[c.y][c.x] = -1
+		"hold":
+			if is_player or (holds[c.y][c.x] == t["color"] and blocks[c.y][c.x] == -1):
+				return false
+			holds[c.y][c.x] = t["color"]
+			blocks[c.y][c.x] = -1
+	return true
+
+
+func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var d := (b - a).abs()
+	var s := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+	var err := d.x - d.y
+	var p := a
+	while true:
+		out.append(p)
+		if p == b:
+			break
+		var e2 := err * 2
+		if e2 > -d.y:
+			err -= d.y
+			p.x += s.x
+		if e2 < d.x:
+			err += d.x
+			p.y += s.y
+	return out
+
+
+# ----------------------------------------------------------------- tools
+
+func _rebuild_tools() -> void:
+	var prev_kind: String = tools[tool_index]["kind"] if tool_index < tools.size() else "block"
+	var prev_color: int = tools[tool_index]["color"] if tool_index < tools.size() else 1
+	var n := int(level["colors"])
+	tools.clear()
+	tools.append({"kind": "player", "color": -1, "name": "Player start", "key": "P", "tex": ICON_PLAYER})
+	for c in n + 1:
+		tools.append({"kind": "block", "color": c, "name": "%s block" % LevelState.COLOR_NAMES[c],
+			"key": str(c + 1), "tex": Board.BLOCK_TEX[c]})
+	for c in n + 1:
+		tools.append({"kind": "hold", "color": c, "name": "%s hold" % LevelState.COLOR_NAMES[c],
+			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
+	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild hold", "key": "H",
+		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
+	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
+
+	for c in tool_grid_root.get_children():
+		tool_grid_root.remove_child(c)
+		c.queue_free()
+	tool_buttons.clear()
+	var group := ButtonGroup.new()
+	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["ERASE", "erase"]]:
+		tool_grid_root.add_child(_section_label(sec[0]))
+		var grid := GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		tool_grid_root.add_child(grid)
+		for i in tools.size():
+			if tools[i]["kind"] == sec[1]:
+				grid.add_child(_tool_button(tools[i], group))
+	# Keep the same tool selected when the palette changes, if it still exists.
+	_select_tool(1)
+	_select_tool_by(prev_kind, prev_color)
+
+
+func _tool_button(t: Dictionary, group: ButtonGroup) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_group = group
+	b.icon = t["tex"]
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(66, 66)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "%s   [%s]" % [t["name"], t["key"]]
+	var pad := Vector4(9, 9, 9, 9)
+	b.add_theme_stylebox_override("normal", UITheme.box(Color(0, 0, 0, 0.22), 12, Color(UITheme.BORDER, 0.6), 1, pad))
+	b.add_theme_stylebox_override("hover", UITheme.box(Color(1, 1, 1, 0.06), 12, Color(UITheme.ACCENT, 0.5), 2, pad))
+	b.add_theme_stylebox_override("pressed", UITheme.box(Color(UITheme.ACCENT, 0.18), 12, UITheme.ACCENT, 3, pad))
+	b.add_theme_stylebox_override("hover_pressed", UITheme.box(Color(UITheme.ACCENT, 0.24), 12, UITheme.ACCENT, 3, pad))
+	var index := tool_buttons.size()
+	b.pressed.connect(func(): _select_tool(_tool_index_of(index)))
+	b.set_meta("tool", t)
+	tool_buttons.append(b)
+	return b
+
+
+## Tool buttons are laid out by section, so map a button back to its tool.
+func _tool_index_of(button_index: int) -> int:
+	return tools.find(tool_buttons[button_index].get_meta("tool"))
+
+
+func _select_tool(index: int) -> void:
+	tool_index = clampi(index, 0, tools.size() - 1)
+	var t := tools[tool_index]
+	for b in tool_buttons:
+		b.set_pressed_no_signal(b.get_meta("tool") == t)
+	board.hover_tex = t["tex"] if t["kind"] != "erase" else null
+	board.hover_erase = t["kind"] == "erase"
+	_update_status()
+
+
+func _select_tool_by(kind: String, color: int) -> void:
+	for i in tools.size():
+		if tools[i]["kind"] == kind and (color == -1 or tools[i]["color"] == color):
+			_select_tool(i)
+			return
+
+
+# ====================================================================== PLAY
+
+func _set_mode(m: int) -> void:
+	mode = m
+	var playing := mode == Mode.PLAY
+	edit_btn.set_pressed_no_signal(not playing)
+	play_btn.set_pressed_no_signal(playing)
+	left_panel.visible = not playing
+	right_panel.visible = not playing
+	file_actions.visible = not playing
+	play_actions.visible = playing
+	play_goal.visible = playing
+	name_edit.editable = not playing
+	win_overlay.visible = false
+	board.edit_mode = not playing
+	board.hover_cell = Vector2i(-1, -1)
+	if playing:
+		play_state = LevelState.from_level(level)
+		play_undo.clear()
+		won = false
+		board.set_state(play_state, true)
+		_fill_goal_display()
+	else:
+		board.set_state(edit_state, true)
+	_update_status()
+	_layout()
+
+
+func toggle_play() -> void:
+	if mode == Mode.PLAY:
+		_set_mode(Mode.EDIT)
+		return
+	if not edit_state.has_player():
+		_toast("Place the player first  ·  pick the Player tool (P) and click a cell")
+		play_btn.set_pressed_no_signal(false)
+		return
+	if level["goal"].is_empty():
+		_toast("No goal chain yet, so this level can't be won  ·  add one on the right")
+	_set_mode(Mode.PLAY)
+
+
+func _play_move(dir: Vector2i) -> void:
+	var snap := play_state.snapshot()
+	if play_state.try_move(dir):
+		play_undo.append(snap)
+		_after_play_action(true)
+	else:
+		board.bump()
+
+
+func _play_interact() -> void:
+	play_undo.append(play_state.snapshot())
+	play_state.interact()
+	_after_play_action(false)
+
+
+func _after_play_action(moved: bool) -> void:
+	board.on_state_changed(moved)
+	_update_status()
+	if play_state.is_won():
+		won = true
+		win_overlay.visible = true
+
+
+func play_undo_action() -> void:
+	if play_undo.is_empty():
+		return
+	play_state.restore(play_undo.pop_back())
+	won = false
+	win_overlay.visible = false
+	board.on_state_changed(false)
+	_update_status()
+
+
+## Restart is itself undoable.
+func play_restart() -> void:
+	if play_undo.is_empty():
+		return
+	play_undo.append(play_state.snapshot())
+	play_state.restore(LevelState.from_level(level).snapshot())
+	won = false
+	win_overlay.visible = false
+	board.on_state_changed(false)
+	_update_status()
+
+
+# ===================================================================== INPUT
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed:
+		return
+	var k := event as InputEventKey
+	if open_dialog.visible:
+		if k.keycode == KEY_ESCAPE:
+			open_dialog.visible = false
+			get_viewport().set_input_as_handled()
+		return
+	var handled := _handle_common_key(k)
+	if not handled:
+		handled = _handle_play_key(k) if mode == Mode.PLAY else _handle_edit_key(k)
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
+func _handle_common_key(k: InputEventKey) -> bool:
+	if k.echo or k.ctrl_pressed:
+		return false
+	match k.keycode:
+		KEY_TAB, KEY_F5:
+			toggle_play()
+		KEY_G:
+			grid_toggle.button_pressed = not grid_toggle.button_pressed
+		_:
+			return false
+	return true
+
+
+func _handle_edit_key(k: InputEventKey) -> bool:
+	if k.ctrl_pressed or k.meta_pressed:
+		match k.keycode:
+			KEY_Z:
+				if k.shift_pressed:
+					edit_redo_action()
+				else:
+					edit_undo_action()
+			KEY_Y:
+				edit_redo_action()
+			KEY_S:
+				save_level()
+			KEY_O:
+				open_levels()
+			KEY_N:
+				new_level()
+			_:
+				return false
+		return true
+	if k.echo:
+		return false
+	if k.keycode >= KEY_1 and k.keycode <= KEY_7:
+		var c := int(k.keycode - KEY_1)
+		if c <= int(level["colors"]):
+			_select_tool_by("hold" if k.shift_pressed else "block", c)
+		return true
+	match k.keycode:
+		KEY_P:
+			_select_tool_by("player", -1)
+		KEY_H:
+			_select_tool_by("hold", LevelState.HOLD_WILD)
+		KEY_X, KEY_DELETE:
+			_select_tool_by("erase", -1)
+		KEY_BRACKETLEFT:
+			_select_tool((tool_index - 1 + tools.size()) % tools.size())
+		KEY_BRACKETRIGHT:
+			_select_tool((tool_index + 1) % tools.size())
+		_:
+			return false
+	return true
+
+
+func _handle_play_key(k: InputEventKey) -> bool:
+	match k.keycode:
+		KEY_ESCAPE:
+			if not k.echo:
+				_set_mode(Mode.EDIT)
+		KEY_Z, KEY_BACKSPACE, KEY_U:
+			play_undo_action()
+		KEY_R:
+			if not k.echo:
+				play_restart()
+		KEY_W, KEY_UP:
+			if not won:
+				_play_move(Vector2i.UP)
+		KEY_S, KEY_DOWN:
+			if not won:
+				_play_move(Vector2i.DOWN)
+		KEY_A, KEY_LEFT:
+			if not won:
+				_play_move(Vector2i.LEFT)
+		KEY_D, KEY_RIGHT:
+			if not won:
+				_play_move(Vector2i.RIGHT)
+		KEY_E, KEY_SPACE:
+			if not won and not k.echo:
+				_play_interact()
+		_:
+			return false
+	return true
+
+
+# ======================================================================= UI
+
+func _layout() -> void:
+	if board == null or board.state == null:
+		return
+	var vp := get_viewport_rect().size
+	var area: Rect2
+	if mode == Mode.EDIT:
+		area = Rect2(LEFT_W + GAP * 2, TOP_H + GAP, vp.x - LEFT_W - RIGHT_W - GAP * 4, vp.y - TOP_H - STATUS_H - GAP * 2)
+	else:
+		area = Rect2(GAP, TOP_H + GAP * 0.5, vp.x - GAP * 2, vp.y - TOP_H - STATUS_H - GAP)
+	board_area.position = area.position
+	board_area.size = area.size
+	board.fit(area.grow(-8))
+
+
+func _update_status() -> void:
+	if status_left == null or level.is_empty():
+		return
+	var info := "%d × %d   ·   %d colour%s" % [int(level["width"]), int(level["height"]),
+		int(level["colors"]), "" if int(level["colors"]) == 1 else "s"]
+	if mode == Mode.PLAY:
+		status_left.text = "WASD / Arrows  move     E / Space  shift colours     Z  undo     R  restart     Esc  back to editor     G  grid"
+		status_right.text = "Moves %d   ·   %s" % [play_undo.size(), info]
+		return
+	var tool_name: String = tools[tool_index]["name"] if tool_index < tools.size() else ""
+	status_left.text = "%s   ·   Left-click paint   ·   Right-click erase   ·   Tab  play   ·   Ctrl+Z / Ctrl+Y  undo / redo" % tool_name
+	var c := board.hover_cell
+	var where := ""
+	if edit_state and edit_state.in_bounds(c):
+		where = "Cell %d, %d   ·   " % [c.x, c.y]
+	status_right.text = where + info
+
+
+func _toast(text: String) -> void:
+	toast_label.text = text
+	toast.visible = true
+	toast.modulate.a = 1.0
+	if toast_tween:
+		toast_tween.kill()
+	toast_tween = create_tween()
+	toast_tween.tween_interval(2.4)
+	toast_tween.tween_property(toast, "modulate:a", 0.0, 0.5)
+	toast_tween.tween_callback(func(): toast.visible = false)
+
+
+func _clear(node: Node) -> void:
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+
+func _refresh_cycle_preview() -> void:
+	_clear(cycle_preview)
+	var n := int(level["colors"])
+	for c in n + 1:
+		cycle_preview.add_child(_swatch(Board.BLOCK_TEX[c], 28, LevelState.COLOR_NAMES[c]))
+		if c < n:
+			cycle_preview.add_child(_label("›", 16, UITheme.FAINT))
+	cycle_preview.add_child(_label(" ↺", 16, UITheme.FAINT))
+
+
+func _refresh_goal() -> void:
+	_clear(goal_chain)
+	var goal: Array = level["goal"]
+	if goal.is_empty():
+		var empty := _label("Empty  ·  add colours below", 15, UITheme.FAINT)
+		empty.custom_minimum_size.y = 46
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		goal_chain.add_child(empty)
+	for i in goal.size():
+		var b := Button.new()
+		b.icon = Board.BLOCK_TEX[int(goal[i])]
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(46, 46)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "%s  ·  click to remove" % LevelState.COLOR_NAMES[int(goal[i])]
+		var flat := UITheme.box(Color.TRANSPARENT, 6, Color.TRANSPARENT, 0, Vector4(1, 1, 1, 1))
+		b.add_theme_stylebox_override("normal", flat)
+		b.add_theme_stylebox_override("hover", UITheme.box(Color(UITheme.DANGER, 0.25), 6, UITheme.DANGER, 2, Vector4(1, 1, 1, 1)))
+		b.add_theme_stylebox_override("pressed", flat)
+		b.pressed.connect(remove_goal.bind(i))
+		goal_chain.add_child(b)
+	_clear(goal_add)
+	for col in range(1, int(level["colors"]) + 1):
+		var b := Button.new()
+		b.icon = Board.BLOCK_TEX[col]
+		b.expand_icon = true
+		b.text = "+"
+		b.custom_minimum_size = Vector2(84, 42)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "Add %s to the chain" % LevelState.COLOR_NAMES[col]
+		b.pressed.connect(add_goal.bind(col))
+		goal_add.add_child(b)
+
+
+func _fill_goal_display() -> void:
+	_clear(play_goal)
+	play_goal.add_child(_label("GOAL", 14, UITheme.MUTED))
+	var chain := HBoxContainer.new()
+	chain.add_theme_constant_override("separation", 0)
+	play_goal.add_child(chain)
+	for col in level["goal"]:
+		chain.add_child(_swatch(Board.BLOCK_TEX[int(col)], 46, LevelState.COLOR_NAMES[int(col)]))
+	if level["goal"].is_empty():
+		chain.add_child(_label("none", 15, UITheme.FAINT))
+
+
+# --------------------------------------------------------------- open dialog
+
+func open_levels() -> void:
+	_clear(open_list)
+	var levels := LevelData.list()
+	if levels.is_empty():
+		var empty := _label("No saved levels yet.\nPress Save (Ctrl+S) to keep the level you're building.", 16, UITheme.MUTED)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty.custom_minimum_size.y = 140
+		open_list.add_child(empty)
+	for info in levels:
+		open_list.add_child(_level_row(info))
+	open_dialog.visible = true
+
+
+func _level_row(info: Dictionary) -> Control:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", UITheme.box(Color(0, 0, 0, 0.22), 10, Color(UITheme.BORDER, 0.6), 1, Vector4(16, 10, 10, 10)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	row.add_child(h)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 0)
+	h.add_child(text)
+	text.add_child(_label(str(info["name"]), 18, UITheme.TEXT))
+	var when := Time.get_datetime_string_from_unix_time(int(info["modified"]), true)
+	text.add_child(_label("%d × %d  ·  %d colours  ·  %s" % [info["width"], info["height"], info["colors"], when], 13, UITheme.MUTED))
+	var open_b := _button("Open", func(): _open_file(info["path"]))
+	open_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(open_b)
+	var del := _button("Delete", Callable(), "Click twice to delete")
+	del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	del.add_theme_color_override("font_color", UITheme.DANGER)
+	del.pressed.connect(func():
+		if del.text == "Delete":
+			del.text = "Sure?"  # the second click confirms
+			return
+		LevelData.delete(info["path"])
+		open_levels()
+		_toast("Deleted “%s”" % info["name"]))
+	h.add_child(del)
+	return row
+
+
+func _open_file(path: String) -> void:
+	var loaded := LevelData.load_file(path)
+	if loaded.is_empty():
+		_toast("Couldn't read that level")
+		return
+	_load_level(loaded)
+	_toast("Opened “%s”" % loaded["name"])
+
+
+func _load_level(new_level: Dictionary) -> void:
+	_push_undo()
+	level = new_level
+	open_dialog.visible = false
+	_rebuild_tools()
+	if mode == Mode.PLAY:
+		_set_mode(Mode.EDIT)
+	_level_changed()
+
+
+func _copy_level() -> void:
+	DisplayServer.clipboard_set(LevelData.to_json(level))
+	_toast("Level copied to the clipboard as text")
+
+
+func _paste_level() -> void:
+	var pasted := LevelData.from_json(DisplayServer.clipboard_get())
+	if pasted.is_empty():
+		_toast("The clipboard doesn't contain a Project Prism level")
+		return
+	_load_level(pasted)
+	_toast("Pasted “%s”" % pasted["name"])
+
+
+# ----------------------------------------------------------------- settings
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)
+	grid_toggle.set_pressed_no_signal(cfg.get_value("view", "grid", true))
+	board.show_grid = grid_toggle.button_pressed
+	var preset: String = cfg.get_value("view", "background", "aquarium")
+	var i := PixelSky.PRESET_ORDER.find(preset)
+	if i != -1:
+		bg_option.select(i)
+		sky.set_preset(preset)
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("view", "grid", board.show_grid)
+	cfg.set_value("view", "background", sky.preset)
+	cfg.save(LevelData.SETTINGS_PATH)
+
+
+func _on_grid_toggled(on: bool) -> void:
+	board.show_grid = on
+	board.queue_redraw()
+	_save_settings()
+
+
+func _on_background_selected(i: int) -> void:
+	sky.set_preset(PixelSky.PRESET_ORDER[i])
+	_save_settings()
+
+
+# ----------------------------------------------------------------- building
+
+func _build_ui() -> void:
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UITheme.build()
+	ui.add_child(root)
+
+	# Board area: takes the mouse for painting (the panels sit on top of it).
+	board_area = Control.new()
+	board_area.mouse_filter = Control.MOUSE_FILTER_STOP
+	board_area.gui_input.connect(_on_board_input)
+	board_area.mouse_exited.connect(func():
+		board.hover_cell = Vector2i(-1, -1)
+		_update_status())
+	root.add_child(board_area)
+
+	_build_top_bar(root)
+	_build_left_panel(root)
+	_build_right_panel(root)
+	_build_status_bar(root)
+	_build_toast(root)
+	_build_open_dialog(root)
+	_build_win_overlay(root)
+
+
+func _build_top_bar(root: Control) -> void:
+	var top_bar := PanelContainer.new()
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.custom_minimum_size.y = TOP_H
+	top_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 10, 20, 10)))
+	root.add_child(top_bar)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 16)
+	top_bar.add_child(bar)
+
+	# Brand
+	var logo := TextureRect.new()
+	logo.texture = Board.HOLD_TEX[LevelState.HOLD_WILD]
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(44, 44)
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(logo)
+	var brand := VBoxContainer.new()
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	brand.add_theme_constant_override("separation", -2)
+	bar.add_child(brand)
+	brand.add_child(_label("PROJECT PRISM", 19, UITheme.TEXT))
+	brand.add_child(_label("LEVEL EDITOR", 12, UITheme.ACCENT))
+
+	bar.add_child(_vsep())
+	name_edit = LineEdit.new()
+	name_edit.placeholder_text = "Name your level…"
+	name_edit.custom_minimum_size = Vector2(300, 44)
+	name_edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_edit.max_length = 40
+	name_edit.text_changed.connect(_on_name_changed)
+	name_edit.text_submitted.connect(func(_t): get_viewport().gui_release_focus())
+	bar.add_child(name_edit)
+
+	var spacer_l := Control.new()
+	spacer_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(spacer_l)
+
+	# Edit / Play switch
+	var seg := HBoxContainer.new()
+	seg.add_theme_constant_override("separation", 0)
+	seg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(seg)
+	edit_btn = _segment("✎  Edit", true)
+	play_btn = _segment("▶  Play", false)
+	edit_btn.tooltip_text = "Edit the level   [Tab]"
+	play_btn.tooltip_text = "Play-test the level   [Tab]"
+	edit_btn.pressed.connect(func(): _set_mode(Mode.EDIT))
+	play_btn.pressed.connect(func():
+		if mode == Mode.EDIT:
+			toggle_play()
+		else:
+			play_btn.set_pressed_no_signal(true))
+	seg.add_child(edit_btn)
+	seg.add_child(play_btn)
+
+	play_goal = HBoxContainer.new()
+	play_goal.add_theme_constant_override("separation", 12)
+	play_goal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(play_goal)
+
+	var spacer_r := Control.new()
+	spacer_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(spacer_r)
+
+	file_actions = HBoxContainer.new()
+	file_actions.add_theme_constant_override("separation", 8)
+	file_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(file_actions)
+	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
+	file_actions.add_child(_button("Open", open_levels, "Your saved levels   [Ctrl+O]"))
+	var save_b := _button("Save", save_level, "Save this level   [Ctrl+S]")
+	save_b.add_theme_stylebox_override("normal", UITheme.box(Color(UITheme.ACCENT, 0.2), 9, UITheme.ACCENT, 1))
+	file_actions.add_child(save_b)
+	file_actions.add_child(_vsep())
+	file_actions.add_child(_button("↶  Undo", edit_undo_action, "Undo   [Ctrl+Z]"))
+	file_actions.add_child(_button("↷  Redo", edit_redo_action, "Redo   [Ctrl+Y]"))
+
+	play_actions = HBoxContainer.new()
+	play_actions.add_theme_constant_override("separation", 8)
+	play_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(play_actions)
+	play_actions.add_child(_button("↶  Undo", play_undo_action, "Undo a move   [Z]"))
+	play_actions.add_child(_button("Restart", play_restart, "Restart the level   [R]"))
+	play_actions.add_child(_button("■  Stop", func(): _set_mode(Mode.EDIT), "Back to the editor   [Esc]"))
+
+
+func _build_left_panel(root: Control) -> void:
+	left_panel = _side_panel(root, true)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_panel.add_child(scroll)
+	tool_grid_root = VBoxContainer.new()
+	tool_grid_root.add_theme_constant_override("separation", 10)
+	tool_grid_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(tool_grid_root)
+
+
+func _build_right_panel(root: Control) -> void:
+	right_panel = _side_panel(root, false)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_panel.add_child(scroll)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(col)
+
+	# Colours
+	var colors_card := _card(col, "COLOURS")
+	colors_card.add_child(_hint("How many colours a block cycles through after OFF."))
+	var stepper := _stepper(func(): set_colors(int(level["colors"]) - 1), func(): set_colors(int(level["colors"]) + 1))
+	colors_value = stepper[1]
+	colors_card.add_child(stepper[0])
+	cycle_preview = HBoxContainer.new()
+	cycle_preview.add_theme_constant_override("separation", 2)
+	cycle_preview.alignment = BoxContainer.ALIGNMENT_CENTER
+	colors_card.add_child(cycle_preview)
+
+	# Goal
+	var goal_card := _card(col, "GOAL CHAIN")
+	goal_card.add_child(_hint("Players win by lining blocks up in this order, left to right or top to bottom."))
+	var chain_bg := PanelContainer.new()
+	chain_bg.add_theme_stylebox_override("panel", UITheme.box(Color(0, 0, 0, 0.25), 10, Color(UITheme.BORDER, 0.7), 1, Vector4(8, 6, 8, 6)))
+	goal_card.add_child(chain_bg)
+	goal_chain = HBoxContainer.new()
+	goal_chain.add_theme_constant_override("separation", 0)
+	goal_chain.alignment = BoxContainer.ALIGNMENT_CENTER
+	chain_bg.add_child(goal_chain)
+	goal_add = HFlowContainer.new()
+	goal_add.add_theme_constant_override("h_separation", 6)
+	goal_add.add_theme_constant_override("v_separation", 6)
+	goal_card.add_child(goal_add)
+	goal_card.add_child(_button("Clear chain", clear_goal))
+
+	# Board size
+	var size_card := _card(col, "BOARD SIZE")
+	var size_row := VBoxContainer.new()
+	size_row.add_theme_constant_override("separation", 8)
+	size_card.add_child(size_row)
+	var wbox := VBoxContainer.new()
+	wbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wbox.add_child(_label("Width", 14, UITheme.MUTED))
+	var wst := _stepper(func(): resize_board(int(level["width"]) - 1, int(level["height"])),
+		func(): resize_board(int(level["width"]) + 1, int(level["height"])))
+	width_value = wst[1]
+	wbox.add_child(wst[0])
+	size_row.add_child(wbox)
+	var hbox := VBoxContainer.new()
+	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_child(_label("Height", 14, UITheme.MUTED))
+	var hst := _stepper(func(): resize_board(int(level["width"]), int(level["height"]) - 1),
+		func(): resize_board(int(level["width"]), int(level["height"]) + 1))
+	height_value = hst[1]
+	hbox.add_child(hst[0])
+	size_row.add_child(hbox)
+
+	# View
+	var view_card := _card(col, "VIEW")
+	grid_toggle = CheckButton.new()
+	grid_toggle.text = "Show grid   [G]"
+	grid_toggle.button_pressed = true
+	grid_toggle.focus_mode = Control.FOCUS_NONE
+	grid_toggle.toggled.connect(_on_grid_toggled)
+	view_card.add_child(grid_toggle)
+	view_card.add_child(_label("Background", 14, UITheme.MUTED))
+	bg_option = OptionButton.new()
+	bg_option.focus_mode = Control.FOCUS_NONE
+	bg_option.custom_minimum_size.y = 42
+	for preset in PixelSky.PRESET_ORDER:
+		bg_option.add_icon_item(_dot_icon(Color(PixelSky.PRESETS[preset]["you"]), Color(PixelSky.PRESETS[preset]["special"])), preset.capitalize())
+	bg_option.item_selected.connect(_on_background_selected)
+	view_card.add_child(bg_option)
+
+	# Shortcuts
+	var keys_card := _card(col, "SHORTCUTS")
+	keys_card.add_child(_label("P  player      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      [ ]  cycle tools\nTab  play / stop      G  grid", 14, UITheme.MUTED))
+
+
+func _build_status_bar(root: Control) -> void:
+	var bar := PanelContainer.new()
+	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.offset_top = -STATUS_H
+	bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 0, 20, 0)))
+	root.add_child(bar)
+	var h := HBoxContainer.new()
+	bar.add_child(h)
+	status_left = _label("", 14, UITheme.MUTED)
+	status_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_left.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status_left.clip_text = true
+	h.add_child(status_left)
+	status_right = _label("", 14, UITheme.TEXT)
+	status_right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(status_right)
+
+
+func _build_toast(root: Control) -> void:
+	var anchor := CenterContainer.new()
+	anchor.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	anchor.offset_top = TOP_H + 14
+	anchor.offset_bottom = TOP_H + 64
+	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(anchor)
+	toast = PanelContainer.new()
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toast.add_theme_stylebox_override("panel", UITheme.box(Color("15141a", 0.95), 20, Color(UITheme.ACCENT, 0.6), 1, Vector4(20, 8, 20, 8)))
+	toast.visible = false
+	anchor.add_child(toast)
+	toast_label = _label("", 16, UITheme.TEXT)
+	toast.add_child(toast_label)
+
+
+func _build_open_dialog(root: Control) -> void:
+	open_dialog = _overlay(root)
+	var box := _dialog_box(open_dialog, 640)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var title := _label("Your levels", 28, UITheme.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_button("✕", func(): open_dialog.visible = false, "Close   [Esc]"))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 420)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	open_list = VBoxContainer.new()
+	open_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	open_list.add_theme_constant_override("separation", 8)
+	scroll.add_child(open_list)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	box.add_child(foot)
+	foot.add_child(_button("Copy current level", _copy_level, "Copy this level as text to share it"))
+	foot.add_child(_button("Paste level", _paste_level, "Open a level someone shared with you"))
+	box.add_child(_hint("Levels are saved as JSON in %s" % ProjectSettings.globalize_path(LevelData.LEVEL_DIR)))
+
+
+func _build_win_overlay(root: Control) -> void:
+	win_overlay = _overlay(root)
+	var box := _dialog_box(win_overlay, 440)
+	var t := _label("Solved!", 46, UITheme.TEXT)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(t)
+	var sub := _label("The goal chain is complete.", 16, UITheme.MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	row.add_child(_button("Back to editor", func(): _set_mode(Mode.EDIT), "[Esc]"))
+	row.add_child(_button("Play again", func(): _set_mode(Mode.PLAY)))
+
+
+# ------------------------------------------------------------ widget helpers
+
+func _side_panel(root: Control, left: bool) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 16, UITheme.BORDER, 1, Vector4(16, 16, 16, 16)))
+	p.anchor_top = 0
+	p.anchor_bottom = 1
+	p.offset_top = TOP_H + GAP
+	p.offset_bottom = -STATUS_H - GAP
+	if left:
+		p.anchor_left = 0
+		p.anchor_right = 0
+		p.offset_left = GAP
+		p.offset_right = GAP + LEFT_W
+	else:
+		p.anchor_left = 1
+		p.anchor_right = 1
+		p.offset_left = -GAP - RIGHT_W
+		p.offset_right = -GAP
+	root.add_child(p)
+	return p
+
+
+func _card(parent: Control, title: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color(1, 1, 1, 0.035), 12, Color(UITheme.BORDER, 0.7), 1, Vector4(14, 12, 14, 14)))
+	parent.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	v.add_child(_section_label(title))
+	return v
+
+
+func _section_label(text: String) -> Label:
+	return _label(text, 13, UITheme.ACCENT)
+
+
+func _hint(text: String) -> Label:
+	var l := _label(text, 14, UITheme.MUTED)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 200
+	return l
+
+
+## Returns [container, value_label].
+func _stepper(on_minus: Callable, on_plus: Callable) -> Array:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var minus := _button("−", on_minus)
+	minus.custom_minimum_size = Vector2(44, 40)
+	var plus := _button("+", on_plus)
+	plus.custom_minimum_size = Vector2(44, 40)
+	var value_bg := PanelContainer.new()
+	value_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value_bg.add_theme_stylebox_override("panel", UITheme.box(Color(0, 0, 0, 0.25), 8, Color(UITheme.BORDER, 0.7), 1, Vector4(8, 4, 8, 4)))
+	var value := _label("0", 20, UITheme.TEXT)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	value_bg.add_child(value)
+	h.add_child(minus)
+	h.add_child(value_bg)
+	h.add_child(plus)
+	return [h, value]
+
+
+func _segment(text: String, left: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(124, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	for st in ["normal", "hover", "pressed", "hover_pressed"]:
+		var on: bool = st == "pressed" or st == "hover_pressed"
+		var bg := UITheme.ACCENT if on else (UITheme.RAISED_HOVER if st == "hover" else UITheme.RAISED)
+		var s := UITheme.box(bg, 12, UITheme.ACCENT if on else UITheme.BORDER, 1)
+		if left:
+			s.corner_radius_top_right = 0
+			s.corner_radius_bottom_right = 0
+		else:
+			s.corner_radius_top_left = 0
+			s.corner_radius_bottom_left = 0
+		b.add_theme_stylebox_override(st, s)
+	return b
+
+
+func _vsep() -> Control:
+	var c := ColorRect.new()
+	c.color = Color(UITheme.BORDER, 0.9)
+	c.custom_minimum_size = Vector2(1, 34)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return c
+
+
+func _swatch(tex: Texture2D, px: int, tip: String) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.custom_minimum_size = Vector2(px, px)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.tooltip_text = tip
+	tr.mouse_filter = Control.MOUSE_FILTER_PASS
+	return tr
+
+
+## Small two-colour dot used as the icon for each background preset.
+func _dot_icon(a: Color, b: Color) -> ImageTexture:
+	var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+	for y in 18:
+		for x in 18:
+			if Vector2(x - 8.5, y - 8.5).length() <= 8.5:
+				img.set_pixel(x, y, a if x + y < 18 else b)
+	return ImageTexture.create_from_image(img)
+
+
+func _overlay(root: Control) -> Control:
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.03, 0.06, 0.66)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.visible = false
+	root.add_child(dim)
+	return dim
+
+
+func _dialog_box(parent: Control, width: float) -> VBoxContainer:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = width
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color("1f1e26", 0.98), 18, UITheme.BORDER, 1, Vector4(28, 24, 28, 24)))
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	panel.add_child(box)
+	return box
+
+
+func _label(text: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _button(text: String, cb: Callable, tip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tip
+	b.custom_minimum_size.y = 42
+	if cb.is_valid():
+		b.pressed.connect(cb)
+	return b
