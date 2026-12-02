@@ -11,10 +11,12 @@ extends RefCounted
 ##     "goal": [1, 2, 3],        # the chain to build (colour numbers)
 ##     "blocks": [[-1, 0, 2, ...], ...],   # block colour per cell
 ##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
+##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
 ## Colour numbers: 0 off, 1 yellow, 2 green, 3 blue, 4 purple, 5 pink, 6 orange.
 
 const LEVEL_DIR := "user://levels"
+const BUNDLED_DIR := "res://levels"   # puzzles that ship with the game
 const AUTOSAVE_PATH := "user://autosave.json"
 const SETTINGS_PATH := "user://settings.cfg"
 const MIN_W := 4
@@ -79,6 +81,8 @@ static func to_json(level: Dictionary) -> String:
 		lines.append('\t"%s": %d,' % [key, int(level[key])])
 	lines.append('\t"player": %s,' % JSON.stringify(level["player"]))
 	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
+	if level.has("solution"):
+		lines.append('\t"solution": %s,' % JSON.stringify(str(level["solution"])))
 	for key in ["blocks", "holds"]:
 		lines.append('\t"%s": [' % key)
 		var rows: Array = level[key]
@@ -119,6 +123,8 @@ static func from_json(text: String) -> Dictionary:
 	for c in data.get("goal", []):
 		goal.append(int(c))
 	level["goal"] = goal
+	if typeof(data.get("solution")) == TYPE_STRING and data["solution"] != "":
+		level["solution"] = data["solution"]
 	return level
 
 
@@ -154,14 +160,25 @@ static func delete(path: String) -> void:
 
 ## Saved levels, newest first: [{path, name, width, height, colors, modified}]
 static func list() -> Array:
+	return _list_dir(LEVEL_DIR)
+
+
+## Puzzles that ship with the game, by file name.
+static func list_bundled() -> Array:
+	var out := _list_dir(BUNDLED_DIR)
+	out.sort_custom(func(a, b): return a["path"] < b["path"])
+	return out
+
+
+static func _list_dir(folder: String) -> Array:
 	var out := []
-	var dir := DirAccess.open(LEVEL_DIR)
+	var dir := DirAccess.open(folder)
 	if dir == null:
 		return out
 	for f in dir.get_files():
 		if not f.ends_with(".json"):
 			continue
-		var path := "%s/%s" % [LEVEL_DIR, f]
+		var path := "%s/%s" % [folder, f]
 		var level := load_file(path)
 		if level.is_empty():
 			continue
