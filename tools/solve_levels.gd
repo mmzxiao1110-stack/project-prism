@@ -1,10 +1,12 @@
 extends SceneTree
-## Headless level checker. Breadth-first searches every level using the real
-## game rules and prints the shortest solution (or reports it unsolvable).
+## Headless level checker, using the real game rules.
 ##   godot --headless --path . --script res://tools/solve_levels.gd
-## Optional: -- <level_number> to check a single level.
+## For each level it replays the stored "solution" and checks that it wins.
+## Levels without a solution are searched breadth-first (fine for small
+## levels; big open levels can take a long time).
+## Optional: -- <level_number> to check one level.
 
-const MAX_STATES := 400000
+const MAX_STATES := 300000
 const ACTIONS := {"R": Vector2i.RIGHT, "L": Vector2i.LEFT, "D": Vector2i.DOWN, "U": Vector2i.UP, "E": Vector2i.ZERO}
 
 
@@ -14,23 +16,45 @@ func _init() -> void:
 	if args.size() > 0:
 		only = int(args[0])
 	var all_ok := true
-	for i in Levels.LEVELS.size():
+	for i in Levels.count():
 		if only != -1 and i + 1 != only:
 			continue
 		var data: Dictionary = Levels.LEVELS[i]
-		var result := solve(Levels.make_state(i))
-		if result.solved:
-			print("Level %d '%s': solved in %d steps (%d states)  %s" % [i + 1, data.name, result.path.length(), result.states, result.path])
+		var sol: String = data.get("solution", "")
+		var ok := false
+		if sol != "":
+			ok = replay(Levels.make_state(i), sol)
+			print("Level %d '%s': stored solution (%d moves) %s" % [i + 1, data.name, sol.length(), "WINS" if ok else "DOES NOT WIN"])
 		else:
-			all_ok = false
-			print("Level %d '%s': NO SOLUTION (%d states explored)" % [i + 1, data.name, result.states])
+			var result := solve(Levels.make_state(i))
+			ok = result.solved
+			if ok:
+				print("Level %d '%s': solved in %d moves  %s" % [i + 1, data.name, result.path.length(), result.path])
+			else:
+				print("Level %d '%s': NO SOLUTION FOUND (%d states)" % [i + 1, data.name, result.states])
+		all_ok = all_ok and ok
 	quit(0 if all_ok else 1)
+
+
+func replay(s: LevelState, moves: String) -> bool:
+	for a in moves:
+		if a == "E":
+			s.interact()
+		elif not s.try_move(ACTIONS[a]):
+			push_warning("Move %s was blocked" % a)
+		if s.is_won():
+			return true
+	return false
+
+
+func key(s: LevelState) -> String:
+	return "%s%s" % [s.player, s.color_map]
 
 
 func solve(start: LevelState) -> Dictionary:
 	if start.is_won():
 		return {"solved": true, "path": "", "states": 1}
-	var seen := {start.state_key(): true}
+	var seen := {key(start): true}
 	var queue: Array = [[start.snapshot(), ""]]
 	var head := 0
 	var s := start
@@ -43,14 +67,12 @@ func solve(start: LevelState) -> Dictionary:
 				s.interact()
 			elif not s.try_move(ACTIONS[a]):
 				continue
-			var key := s.state_key()
-			if seen.has(key):
+			var k := key(s)
+			if seen.has(k):
 				continue
-			seen[key] = true
+			seen[k] = true
 			var path: String = item[1] + a
 			if s.is_won():
 				return {"solved": true, "path": path, "states": seen.size()}
-			var snap := s.snapshot()
-			snap["facing"] = Vector2i.DOWN
-			queue.append([snap, path])
+			queue.append([s.snapshot(), path])
 	return {"solved": false, "path": "", "states": seen.size()}

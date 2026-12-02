@@ -1,15 +1,19 @@
 extends Node2D
 ## Game controller: input, undo history, HUD, win screen and level select.
+## The board fills the whole screen below the top bar; the screen edge is the
+## border of the level.
 
-const TOP_BAR_H := 104.0
-const BOTTOM_BAR_H := 66.0
+const TOP_BAR_H := 96.0
 const SAVE_PATH := "user://progress.cfg"
+const BG_SHADER := preload("res://shaders/dream_waves.gdshader")
 
-const C_BG := Color("eeeef7")
-const C_PANEL := Color("ffffff")
-const C_TEXT := Color("3b3950")
-const C_MUTED := Color("8a88a3")
-const C_ACCENT := Color("8f7fd0")
+const C_PANEL := Color(0.03, 0.04, 0.10, 0.78)
+const C_PANEL_BORDER := Color(0.55, 0.62, 0.95, 0.25)
+const C_DIALOG := Color(0.06, 0.07, 0.16, 0.96)
+const C_TEXT := Color("e8ecff")
+const C_MUTED := Color("8d96c4")
+const C_ACCENT := Color("9fe8e0")
+const CONTROLS_TEXT := "WASD / Arrows  move\nE / Space  shift colours\nZ  undo     R  restart     Esc  levels"
 
 var level_index := 0
 var state: LevelState
@@ -18,10 +22,9 @@ var won := false
 var solved := {}  # level index -> true
 
 var board: Board
-var ui: CanvasLayer
 var title_label: Label
 var goal_row: HBoxContainer
-var now_row: HBoxContainer
+var hint_panel: PanelContainer
 var hint_label: Label
 var moves_label: Label
 var win_panel: Control
@@ -29,12 +32,12 @@ var win_title: Label
 var win_button: Button
 var select_panel: Control
 var select_grid: GridContainer
-var theme_res: Theme
 
 
 func _ready() -> void:
-	RenderingServer.set_default_clear_color(C_BG)
+	RenderingServer.set_default_clear_color(Color(0.02, 0.025, 0.07))
 	_load_progress()
+	_build_background()
 	board = Board.new()
 	add_child(board)
 	_build_ui()
@@ -55,6 +58,9 @@ func load_level(index: int) -> void:
 	var data: Dictionary = Levels.LEVELS[level_index]
 	title_label.text = "%d  ·  %s" % [level_index + 1, data["name"]]
 	hint_label.text = data.get("hint", "")
+	hint_panel.visible = hint_label.text != ""
+	hint_panel.modulate.a = 1.0
+	_fill_swatches(goal_row, state.goal)
 	_refresh_hud()
 	_layout()
 
@@ -78,6 +84,9 @@ func _do_interact() -> void:
 func _after_action(moved: bool) -> void:
 	board.on_state_changed(moved)
 	_refresh_hud()
+	# Fade the hint once the player gets going so it doesn't hide the board.
+	if undo_stack.size() == 2:
+		create_tween().tween_property(hint_panel, "modulate:a", 0.0, 0.8)
 	if state.is_won():
 		_on_win()
 
@@ -173,8 +182,6 @@ func _unhandled_input(event: InputEvent) -> void:
 # ----------------------------------------------------------------------- UI
 
 func _refresh_hud() -> void:
-	_fill_swatches(goal_row, state.goal)
-	_fill_swatches(now_row, state.current_colors())
 	moves_label.text = "Moves: %d" % undo_stack.size()
 
 
@@ -192,45 +199,52 @@ func _fill_swatches(row: HBoxContainer, colors: Array[int]) -> void:
 	for col in colors:
 		var tr := TextureRect.new()
 		tr.texture = Board.BLOCK_TEX[col]
-		tr.custom_minimum_size = Vector2(44, 44)
+		tr.custom_minimum_size = Vector2(52, 52)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		row.add_child(tr)
 
 
+## The board always fills the area under the top bar, edge to edge.
 func _layout() -> void:
 	if state == null:
 		return
 	var vp := get_viewport_rect().size
-	var avail := Rect2(24, TOP_BAR_H + 12, vp.x - 48, vp.y - TOP_BAR_H - BOTTOM_BAR_H - 24)
-	var content := board.content_rect()
-	var size := content.size
-	var sc := minf(1.0, minf(avail.size.x / size.x, avail.size.y / size.y))
-	# Prefer whole art-pixel scales (1, 0.75, 0.5) so the pixel art stays
-	# crisp, unless that would shrink the board too much.
-	var snapped := floorf(sc * 4.0) / 4.0
-	if snapped >= sc * 0.88:
-		sc = snapped
+	var area := Vector2(vp.x, vp.y - TOP_BAR_H)
+	var size := Vector2(state.width, state.height) * Board.CELL
+	var sc := minf(area.x / size.x, area.y / size.y)
 	board.scale = Vector2(sc, sc)
-	board.position = (avail.position + (avail.size - size * sc) * 0.5 - content.position * sc).round()
+	board.position = Vector2((area.x - size.x * sc) * 0.5, TOP_BAR_H + (area.y - size.y * sc) * 0.5).round()
+
+
+func _build_background() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -10
+	add_child(layer)
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = BG_SHADER
+	rect.material = mat
+	layer.add_child(rect)
 
 
 func _build_ui() -> void:
-	theme_res = _make_theme()
-	ui = CanvasLayer.new()
+	var ui := CanvasLayer.new()
 	add_child(ui)
 
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = theme_res
+	root.theme = _make_theme()
 	ui.add_child(root)
 
 	# --- top bar ---
 	var top := PanelContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.custom_minimum_size.y = TOP_BAR_H
-	top.add_theme_stylebox_override("panel", _box(C_PANEL, 0, Color("dddbea"), 0, 0, 0, 4))
+	top.add_theme_stylebox_override("panel", _box(C_PANEL, 0, C_PANEL_BORDER, 0, 0, 0, 2, 22))
 	root.add_child(top)
 
 	var bar := HBoxContainer.new()
@@ -239,11 +253,11 @@ func _build_ui() -> void:
 
 	var left := VBoxContainer.new()
 	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.custom_minimum_size.x = 300
+	left.custom_minimum_size.x = 420
+	left.add_theme_constant_override("separation", 0)
 	bar.add_child(left)
-	var game_name := _label("PROJECT PRISM", 14, C_ACCENT)
-	left.add_child(game_name)
-	title_label = _label("", 28, C_TEXT)
+	left.add_child(_label("PROJECT PRISM", 15, C_ACCENT))
+	title_label = _label("", 30, C_TEXT)
 	left.add_child(title_label)
 	moves_label = _label("", 15, C_MUTED)
 	left.add_child(moves_label)
@@ -251,42 +265,47 @@ func _build_ui() -> void:
 	var center := HBoxContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_theme_constant_override("separation", 36)
+	center.add_theme_constant_override("separation", 14)
 	bar.add_child(center)
-	goal_row = _swatch_group(center, "GOAL")
-	now_row = _swatch_group(center, "NOW")
+	var goal_caption := _label("GOAL", 15, C_MUTED)
+	goal_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	center.add_child(goal_caption)
+	goal_row = HBoxContainer.new()
+	goal_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	goal_row.add_theme_constant_override("separation", 0)
+	center.add_child(goal_row)
 
 	var right := HBoxContainer.new()
 	right.alignment = BoxContainer.ALIGNMENT_END
 	right.add_theme_constant_override("separation", 10)
-	right.custom_minimum_size.x = 300
+	right.custom_minimum_size.x = 420
 	bar.add_child(right)
 	right.add_child(_button("Undo  (Z)", undo))
 	right.add_child(_button("Restart  (R)", restart))
 	right.add_child(_button("Levels", _open_level_select))
 
-	# --- bottom bar ---
-	var bottom := VBoxContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -BOTTOM_BAR_H
-	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bottom)
-	hint_label = _label("", 18, C_TEXT)
+	# --- hint (floats over the bottom of the board, fades after a few moves) ---
+	var hint_anchor := CenterContainer.new()
+	hint_anchor.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hint_anchor.offset_top = -74
+	hint_anchor.offset_bottom = -16
+	hint_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hint_anchor)
+	hint_panel = PanelContainer.new()
+	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_panel.add_theme_stylebox_override("panel", _box(Color(0.03, 0.04, 0.10, 0.72), 14, C_PANEL_BORDER, 2, 2, 2, 2, 18))
+	hint_anchor.add_child(hint_panel)
+	hint_label = _label("", 20, C_TEXT)
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bottom.add_child(hint_label)
-	var controls := _label("WASD / Arrows  move      E / Space  shift colours      Z  undo      R  restart      Esc  levels", 14, C_MUTED)
-	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bottom.add_child(controls)
+	hint_panel.add_child(hint_label)
 
 	# --- win overlay ---
 	win_panel = _overlay(root)
 	var win_box := _dialog(win_panel)
-	win_title = _label("Solved!", 40, C_TEXT)
+	win_title = _label("Solved!", 44, C_TEXT)
 	win_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	win_box.add_child(win_title)
-	var win_sub := _label("Press Enter to continue, or Z to undo", 15, C_MUTED)
+	var win_sub := _label("Press Enter to continue, or Z to undo", 17, C_MUTED)
 	win_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	win_box.add_child(win_sub)
 	win_button = _button("Next level  ▶", _on_win_button)
@@ -295,13 +314,16 @@ func _build_ui() -> void:
 	# --- level select ---
 	select_panel = _overlay(root)
 	var sel_box := _dialog(select_panel)
-	var sel_title := _label("Levels", 34, C_TEXT)
+	var sel_title := _label("Levels", 38, C_TEXT)
 	sel_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sel_box.add_child(sel_title)
 	select_grid = GridContainer.new()
 	select_grid.columns = 1
 	select_grid.add_theme_constant_override("v_separation", 8)
 	sel_box.add_child(select_grid)
+	var controls := _label(CONTROLS_TEXT, 16, C_MUTED)
+	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sel_box.add_child(controls)
 	sel_box.add_child(_button("Close  (Esc)", func(): select_panel.visible = false))
 
 
@@ -311,29 +333,15 @@ func _open_level_select() -> void:
 	for i in Levels.count():
 		var mark := "  ✓" if solved.has(i) else ""
 		var b := _button("%d.  %s%s" % [i + 1, Levels.LEVELS[i]["name"], mark], load_level.bind(i))
-		b.custom_minimum_size.x = 320
+		b.custom_minimum_size.x = 360
 		select_grid.add_child(b)
 	select_panel.visible = true
 	win_panel.visible = false
 
 
-func _swatch_group(parent: Control, caption: String) -> HBoxContainer:
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	parent.add_child(box)
-	var l := _label(caption, 14, C_MUTED)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(l)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 6)
-	box.add_child(row)
-	return row
-
-
 func _overlay(root: Control) -> Control:
 	var dim := ColorRect.new()
-	dim.color = Color(0.13, 0.12, 0.2, 0.45)
+	dim.color = Color(0.01, 0.01, 0.05, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.visible = false
 	root.add_child(dim)
@@ -345,7 +353,7 @@ func _dialog(parent: Control) -> VBoxContainer:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(C_PANEL, 18, Color("cfcbe6"), 4, 4, 4, 4, 36))
+	panel.add_theme_stylebox_override("panel", _box(C_DIALOG, 18, C_PANEL_BORDER, 3, 3, 3, 3, 40))
 	center.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 16)
@@ -381,20 +389,20 @@ func _box(bg: Color, radius: int, border: Color, bl := 0, bt := 0, br := 0, bb :
 	s.border_width_bottom = bb
 	s.content_margin_left = pad
 	s.content_margin_right = pad
-	s.content_margin_top = pad * 0.75
-	s.content_margin_bottom = pad * 0.75
+	s.content_margin_top = pad * 0.5
+	s.content_margin_bottom = pad * 0.5
 	return s
 
 
 func _make_theme() -> Theme:
 	var t := Theme.new()
-	t.set_font_size("font_size", "Button", 17)
+	t.set_font_size("font_size", "Button", 19)
 	t.set_color("font_color", "Button", C_TEXT)
-	t.set_color("font_hover_color", "Button", C_TEXT)
-	t.set_color("font_pressed_color", "Button", Color.WHITE)
-	t.set_stylebox("normal", "Button", _box(Color("f3f1fb"), 10, Color("cfcbe6"), 2, 2, 2, 4, 14))
-	t.set_stylebox("hover", "Button", _box(Color("e7e3f8"), 10, Color("b9b2e0"), 2, 2, 2, 4, 14))
-	t.set_stylebox("pressed", "Button", _box(C_ACCENT, 10, Color("6f60b0"), 2, 4, 2, 2, 14))
+	t.set_color("font_hover_color", "Button", Color.WHITE)
+	t.set_color("font_pressed_color", "Button", Color("0b0d1e"))
+	t.set_stylebox("normal", "Button", _box(Color(0.14, 0.16, 0.30, 0.9), 10, Color(0.55, 0.62, 0.95, 0.35), 2, 2, 2, 4, 18))
+	t.set_stylebox("hover", "Button", _box(Color(0.20, 0.23, 0.42, 0.95), 10, Color(0.62, 0.9, 0.88, 0.6), 2, 2, 2, 4, 18))
+	t.set_stylebox("pressed", "Button", _box(C_ACCENT, 10, Color("5fb8b0"), 2, 4, 2, 2, 18))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	return t
 
