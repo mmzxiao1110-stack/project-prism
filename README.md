@@ -93,6 +93,8 @@ g++ -O2 -std=c++17 -o prism_lab tools/prism_lab/prism_lab.cpp
 
 **Logic gates.** `levels/gates/` has AND, OR and NAND gates built from pistons and wild holds, each showing all four input cases. Wild holds keep a signal on while its block is in place, and the gates settle the moment the level loads. An input is 1 if its block is placed next to the input hold. Open them under **Open → Logic gates**, press Play, then Show solution to tick the clock. `godot --headless --path . --script res://tools/prism_lab/test_gates.gd` checks them against their truth tables.
 
+**Pre-simulation check.** `tools/prism_lab/bench_rules.gd` times the game rules on a folder of random levels and records the whole board after every step. Run it before and after changing `level_state.gd`; the two recordings must be identical, so a speed-up can't change any rule.
+
 Two checks keep the lab honest:
 - **`tools/prism_lab/fuzz_parity.sh <godot>`** plays random keys on random levels in both the lab and the real game, and compares every board.
 - **`godot --headless --path . --script res://tools/prism_lab/verify_solutions.gd`** replays the stored solution of every puzzle in `levels/` through the real game.

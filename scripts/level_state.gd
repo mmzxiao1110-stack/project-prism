@@ -29,6 +29,8 @@ const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vec
 const COLOR_NAMES := ["Grey", "Red", "Blue", "Yellow", "Green", "Purple", "Orange"]
 const DIR_NAMES := ["right", "left", "down", "up"]
 const MAX_SETTLE_ROUNDS := 64
+const DX: Array[int] = [1, -1, 0, 0]  # DIRS as plain ints, for the hot loops
+const DY: Array[int] = [0, 0, 1, -1]
 
 var width := 0
 var height := 0
@@ -165,13 +167,15 @@ func try_move(dir: Vector2i) -> bool:
 	var d := DIRS.find(dir)
 	anim_stage.clear()
 	_stage = 0
-	if occupied(idx(target)):
+	var pushed := occupied(idx(target))
+	if pushed:
 		var group := _push_group(idx(target), d, false)
 		if group.is_empty():
 			return false
 		_move_group(group, d)
 	player = target
-	update_locks()
+	if pushed:
+		update_locks()  # holds only depend on where pieces are, so a plain walk can skip this
 	settle()
 	return true
 
@@ -261,78 +265,47 @@ func _move_group(group: Array[int], d: int) -> void:
 		anim_stage["player"] = _stage
 
 
-## Recomputes which blocks are held, supporting multiple holds per block:
-## 1. Keep: for each direction d in lock_mask[i], a block stays held from d
-##    if it is still in an unbroken line of blocks held from d, ending at a
-##    matching hold.
-## 2. Claim: every hold sends a ray along each of its 4 lines. A ray passes
-##    over any unbroken line of matching blocks (even if held from other
-##    directions) and sets bit `back` in their lock_mask.
+## Recomputes which blocks are held, supporting multiple holds per block.
+## Every hold sends a ray along each of its 4 lines; the ray covers the
+## unbroken line of blocks it can take (see hold_takes), even blocks other
+## holds also hold, and sets bit (1 << back) in their lock_mask, where `back`
+## is the direction from the block to the hold. Holding only depends on where
+## the pieces are and their colours, so this always gives the same answer for
+## the same board. lock_dir / lock_from / lock_map describe the hold in the
+## lowest set direction.
 func update_locks() -> void:
 	var n := color_map.size()
-	var new_mask := _filled(n, 0)
-
-	# 1. Preserve existing directional holds that are still connected and valid.
-	for i in n:
-		if color_map[i] == EMPTY or lock_mask[i] == 0:
-			continue
-		for d in 4:
-			var bit := 1 << d
-			if (lock_mask[i] & bit) == 0:
-				continue
-			var line: Array[int] = [i]
-			var c := cell(i) + DIRS[d]
-			while in_bounds(c):
-				var j := idx(c)
-				if hold_map[j] != EMPTY:
-					var ok := true
-					for k in line:
-						if not hold_takes(hold_map[j], color_map[k]):
-							ok = false
-							break
-					if ok:
-						new_mask[i] |= bit
-					break
-				if color_map[j] == EMPTY or (lock_mask[j] & bit) == 0:
-					break
-				line.append(j)
-				c += DIRS[d]
-
-	# 2. Cast rays from every hold in all 4 directions; each ray claims all
-	#    matching blocks in an unbroken line regardless of holds from other sides.
-	for h in n:
-		if hold_map[h] == EMPTY:
-			continue
-		var h_col := hold_map[h]
-		for d in 4:
-			var back := d ^ 1
-			var bit := 1 << back
-			var c := cell(h) + DIRS[d]
-			while in_bounds(c) and has_block(c):
-				var i := idx(c)
-				if not hold_takes(h_col, color_map[i]):
-					break
-				new_mask[i] |= bit
-				c += DIRS[d]
-
-	lock_mask = new_mask
+	var w := width
+	var mask := _filled(n, 0)
 	lock_map.fill(NO_LOCK)
 	lock_from.fill(EMPTY)
 	lock_dir.fill(NO_LOCK)
-	for i in n:
-		if color_map[i] == EMPTY or lock_mask[i] == 0:
-			lock_mask[i] = 0
+	for h in n:
+		var hc := hold_map[h]
+		if hc == EMPTY:
 			continue
+		var hx := h % w
+		var hy := h / w
 		for d in 4:
-			if (lock_mask[i] & (1 << d)) != 0:
-				lock_dir[i] = d
-				var c := cell(i) + DIRS[d]
-				while hold_map[idx(c)] == EMPTY:
-					c += DIRS[d]
-				var h := idx(c)
-				lock_map[i] = hold_map[h]
-				lock_from[i] = h
-				break
+			var dx: int = DX[d]
+			var dy: int = DY[d]
+			var back := d ^ 1
+			var bit := 1 << back
+			var x := hx + dx
+			var y := hy + dy
+			while x >= 0 and y >= 0 and x < w and y < height:
+				var i := y * w + x
+				var col := color_map[i]
+				if col == EMPTY or not hold_takes(hc, col):
+					break
+				mask[i] |= bit
+				if lock_dir[i] == NO_LOCK or back < lock_dir[i]:
+					lock_dir[i] = back
+					lock_from[i] = h
+					lock_map[i] = hc
+				x += dx
+				y += dy
+	lock_mask = mask
 
 
 ## Grey blocks can be pushed around, until at least one grey hold chains them.
@@ -374,9 +347,9 @@ func settle() -> void:
 	for round in MAX_SETTLE_ROUNDS:
 		_stage = round + 1
 		var changed := _tick_pistons()
-		update_locks()
 		if not changed:
 			return
+		update_locks()
 
 
 ## One settle round. A piston that something moved onto, or that was pushed
@@ -587,17 +560,27 @@ func find_chain() -> Array[Vector2i]:
 	var n := goal.size()
 	if n == 0:
 		return []
-	for dir in [Vector2i.RIGHT, Vector2i.DOWN]:
-		for y in height:
-			for x in width:
-				var cells: Array[Vector2i] = []
-				for k in n:
-					var c: Vector2i = Vector2i(x, y) + dir * k
-					if not in_bounds(c) or color_map[idx(c)] != goal[k]:
-						break
-					cells.append(c)
-				if cells.size() == n:
+	var w := width
+	var g := PackedInt32Array(goal)
+	var first := g[0]
+	# Rows first, then columns, each in reading order. PackedInt32Array.find
+	# jumps straight to the next cell with the chain's first colour.
+	for horizontal in [true, false]:
+		var step := 1 if horizontal else w
+		var i := color_map.find(first)
+		while i != -1:
+			var x := i % w
+			var y := i / w
+			if (x + n <= w) if horizontal else (y + n <= height):
+				var k := 1
+				while k < n and color_map[i + k * step] == g[k]:
+					k += 1
+				if k == n:
+					var cells: Array[Vector2i] = []
+					for j in n:
+						cells.append(cell(i + j * step))
 					return cells
+			i = color_map.find(first, i + 1)
 	return []
 
 
