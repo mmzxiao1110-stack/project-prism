@@ -24,11 +24,12 @@ extends RefCounted
 ## - Coloured blocks, holds and pistons can be pushed (several in a row push
 ##   together; an extended piston moves as one 2-cell piece). OFF blocks are
 ##   solid: they can't be pushed or walked through.
-## - A hold never changes colour. It reaches out in straight lines, like a rook
-##   in chess, and captures blocks of ITS OWN colour: in each of the 4
-##   directions, the unbroken row of matching blocks starting right next to it
-##   is held. A block of another colour isn't captured (it keeps cycling) and
-##   ends the line. A WILD hold captures any colour and freezes it.
+## - Holds don't change block colours; they only switch pistons on. A hold
+##   reaches out in straight lines, like a rook in chess, and grabs blocks of
+##   ITS OWN colour: in each of the 4 directions, the unbroken row of matching
+##   blocks starting right next to it is held. A block of another colour isn't
+##   grabbed and ends the line. A WILD hold grabs any colour. Held blocks keep
+##   cycling colour like every other block.
 ## - Holding is sticky. A held block stays with its hold for as long as it is
 ##   still in an unbroken line with it. Another hold can't take it over, and
 ##   another hold's line stops when it reaches it. If two holds reach the same
@@ -38,7 +39,10 @@ extends RefCounted
 ##   the hold directly behind it holds at least one block. An active piston
 ##   extends its head into the cell in front, pushing whatever is there
 ##   (including the player); OFF blocks and the board edge stop it. When its
-##   hold stops holding, it retracts (it doesn't pull anything back).
+##   hold stops holding (the block was moved out of its line), it retracts.
+##   Pistons are sticky: retracting pulls back the unbroken row of blocks,
+##   holds and pistons in front of the head. OFF blocks never move, and things
+##   the player has pushed away aren't touching the head, so they stay.
 ## - Time only passes when the player presses interact (E is the clock tick).
 ##   Each tick:
 ##     1. every piston decides from how things stood before the tick: extend
@@ -198,12 +202,12 @@ func try_move(dir: Vector2i) -> bool:
 
 
 ## The interact button, one tick of time: pistons act on how things stood
-## before the tick, then every block not held by a hold advances one colour.
+## before the tick, then every block advances one colour.
 func interact() -> void:
 	_tick_pistons()
 	update_locks()
 	for i in color_map.size():
-		if color_map[i] != EMPTY and lock_map[i] == NO_LOCK:
+		if color_map[i] != EMPTY:
 			color_map[i] = next_color(color_map[i])
 	update_locks()
 
@@ -343,8 +347,6 @@ func update_locks() -> void:
 		var h := idx(c)
 		lock_map[i] = hold_map[h]
 		lock_from[i] = h
-		if hold_map[h] != HOLD_WILD:
-			color_map[i] = hold_map[h]
 
 
 ## Is the hold on cell h holding at least one block? A held line always
@@ -392,6 +394,47 @@ func _tick_pistons() -> void:
 			head_map[fi] = d
 		elif ext and not plan[1]:
 			head_map[idx(cell(base) + DIRS[d])] = EMPTY
+			_pull_row(base, d)
+
+
+## Cells covered by the piece anchored at a (2 for an extended piston).
+func _piece_cells(a: int) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = [cell(a)]
+	if piston_map[a] != EMPTY and is_extended(a):
+		cells.append(cell(a) + DIRS[piston_map[a]])
+	return cells
+
+
+## Sticky retraction: the unbroken row of pieces in front of a retracting
+## piston's head moves back one cell with it. The row ends at an empty cell,
+## the player, an OFF block (which never moves) or a piece that has no room.
+func _pull_row(base: int, d: int) -> void:
+	var head := cell(base) + DIRS[d]
+	var group: Array[int] = []
+	var c := head + DIRS[d]
+	while in_bounds(c):
+		var a := anchor(idx(c))
+		if a == EMPTY or color_map[a] == OFF:
+			break
+		if not group.has(a):
+			var ok := true
+			for pc in _piece_cells(a):
+				var to := pc - DIRS[d]
+				if not in_bounds(to) or to == player:
+					ok = false
+					break
+				if to == head:
+					continue
+				var ta := anchor(idx(to))
+				if ta != EMPTY and ta != a and not group.has(ta):
+					ok = false
+					break
+			if not ok:
+				break
+			group.append(a)
+		c += DIRS[d]
+	if not group.is_empty():
+		_move_group(group, d ^ 1)
 
 
 # --------------------------------------------------------------------- goal

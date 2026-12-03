@@ -127,10 +127,8 @@ struct Rules {
 			if (d < 0) { s[c] &= 15; continue; }
 			int m = nbr(c, d);
 			while (!is_hold(s[m])) m = nbr(m, d);
-			int hc = hold_color(s[m]);
-			lock[c] = hc;
-			int col = hc == WILD ? block_color(s[c]) : hc;
-			s[c] = (uint8_t)(make_block(col) | ((d + 1) << 4));
+			lock[c] = hold_color(s[m]);
+			s[c] = (uint8_t)(make_block(block_color(s[c])) | ((d + 1) << 4));
 		}
 		if (lock_out) *lock_out = lock;
 	}
@@ -202,6 +200,33 @@ struct Rules {
 		return false;
 	}
 
+	// Same as LevelState._pull_row: sticky retraction pulls the unbroken row of
+	// pieces in front of the head back one cell.
+	void pull_row(vector<uint8_t>& s, int base, int d, int& p) const {
+		static thread_local vector<int> group;
+		group.clear();
+		int head = nbr(base, d);
+		for (int c = nbr(head, d); c != -1; c = nbr(c, d)) {
+			int a = anchor(s, c);
+			if (a == -1 || (is_block(s[a]) && block_color(s[a]) == 0)) break;
+			if (find(group.begin(), group.end(), a) != group.end()) continue;
+			int cells[2] = {a, -1};
+			if (is_piston(s[a]) && extended(s, a)) cells[1] = nbr(a, piston_dir(s[a]));
+			bool ok = true;
+			for (int pc : cells) {
+				if (pc == -1) continue;
+				int to = nbr(pc, d ^ 1);
+				if (to == -1 || to == p) { ok = false; break; }
+				if (to == head) continue;
+				int ta = anchor(s, to);
+				if (ta != -1 && ta != a && find(group.begin(), group.end(), ta) == group.end()) { ok = false; break; }
+			}
+			if (!ok) break;
+			group.push_back(a);
+		}
+		if (!group.empty()) move_group(s, group, d ^ 1, p);
+	}
+
 	// Same as LevelState._tick_pistons: every piston decides from the state
 	// before the tick, then they move in reading order; a piston that was
 	// pushed away or that something moved onto this tick skips its turn.
@@ -233,6 +258,7 @@ struct Rules {
 				s[front] = make_head(d);
 			} else if (ext && !wants[k]) {
 				s[nbr(base, d)] = 0;
+				pull_row(s, base, d, p);
 			}
 		}
 		moved_into.clear();
@@ -258,9 +284,9 @@ struct Rules {
 		tick_pistons(s, p);
 		update_locks(s, &lock);
 		for (int c = 0; c < n; c++) {
-			if (is_block(s[c]) && lock[c] == -1) {
+			if (is_block(s[c])) {
 				int col = block_color(s[c]);
-				s[c] = make_block(col >= colors ? 0 : col + 1);
+				s[c] = (uint8_t)((s[c] & 0xF0) | make_block(col >= colors ? 0 : col + 1));
 			}
 		}
 		update_locks(s);
