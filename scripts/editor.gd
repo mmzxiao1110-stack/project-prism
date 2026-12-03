@@ -96,7 +96,23 @@ func _ready() -> void:
 	_set_mode(Mode.EDIT)
 
 
+## Pistons run on their own clock in play mode: one round every PISTON_TICK
+## seconds, whether or not you press anything, so loops keep looping.
+const PISTON_TICK := 0.1
+var _piston_clock := 0.0
+
+
 func _process(delta: float) -> void:
+	if mode == Mode.PLAY and play_state:
+		_piston_clock += delta
+		while _piston_clock >= PISTON_TICK:
+			_piston_clock -= PISTON_TICK
+			if play_state.step_round():
+				board.on_state_changed(false)
+				_update_status()
+				if not won and play_state.is_won():
+					won = true
+					win_overlay.visible = true
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:
@@ -682,11 +698,11 @@ func _set_mode(m: int) -> void:
 	board.hover_cell = Vector2i(-1, -1)
 	if playing:
 		play_state = LevelState.from_level(level, false)
+		play_state.auto_settle = false
+		_piston_clock = 0.0
 		play_undo.clear()
 		won = false
 		board.set_state(play_state, true)
-		play_state.settle()
-		board.on_state_changed(false)
 		_fill_goal_display()
 	else:
 		board.set_state(edit_state, true)
@@ -776,7 +792,7 @@ func play_restart() -> void:
 	if play_undo.is_empty():
 		return
 	play_undo.append(play_state.snapshot())
-	play_state.restore(LevelState.from_level(level).snapshot())
+	play_state.restore(LevelState.from_level(level, false).snapshot())
 	won = false
 	win_overlay.visible = false
 	board.on_state_changed(false)
