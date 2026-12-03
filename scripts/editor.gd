@@ -692,7 +692,7 @@ func _clear(node: Node) -> void:
 func _refresh_cycle_preview() -> void:
 	_clear(cycle_preview)
 	var n := int(level["colors"])
-	for c in n + 1:
+	for c in range(1, n + 1):
 		cycle_preview.add_child(_swatch(Board.BLOCK_TEX[c], 28, LevelState.COLOR_NAMES[c]))
 		if c < n:
 			cycle_preview.add_child(_label("›", 16, UITheme.FAINT))
@@ -1011,7 +1011,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Colours
 	var colors_card := _card(col, "COLOURS")
-	colors_card.add_child(_hint("How many colours a block cycles through after OFF."))
+	colors_card.add_child(_hint("How many colours coloured blocks cycle through. Grey blocks never change."))
 	var stepper := _stepper(func(): set_colors(int(level["colors"]) - 1), func(): set_colors(int(level["colors"]) + 1))
 	colors_value = stepper[1]
 	colors_card.add_child(stepper[0])

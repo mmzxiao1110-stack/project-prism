@@ -53,6 +53,8 @@ static inline int head_dir(uint8_t v) { return (v >> 4) - 4; }
 static inline uint8_t make_piston(int d) { return (uint8_t)((8 + d) << 4); }
 static inline uint8_t make_head(int d) { return (uint8_t)((4 + d) << 4); }
 static const int PLAYER = -2;
+// Wild holds take any colour but never grey; grey holds only take grey blocks.
+static inline bool hold_takes(int hold, int block) { return hold == WILD ? block != 0 : hold == block; }
 static inline uint8_t make_block(int c) { return (uint8_t)(c + 1); }
 static inline uint8_t make_hold(int c) { return c == WILD ? 15 : (uint8_t)(c + 8); }
 
@@ -98,9 +100,8 @@ struct Rules {
 				if (is_hold(s[m])) {
 					int hc = hold_color(s[m]);
 					bool ok = true;
-					if (hc != WILD)
 						for (int k = c; k != m; k = nbr(k, d))
-							if (block_color(s[k]) != hc) { ok = false; break; }
+							if (!hold_takes(hc, block_color(s[k]))) { ok = false; break; }
 					if (ok) keep[c] = d;
 					break;
 				}
@@ -122,7 +123,7 @@ struct Rules {
 				bool go = false;
 				if (c != -1 && is_block(s[c])) {
 					if (keep[c] != -1) go = keep[c] == back;
-					else if (claimed[c] == -1 && (ray_col[r] == WILD || ray_col[r] == block_color(s[c]))) {
+					else if (claimed[c] == -1 && hold_takes(ray_col[r], block_color(s[c]))) {
 						claimed[c] = back;
 						go = true;
 					}
@@ -164,7 +165,7 @@ struct Rules {
 			int cells[2], nc = 0;
 			if (a == PLAYER) cells[nc++] = p;
 			else {
-				if (is_block(s[a]) && block_color(s[a]) == 0) return false;  // OFF is solid
+				if (immovable(s, a)) return false;  // grey blocks chained to a grey hold
 				cells[nc++] = a;
 				if (is_piston(s[a]) && extended(s, a)) cells[nc++] = nbr(a, piston_dir(s[a]));
 			}
@@ -210,31 +211,64 @@ struct Rules {
 		return false;
 	}
 
-	// Same as LevelState._pull_row: sticky retraction pulls the unbroken row of
-	// pieces in front of the head back one cell.
-	void pull_row(vector<uint8_t>& s, int base, int d, int& p) const {
-		static thread_local vector<int> group;
+	// Grey blocks can be pushed around, until a grey hold chains them.
+	bool immovable(const vector<uint8_t>& s, int a) const {
+		return is_block(s[a]) && block_color(s[a]) == 0 && lock_dir(s[a]) >= 0;
+	}
+
+	int piece_cells(const vector<uint8_t>& s, int a, int out[2]) const {
+		out[0] = a;
+		if (is_piston(s[a]) && extended(s, a)) { out[1] = nbr(a, piston_dir(s[a])); return 2; }
+		return 1;
+	}
+
+	// Same as LevelState._cluster: everything connected to `start`, leaving out
+	// the piston on `skip`. False if any piece in it can't move.
+	bool cluster(const vector<uint8_t>& s, int start, int skip, vector<int>& group) const {
 		group.clear();
-		int head = nbr(base, d);
-		for (int c = nbr(head, d); c != -1; c = nbr(c, d)) {
-			int a = anchor(s, c);
-			if (a == -1 || (is_block(s[a]) && block_color(s[a]) == 0)) break;
-			if (find(group.begin(), group.end(), a) != group.end()) continue;
-			int cells[2] = {a, -1};
-			if (is_piston(s[a]) && extended(s, a)) cells[1] = nbr(a, piston_dir(s[a]));
-			bool ok = true;
-			for (int pc : cells) {
-				if (pc == -1) continue;
-				int to = nbr(pc, d ^ 1);
-				if (to == -1 || to == p) { ok = false; break; }
-				if (to == head) continue;
-				int ta = anchor(s, to);
-				if (ta != -1 && ta != a && find(group.begin(), group.end(), ta) == group.end()) { ok = false; break; }
-			}
-			if (!ok) break;
-			group.push_back(a);
+		group.push_back(anchor(s, start));
+		for (size_t k = 0; k < group.size(); k++) {
+			int a = group[k];
+			if (immovable(s, a)) return false;
+			int cells[2];
+			int nc = piece_cells(s, a, cells);
+			for (int i = 0; i < nc; i++)
+				for (int d = 0; d < 4; d++) {
+					int nb = nbr(cells[i], d);
+					if (nb == -1) continue;
+					int o = anchor(s, nb);
+					if (o != -1 && o != skip && find(group.begin(), group.end(), o) == group.end()) group.push_back(o);
+				}
 		}
-		if (!group.empty()) move_group(s, group, d ^ 1, p);
+		return true;
+	}
+
+	// Same as LevelState._cluster_can_move.
+	bool cluster_can_move(const vector<uint8_t>& s, vector<int>& group, int d, int skip, int vacated, bool push_player, int p) const {
+		size_t count = group.size();
+		for (size_t k = 0; k < count; k++) {
+			int a = group[k];
+			if (a == PLAYER) continue;
+			int cells[2];
+			int nc = piece_cells(s, a, cells);
+			for (int i = 0; i < nc; i++) {
+				int to = nbr(cells[i], d);
+				if (to == -1) return false;
+				if (to == vacated) continue;
+				if (to == p) {
+					if (!push_player) return false;
+					int pto = nbr(p, d);
+					if (pto == -1) return false;
+					int po = anchor(s, pto);
+					if (po != -1 && find(group.begin(), group.end(), po) == group.end()) return false;
+					if (find(group.begin(), group.end(), PLAYER) == group.end()) group.push_back(PLAYER);
+					continue;
+				}
+				int o = anchor(s, to);
+				if (o != -1 && (o == skip || find(group.begin(), group.end(), o) == group.end())) return false;
+			}
+		}
+		return true;
 	}
 
 	// Same as LevelState._tick_pistons: every piston decides from the state
@@ -261,16 +295,24 @@ struct Rules {
 			if (wants[k] && !ext) {
 				int front = nbr(base, d);
 				if (front == -1) continue;
-				if (front == p || s[front]) {
-					if (!push_group(s, front == p ? PLAYER : front, d, p, true, group)) continue;
-					if (find(group.begin(), group.end(), base) != group.end()) continue;
-					move_group(s, group, d, p);
-				}
+				if (front == p) {
+						if (!push_group(s, PLAYER, d, p, true, group)) continue;
+						if (find(group.begin(), group.end(), base) != group.end()) continue;
+						move_group(s, group, d, p);
+					} else if (s[front]) {
+						if (!cluster(s, front, base, group) || !cluster_can_move(s, group, d, base, -1, true, p)) continue;
+						move_group(s, group, d, p);
+					}
 				s[front] = make_head(d);
 				changed = true;
 			} else if (ext && !wants[k]) {
-				s[nbr(base, d)] = 0;
-				pull_row(s, base, d, p);
+				int head = nbr(base, d);
+					s[head] = 0;
+					int stuck = nbr(head, d);
+					// Sticky: the cluster touching the head comes back with it.
+					if (stuck != -1 && s[stuck] && cluster(s, stuck, base, group) &&
+						cluster_can_move(s, group, d ^ 1, base, head, false, p))
+						move_group(s, group, d ^ 1, p);
 				changed = true;
 			}
 		}
@@ -309,7 +351,7 @@ struct Rules {
 		for (int c = 0; c < n; c++) {
 			if (is_block(s[c])) {
 				int col = block_color(s[c]);
-				s[c] = (uint8_t)((s[c] & 0xF0) | make_block(col >= colors ? 0 : col + 1));
+				if (col != 0) s[c] = (uint8_t)((s[c] & 0xF0) | make_block(col % colors + 1));  // grey never changes
 			}
 		}
 		update_locks(s);

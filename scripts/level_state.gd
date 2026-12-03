@@ -18,18 +18,20 @@ extends RefCounted
 ##               remembered between moves, because holding is sticky.
 ##
 ## Rules:
-## - Blocks cycle OFF -> colour 1 -> ... -> colour N -> OFF ... every time the
-##   player presses interact (N = 1..6, chosen per level). Every free block on
-##   the board advances one step.
-## - Coloured blocks, holds and pistons can be pushed (several in a row push
-##   together; an extended piston moves as one 2-cell piece). OFF blocks are
-##   solid: they can't be pushed or walked through.
+## - Coloured blocks cycle colour 1 -> ... -> colour N -> colour 1 ... every
+##   time the player presses interact (N = 1..6, chosen per level; the colours
+##   are red, blue, yellow, green, purple, orange). Grey blocks don't cycle.
+## - The player pushes one piece, or a straight row of pieces, at a time (an
+##   extended piston moves as one 2-cell piece).
+## - Grey blocks (OFF) never change colour. They can be pushed around until a
+##   grey hold chains them; then they can't move at all.
 ## - Holds don't change block colours; they only switch pistons on. A hold
 ##   reaches out in straight lines, like a rook in chess, and holds blocks of
 ##   ITS OWN colour: in each of the 4 directions, the unbroken row of matching
 ##   blocks starting right next to it is held. A block of another colour isn't
-##   held and ends the line. A WILD hold holds any colour. Blocks keep cycling
-##   colour, and a hold lets go of a block as soon as it stops matching.
+##   held and ends the line. A WILD hold holds any colour, but never grey;
+##   grey holds only chain grey blocks. Blocks keep cycling colour, and a hold
+##   lets go of a block as soon as it stops matching.
 ## - Holding is sticky. A held block stays with its hold for as long as it is
 ##   still in an unbroken line with it. Another hold can't take it over, and
 ##   another hold's line stops when it reaches it. If two holds reach the same
@@ -37,12 +39,11 @@ extends RefCounted
 ##   comes first in reading order).
 ## - A piston faces one fixed direction and has no colour. It is active while
 ##   the hold directly behind it holds at least one block. An active piston
-##   extends its head into the cell in front, pushing whatever is there
-##   (including the player); OFF blocks and the board edge stop it. When its
-##   hold stops holding (the block was moved out of its line), it retracts.
-##   Pistons are sticky: retracting pulls back the unbroken row of blocks,
-##   holds and pistons in front of the head. OFF blocks never move, and things
-##   the player has pushed away aren't touching the head, so they stay.
+##   extends its head into the cell in front and pushes the whole cluster of
+##   pieces connected to what's there (touching up, down, left or right),
+##   shoving the player along too. Chained grey blocks and the board edge stop
+##   it. When its hold stops holding, it retracts, and because pistons are
+##   sticky it pulls the cluster touching its head back with it.
 ## - Pistons react instantly. After every move and every press of interact,
 ##   they settle round after round until nothing changes, all within that one
 ##   action. Each round, every piston decides from how things stood at the
@@ -55,14 +56,14 @@ extends RefCounted
 ##   built from blocks side by side: in a row reading left to right, or in a
 ##   column reading top to bottom.
 
-enum { OFF, YELLOW, GREEN, BLUE, PURPLE, PINK, ORANGE }
+enum { OFF, RED, BLUE, YELLOW, GREEN, PURPLE, ORANGE }  # OFF = the grey block
 const MAX_COLORS := 6
 const HOLD_WILD := 100
 const EMPTY := -1
 const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
-const COLOR_NAMES := ["Off", "Yellow", "Green", "Blue", "Purple", "Pink", "Orange"]
+const COLOR_NAMES := ["Grey", "Red", "Blue", "Yellow", "Green", "Purple", "Orange"]
 const DIR_NAMES := ["right", "left", "down", "up"]
 const MAX_SETTLE_ROUNDS := 64
 
@@ -181,7 +182,7 @@ func is_extended(base: int) -> bool:
 
 ## The colour after `c` in the cycle (OFF -> 1 -> ... -> num_colors -> OFF).
 func next_color(c: int) -> int:
-	return 0 if c >= num_colors else c + 1
+	return OFF if c == OFF else (c % num_colors) + 1  # grey blocks never change
 
 
 # ------------------------------------------------------------------ actions
@@ -233,8 +234,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 		if a == PLAYER:
 			cells.append(player)
 		else:
-			if color_map[a] == OFF:
-				return []  # OFF blocks are solid
+			if is_immovable(a):
+				return []  # grey blocks chained to a grey hold can't move
 			cells.append(cell(a))
 			if piston_map[a] != EMPTY and is_extended(a):
 				cells.append(cell(a) + DIRS[piston_map[a]])
@@ -312,11 +313,10 @@ func update_locks() -> void:
 			var j := idx(c)
 			if hold_map[j] != EMPTY:
 				var ok := true
-				if hold_map[j] != HOLD_WILD:
-					for k in line:
-						if color_map[k] != hold_map[j]:
-							ok = false
-							break
+				for k in line:
+					if not hold_takes(hold_map[j], color_map[k]):
+						ok = false
+						break
 				if ok:
 					keep[i] = d
 				break
@@ -351,7 +351,7 @@ func update_locks() -> void:
 				var i := idx(c)
 				if keep[i] != NO_LOCK:
 					go = keep[i] == back
-				elif claimed[i] == NO_LOCK and (ray_col[r] == HOLD_WILD or ray_col[r] == color_map[i]):
+				elif claimed[i] == NO_LOCK and hold_takes(ray_col[r], color_map[i]):
 					claimed[i] = back
 					go = true
 			if go:
@@ -373,6 +373,19 @@ func update_locks() -> void:
 		var h := idx(c)
 		lock_map[i] = hold_map[h]
 		lock_from[i] = h
+
+
+## Grey blocks can be pushed around, until a grey hold chains them.
+func is_immovable(a: int) -> bool:
+	return color_map[a] == OFF and lock_dir[a] != NO_LOCK
+
+
+## Can a hold of colour `hold` hold a block of colour `block`? Wild holds take
+## any colour but never grey; grey holds only take grey blocks.
+static func hold_takes(hold: int, block: int) -> bool:
+	if hold == HOLD_WILD:
+		return block != OFF
+	return hold == block
 
 
 ## Is the hold on cell h holding at least one block? A held line always
@@ -425,18 +438,28 @@ func _tick_pistons() -> bool:
 			if not in_bounds(front):
 				continue
 			var fi := idx(front)
-			if front == player or occupied(fi):
-				var group := _push_group(PLAYER if front == player else fi, d, true)
-				if group.is_empty() or group.has(base):
+			if front == player:
+				var pg := _push_group(PLAYER, d, true)
+				if pg.is_empty() or pg.has(base):
+					continue
+				_move_group(pg, d)
+			elif occupied(fi):
+				var group := _cluster(fi, base)
+				if group.is_empty() or not _cluster_can_move(group, d, base, Vector2i(-1, -1), true):
 					continue
 				_move_group(group, d)
 			head_map[fi] = d
 			anim_stage[id_map[base]] = _stage
 			changed = true
 		elif ext and not plan[1]:
-			head_map[idx(cell(base) + DIRS[d])] = EMPTY
+			var head := cell(base) + DIRS[d]
+			head_map[idx(head)] = EMPTY
 			anim_stage[id_map[base]] = _stage
-			_pull_row(base, d)
+			var stuck := head + DIRS[d]
+			if in_bounds(stuck) and occupied(idx(stuck)):
+				var group := _cluster(idx(stuck), base)
+				if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
+					_move_group(group, d ^ 1)  # sticky: the cluster comes back with the head
 			changed = true
 	return changed
 
@@ -449,36 +472,55 @@ func _piece_cells(a: int) -> Array[Vector2i]:
 	return cells
 
 
-## Sticky retraction: the unbroken row of pieces in front of a retracting
-## piston's head moves back one cell with it. The row ends at an empty cell,
-## the player, an OFF block (which never moves) or a piece that has no room.
-func _pull_row(base: int, d: int) -> void:
-	var head := cell(base) + DIRS[d]
-	var group: Array[int] = []
-	var c := head + DIRS[d]
-	while in_bounds(c):
-		var a := anchor(idx(c))
-		if a == EMPTY or color_map[a] == OFF:
-			break
-		if not group.has(a):
-			var ok := true
-			for pc in _piece_cells(a):
-				var to := pc - DIRS[d]
-				if not in_bounds(to) or to == player:
-					ok = false
-					break
-				if to == head:
+## Everything connected to the piece on cell `start` (touching up, down, left
+## or right), leaving out the piston on cell `skip`. Pistons push and pull
+## whole clusters like this. Empty if any piece in it can't move.
+func _cluster(start: int, skip: int) -> Array[int]:
+	var group: Array[int] = [anchor(start)]
+	var k := 0
+	while k < group.size():
+		var a := group[k]
+		k += 1
+		if is_immovable(a):
+			return []
+		for c in _piece_cells(a):
+			for d in 4:
+				var nb := c + DIRS[d]
+				if not in_bounds(nb):
 					continue
-				var ta := anchor(idx(to))
-				if ta != EMPTY and ta != a and not group.has(ta):
-					ok = false
-					break
-			if not ok:
-				break
-			group.append(a)
-		c += DIRS[d]
-	if not group.is_empty():
-		_move_group(group, d ^ 1)
+				var o := anchor(idx(nb))
+				if o != EMPTY and o != skip and not group.has(o):
+					group.append(o)
+	return group
+
+
+## Can the whole cluster move one cell in direction d? `vacated` is a cell
+## that is about to be free (a retracting head). With push_player, a player in
+## the way is shoved along (and added to the group) if they have room.
+func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, push_player: bool) -> bool:
+	for a in group.duplicate():
+		for c in _piece_cells(a):
+			var to := c + DIRS[d]
+			if not in_bounds(to):
+				return false
+			if to == vacated:
+				continue
+			if to == player:
+				if not push_player:
+					return false
+				var pto := player + DIRS[d]
+				if not in_bounds(pto):
+					return false
+				var po := anchor(idx(pto))
+				if po != EMPTY and not group.has(po):
+					return false
+				if not group.has(PLAYER):
+					group.append(PLAYER)
+				continue
+			var o := anchor(idx(to))
+			if o != EMPTY and (o == skip or not group.has(o)):
+				return false
+	return true
 
 
 # --------------------------------------------------------------------- goal
