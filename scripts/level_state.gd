@@ -488,11 +488,13 @@ func _stick_color(a: int) -> int:
 
 
 ## Two pieces stick together if:
+## - Either piece is a grey block (grey blocks stick to everything).
 ## - Holds and pistons never stick together.
 ## - One is a piston (pistons stick to all blocks and other pistons).
-## - Both have the same colour (grey blocks stick to grey blocks; wild holds
-##   stick to any non-grey block/hold).
+## - Both have the same colour (wild holds stick to any non-grey block/hold).
 func _pieces_stick(a: int, b: int) -> bool:
+	if color_map[a] == OFF or color_map[b] == OFF:
+		return true
 	var a_hold := hold_map[a] != EMPTY
 	var b_hold := hold_map[b] != EMPTY
 	var a_piston := piston_map[a] != EMPTY
