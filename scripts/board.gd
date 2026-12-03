@@ -65,6 +65,7 @@ var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
 var hover_tex: Texture2D = null      # brush preview drawn on the hovered cell
 var hover_erase := false
+var selection_rect := Rect2i()     # active selection box in grid coordinates (size 0 = none)
 
 var _vis: Array[Vector2] = []  # visual position per entity id (blocks and holds)
 var _pop: Array[float] = []
@@ -234,6 +235,7 @@ func _draw() -> void:
 	if state.has_player():
 		_draw_player()
 	if edit_mode:
+		_draw_selection()
 		_draw_hover()
 
 
@@ -286,6 +288,17 @@ func _draw_chain_glow() -> void:
 	var pulse := 0.6 + 0.4 * sin(_time * 5.0)
 	draw_rect(r, Color(1, 1, 1, _win_glow * pulse), false, ART_PX)
 	draw_rect(r.grow(ART_PX * 2), Color(0.6, 1, 0.95, _win_glow * pulse * 0.35), false, ART_PX)
+
+
+func _draw_selection() -> void:
+	if selection_rect.size.x <= 0 or selection_rect.size.y <= 0:
+		return
+	var a := _cell_px(selection_rect.position)
+	var b := _cell_px(selection_rect.end - Vector2i.ONE) + Vector2(TILE, TILE)
+	var r := Rect2(a, b - a).grow(ART_PX)
+	var pulse := 0.65 + 0.35 * sin(_time * 5.0)
+	draw_rect(r, Color(0.45, 0.85, 1.0, 0.14), true)
+	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
 
 
 func _draw_hover() -> void:

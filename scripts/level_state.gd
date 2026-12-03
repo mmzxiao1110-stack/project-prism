@@ -94,7 +94,8 @@ static func _filled(n: int) -> PackedInt32Array:
 
 
 ## Builds a state from an editor level (see LevelData for the format).
-static func from_level(level: Dictionary) -> LevelState:
+## Pass settle_initial = false for the editor preview so pistons stay retracted at t = 0.
+static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	var s := LevelState.new()
 	s.width = int(level["width"])
 	s.height = int(level["height"])
@@ -133,7 +134,8 @@ static func from_level(level: Dictionary) -> LevelState:
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
-	s.settle()
+	if settle_initial:
+		s.settle()
 	s.anim_stage.clear()
 	return s
 

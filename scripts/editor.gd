@@ -27,6 +27,14 @@ var _stroke_erase := false
 var _stroke_last := Vector2i(-1, -1)
 var _autosave_timer := 0.0
 
+var _sel_rect := Rect2i()              # active selection box on the grid
+var _sel_anchor := Vector2i(-1, -1)    # drag start cell for box select
+var _sel_dragging := false             # true when dragging an existing selection
+var _sel_drag_start := Vector2i(-1, -1)
+var _sel_drag_origin := Rect2i()
+var _sel_drag_base := {}               # level snapshot at start of selection move
+var _sel_clipboard := {}               # copied selection {w, h, blocks, holds, pistons, player}
+
 var solution_btn: Button
 var _autoplay: Tween
 var play_state: LevelState
@@ -97,9 +105,9 @@ func _process(delta: float) -> void:
 
 # ====================================================================== EDIT
 
-## Call after `level` changes. Rebuilds the preview and refreshes the panels.
+## Call after `level` changes. Rebuilds the preview at t = 0 and refreshes the panels.
 func _level_changed(autosave := true) -> void:
-	edit_state = LevelState.from_level(level)
+	edit_state = LevelState.from_level(level, false)
 	if mode == Mode.EDIT:
 		board.set_state(edit_state, true)
 	if name_edit.text != str(level["name"]):
@@ -109,6 +117,7 @@ func _level_changed(autosave := true) -> void:
 	height_value.text = str(int(level["height"]))
 	if sticky_toggle:
 		sticky_toggle.set_pressed_no_signal(bool(level.get("sticky_pistons", true)))
+	_clamp_selection()
 	_refresh_cycle_preview()
 	_refresh_goal()
 	_update_status()
@@ -154,6 +163,7 @@ func _after_history_jump(colors_before: int) -> void:
 
 func new_level() -> void:
 	_push_undo()
+	_clear_selection()
 	level = LevelData.create(int(level["width"]), int(level["height"]), int(level["colors"]))
 	_level_changed()
 	_toast("New level  ·  Ctrl+Z brings the old one back")
@@ -226,21 +236,182 @@ func clear_goal() -> void:
 	_level_changed()
 
 
+# -------------------------------------------------------------- selection
+
+func _has_selection() -> bool:
+	return _sel_rect.size.x > 0 and _sel_rect.size.y > 0
+
+
+func _set_selection(r: Rect2i) -> void:
+	_sel_rect = r
+	if board:
+		board.selection_rect = r
+		board.queue_redraw()
+	_update_status()
+
+
+func _clear_selection() -> void:
+	_sel_anchor = Vector2i(-1, -1)
+	_sel_dragging = false
+	_sel_drag_base = {}
+	_set_selection(Rect2i())
+
+
+func _clamp_selection() -> void:
+	if not _has_selection():
+		return
+	var bounds := Rect2i(0, 0, int(level["width"]), int(level["height"]))
+	var clipped := _sel_rect.intersection(bounds)
+	if clipped.size.x <= 0 or clipped.size.y <= 0:
+		_clear_selection()
+	else:
+		_set_selection(clipped)
+
+
+func _rect_from_cells(a: Vector2i, b: Vector2i) -> Rect2i:
+	var w := int(level["width"])
+	var h := int(level["height"])
+	var ca := Vector2i(clampi(a.x, 0, w - 1), clampi(a.y, 0, h - 1))
+	var cb := Vector2i(clampi(b.x, 0, w - 1), clampi(b.y, 0, h - 1))
+	var tl := Vector2i(mini(ca.x, cb.x), mini(ca.y, cb.y))
+	var br := Vector2i(maxi(ca.x, cb.x), maxi(ca.y, cb.y))
+	return Rect2i(tl, br - tl + Vector2i.ONE)
+
+
+func _ensure_pistons(lvl: Dictionary) -> Array:
+	if not lvl.has("pistons"):
+		lvl["pistons"] = LevelData.matrix(int(lvl["width"]), int(lvl["height"]), -1)
+	return lvl["pistons"]
+
+
+func _extract_region(src: Dictionary, rect: Rect2i) -> Dictionary:
+	var blocks := LevelData.matrix(rect.size.x, rect.size.y, -1)
+	var holds := LevelData.matrix(rect.size.x, rect.size.y, -1)
+	var pistons := LevelData.matrix(rect.size.x, rect.size.y, -1)
+	var src_pistons := _ensure_pistons(src)
+	for dy in rect.size.y:
+		for dx in rect.size.x:
+			var sx := rect.position.x + dx
+			var sy := rect.position.y + dy
+			blocks[dy][dx] = src["blocks"][sy][sx]
+			holds[dy][dx] = src["holds"][sy][sx]
+			pistons[dy][dx] = src_pistons[sy][sx]
+	var pl := Vector2i(-1, -1)
+	var p: Array = src["player"]
+	if int(p[0]) >= 0 and int(p[1]) >= 0 and rect.has_point(Vector2i(int(p[0]), int(p[1]))):
+		pl = Vector2i(int(p[0]), int(p[1])) - rect.position
+	return {
+		"w": rect.size.x,
+		"h": rect.size.y,
+		"blocks": blocks,
+		"holds": holds,
+		"pistons": pistons,
+		"player": pl,
+	}
+
+
+func _clear_region(dst: Dictionary, rect: Rect2i) -> void:
+	var dst_pistons := _ensure_pistons(dst)
+	for dy in rect.size.y:
+		for dx in rect.size.x:
+			var x := rect.position.x + dx
+			var y := rect.position.y + dy
+			if x < 0 or y < 0 or x >= int(dst["width"]) or y >= int(dst["height"]):
+				continue
+			dst["blocks"][y][x] = -1
+			dst["holds"][y][x] = -1
+			dst_pistons[y][x] = -1
+	var p: Array = dst["player"]
+	if int(p[0]) >= 0 and int(p[1]) >= 0 and rect.has_point(Vector2i(int(p[0]), int(p[1]))):
+		dst["player"] = [-1, -1]
+
+
+func _stamp_region(dst: Dictionary, region: Dictionary, origin: Vector2i) -> void:
+	var w := int(dst["width"])
+	var h := int(dst["height"])
+	var dst_pistons := _ensure_pistons(dst)
+	for dy in int(region["h"]):
+		for dx in int(region["w"]):
+			var x := origin.x + dx
+			var y := origin.y + dy
+			if x < 0 or y < 0 or x >= w or y >= h:
+				continue
+			dst["blocks"][y][x] = region["blocks"][dy][dx]
+			dst["holds"][y][x] = region["holds"][dy][dx]
+			dst_pistons[y][x] = region["pistons"][dy][dx]
+			if int(dst["player"][0]) == x and int(dst["player"][1]) == y:
+				dst["player"] = [-1, -1]
+	var pl: Vector2i = region["player"]
+	if pl.x >= 0 and pl.y >= 0:
+		var px := origin.x + pl.x
+		var py := origin.y + pl.y
+		if px >= 0 and py >= 0 and px < w and py < h:
+			dst["player"] = [px, py]
+			dst["blocks"][py][px] = -1
+			dst["holds"][py][px] = -1
+			dst_pistons[py][px] = -1
+
+
+func copy_selection() -> void:
+	if not _has_selection():
+		_toast("Select an area first  ·  pick Select (S) and drag")
+		return
+	_sel_clipboard = _extract_region(level, _sel_rect)
+	_toast("Copied %d × %d selection" % [_sel_rect.size.x, _sel_rect.size.y])
+
+
+func paste_selection() -> void:
+	if _sel_clipboard.is_empty():
+		_toast("Nothing copied yet  ·  select an area and press Ctrl+C")
+		return
+	var w := int(level["width"])
+	var h := int(level["height"])
+	var rw := int(_sel_clipboard["w"])
+	var rh := int(_sel_clipboard["h"])
+	var target := board.hover_cell if edit_state.in_bounds(board.hover_cell) else (_sel_rect.position if _has_selection() else Vector2i(0, 0))
+	target.x = clampi(target.x, 0, maxi(0, w - rw))
+	target.y = clampi(target.y, 0, maxi(0, h - rh))
+	_push_undo()
+	_stamp_region(level, _sel_clipboard, target)
+	_select_tool_by("select", -1)
+	_set_selection(Rect2i(target, Vector2i(mini(rw, w - target.x), mini(rh, h - target.y))))
+	_level_changed()
+	_toast("Pasted %d × %d selection" % [_sel_rect.size.x, _sel_rect.size.y])
+
+
+func delete_selection() -> void:
+	if not _has_selection():
+		return
+	var before := LevelData.copy(level)
+	_clear_region(level, _sel_rect)
+	if level != before:
+		edit_undo.append(before)
+		edit_redo.clear()
+		level.erase("solution")
+		_level_changed()
+		_toast("Cleared selection")
+
+
 # -------------------------------------------------------------- painting
 
 func _on_board_input(event: InputEvent) -> void:
 	if mode != Mode.EDIT:
 		return
+	var is_select: bool = tools[tool_index]["kind"] == "select"
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index != MOUSE_BUTTON_LEFT and mb.button_index != MOUSE_BUTTON_RIGHT:
+			return
+		var c := _cell_at(mb.position)
+		if is_select:
+			_handle_select_mouse_button(mb, c)
 			return
 		if mb.pressed:
 			get_viewport().gui_release_focus()
 			_stroke_before = LevelData.copy(level)
 			_stroke_erase = mb.button_index == MOUSE_BUTTON_RIGHT
 			_stroke_last = Vector2i(-1, -1)
-			_paint_to(_cell_at(mb.position))
+			_paint_to(c)
 		elif not _stroke_before.is_empty():
 			_end_stroke()
 	elif event is InputEventMouseMotion:
@@ -248,8 +419,65 @@ func _on_board_input(event: InputEvent) -> void:
 		var c := _cell_at(mm.position)
 		board.hover_cell = c
 		_update_status()
+		if is_select:
+			_handle_select_mouse_motion(mm, c)
+			return
 		if not _stroke_before.is_empty() and mm.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT):
 			_paint_to(c)
+
+
+func _handle_select_mouse_button(mb: InputEventMouseButton, c: Vector2i) -> void:
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		if mb.pressed and _has_selection():
+			_clear_selection()
+		return
+	if mb.pressed:
+		get_viewport().gui_release_focus()
+		if _has_selection() and _sel_rect.has_point(c):
+			_sel_dragging = true
+			_sel_drag_start = c
+			_sel_drag_origin = _sel_rect
+			_sel_drag_base = LevelData.copy(level)
+		elif edit_state.in_bounds(c):
+			_sel_dragging = false
+			_sel_anchor = c
+			_set_selection(Rect2i(c, Vector2i.ONE))
+		else:
+			_clear_selection()
+	else:
+		if _sel_dragging:
+			_sel_dragging = false
+			if level != _sel_drag_base:
+				edit_undo.append(_sel_drag_base)
+				edit_redo.clear()
+				level.erase("solution")
+				_level_changed()
+			_sel_drag_base = {}
+		elif _sel_anchor.x >= 0:
+			_sel_anchor = Vector2i(-1, -1)
+
+
+func _handle_select_mouse_motion(mm: InputEventMouseMotion, c: Vector2i) -> void:
+	if not (mm.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		return
+	if _sel_dragging:
+		var w := int(level["width"])
+		var h := int(level["height"])
+		var delta := c - _sel_drag_start
+		var nx := clampi(_sel_drag_origin.position.x + delta.x, 0, w - _sel_drag_origin.size.x)
+		var ny := clampi(_sel_drag_origin.position.y + delta.y, 0, h - _sel_drag_origin.size.y)
+		var target := Vector2i(nx, ny)
+		if target == _sel_rect.position:
+			return
+		var region := _extract_region(_sel_drag_base, _sel_drag_origin)
+		level = LevelData.copy(_sel_drag_base)
+		_clear_region(level, _sel_drag_origin)
+		_stamp_region(level, region, target)
+		_set_selection(Rect2i(target, _sel_drag_origin.size))
+		edit_state = LevelState.from_level(level, false)
+		board.set_state(edit_state, true)
+	elif _sel_anchor.x >= 0:
+		_set_selection(_rect_from_cells(_sel_anchor, c))
 
 
 func _cell_at(local_pos: Vector2) -> Vector2i:
@@ -267,7 +495,7 @@ func _paint_to(c: Vector2i) -> void:
 		changed = _apply_tool(cell) or changed
 	_stroke_last = c
 	if changed:
-		edit_state = LevelState.from_level(level)
+		edit_state = LevelState.from_level(level, false)
 		board.set_state(edit_state, true)
 
 
@@ -338,6 +566,18 @@ func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 # ----------------------------------------------------------------- tools
 
+static func _select_icon() -> ImageTexture:
+	var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+	var col := Color(0.95, 0.91, 0.82)
+	for i in range(4, 20):
+		if (i / 2) % 2 == 0:
+			img.set_pixel(i, 4, col)
+			img.set_pixel(i, 19, col)
+			img.set_pixel(4, i, col)
+			img.set_pixel(19, i, col)
+	return ImageTexture.create_from_image(img)
+
+
 func _rebuild_tools() -> void:
 	var prev_kind: String = tools[tool_index]["kind"] if tool_index < tools.size() else "block"
 	var prev_color: int = tools[tool_index]["color"] if tool_index < tools.size() else 1
@@ -355,6 +595,7 @@ func _rebuild_tools() -> void:
 	for d in 4:
 		tools.append({"kind": "piston", "color": d, "name": "Piston facing %s" % LevelState.DIR_NAMES[d],
 			"key": "I, again to turn", "tex": Board.PISTON_TEX[d]})
+	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
 
 	for c in tool_grid_root.get_children():
@@ -362,7 +603,7 @@ func _rebuild_tools() -> void:
 		c.queue_free()
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["ERASE", "erase"]]:
+	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["EDIT", "select"], ["ERASE", "erase"]]:
 		tool_grid_root.add_child(_section_label(sec[0]))
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -409,7 +650,7 @@ func _select_tool(index: int) -> void:
 	var t := tools[tool_index]
 	for b in tool_buttons:
 		b.set_pressed_no_signal(b.get_meta("tool") == t)
-	board.hover_tex = t["tex"] if t["kind"] != "erase" else null
+	board.hover_tex = t["tex"] if (t["kind"] != "erase" and t["kind"] != "select") else null
 	board.hover_erase = t["kind"] == "erase"
 	_update_status()
 
@@ -440,10 +681,12 @@ func _set_mode(m: int) -> void:
 	board.edit_mode = not playing
 	board.hover_cell = Vector2i(-1, -1)
 	if playing:
-		play_state = LevelState.from_level(level)
+		play_state = LevelState.from_level(level, false)
 		play_undo.clear()
 		won = false
 		board.set_state(play_state, true)
+		play_state.settle()
+		board.on_state_changed(false)
 		_fill_goal_display()
 	else:
 		board.set_state(edit_state, true)
@@ -587,6 +830,10 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 				open_levels()
 			KEY_N:
 				new_level()
+			KEY_C:
+				copy_selection()
+			KEY_V:
+				paste_selection()
 			_:
 				return false
 		return true
@@ -605,8 +852,21 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 		KEY_I:
 			var t := tools[tool_index]
 			_select_tool_by("piston", (t["color"] + 1) % 4 if t["kind"] == "piston" else 0)
-		KEY_X, KEY_DELETE:
+		KEY_S:
+			_select_tool_by("select", -1)
+		KEY_ESCAPE:
+			if _has_selection():
+				_clear_selection()
+		KEY_BACKSPACE:
+			if _has_selection():
+				delete_selection()
+		KEY_X:
 			_select_tool_by("erase", -1)
+		KEY_DELETE:
+			if _has_selection():
+				delete_selection()
+			else:
+				_select_tool_by("erase", -1)
 		KEY_BRACKETLEFT:
 			_select_tool((tool_index - 1 + tools.size()) % tools.size())
 		KEY_BRACKETRIGHT:
@@ -673,8 +933,13 @@ func _update_status() -> void:
 		status_left.text = "WASD / Arrows  move     E / Space  shift colours     Z  undo     R  restart     Esc  back to editor     G  grid"
 		status_right.text = "Moves %d   ·   %s" % [play_undo.size(), info]
 		return
+	var tool_kind: String = tools[tool_index]["kind"] if tool_index < tools.size() else ""
 	var tool_name: String = tools[tool_index]["name"] if tool_index < tools.size() else ""
-	status_left.text = "%s   ·   Left-click paint   ·   Right-click erase   ·   Tab  play   ·   Ctrl+Z / Ctrl+Y  undo / redo" % tool_name
+	if tool_kind == "select":
+		var sel_txt := " (%d × %d)" % [_sel_rect.size.x, _sel_rect.size.y] if _has_selection() else ""
+		status_left.text = "Select%s   ·   Drag box or move   ·   Ctrl+C / Ctrl+V  copy / paste   ·   Del  clear   ·   Esc  deselect" % sel_txt
+	else:
+		status_left.text = "%s   ·   Left-click paint   ·   Right-click erase   ·   Tab  play   ·   Ctrl+Z / Ctrl+Y  undo / redo" % tool_name
 	var c := board.hover_cell
 	var where := ""
 	if edit_state and edit_state.in_bounds(c):
@@ -825,6 +1090,7 @@ func _open_file(path: String) -> void:
 
 func _load_level(new_level: Dictionary) -> void:
 	_push_undo()
+	_clear_selection()
 	level = new_level
 	open_dialog.visible = false
 	_rebuild_tools()
@@ -1097,7 +1363,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	keys_card.add_child(_label("P  player      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      I  piston (again: turn)\n[ ]  cycle tools      Tab  play / stop\nG  grid", 14, UITheme.MUTED))
+	keys_card.add_child(_label("P  player      S  select      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      I  piston (again: turn)\nCtrl+C / Ctrl+V  copy / paste selection\n[ ]  cycle tools      Tab  play      G  grid", 14, UITheme.MUTED))
 
 
 func _build_status_bar(root: Control) -> void:
