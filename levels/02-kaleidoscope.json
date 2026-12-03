@@ -19,6 +19,6 @@
 		[ -1,  -1, 100,  -1,  -1],
 		[ -1,  -1,   2,  -1,  -1]
 	],
-	"solution": "EERUULDDLRUULDLLDRRUUUULDRDDDLLUREUEDRURRDLEEEEULLDDRULURUULDDRDRRULLDDLLURUDREURRDLEEEEULLDDRUU",
+	"solution": "EEUULURDDDLUELLDRRURUULULDRRDDLDLLUREURLDRER",
 	"stats": {"actions": 35, "decisions": 24, "colour_shifts": 13, "hold_pushes": 4, "keys": 96, "states": 158354}
 }

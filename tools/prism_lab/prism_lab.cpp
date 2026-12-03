@@ -43,7 +43,16 @@ static inline bool is_block(uint8_t v) { v &= 15; return v >= 1 && v <= 7; }
 static inline bool is_hold(uint8_t v) { return (v & 15) >= 8; }
 static inline int block_color(uint8_t v) { return (v & 15) - 1; }
 static inline int hold_color(uint8_t v) { v &= 15; return v == 15 ? WILD : v - 8; }
-static inline int lock_dir(uint8_t v) { return (v >> 4) - 1; }
+static inline int lock_dir(uint8_t v) { return (v & 15) ? (v >> 4) - 1 : -1; }
+// Pistons use a low nibble of 0: (8 + dir) << 4 is a piston based on this cell,
+// (4 + dir) << 4 is the extended head of a piston (its base is one cell back).
+static inline bool is_piston(uint8_t v) { return (v & 15) == 0 && (v >> 4) >= 8; }
+static inline bool is_head(uint8_t v) { return (v & 15) == 0 && (v >> 4) >= 4 && (v >> 4) < 8; }
+static inline int piston_dir(uint8_t v) { return (v >> 4) - 8; }
+static inline int head_dir(uint8_t v) { return (v >> 4) - 4; }
+static inline uint8_t make_piston(int d) { return (uint8_t)((8 + d) << 4); }
+static inline uint8_t make_head(int d) { return (uint8_t)((4 + d) << 4); }
+static const int PLAYER = -2;
 static inline uint8_t make_block(int c) { return (uint8_t)(c + 1); }
 static inline uint8_t make_hold(int c) { return c == WILD ? 15 : (uint8_t)(c + 8); }
 
@@ -73,10 +82,10 @@ struct Rules {
 
 	// Sticky rook-line holds (same two steps as LevelState.update_locks):
 	// 1. keep blocks still in an unbroken line held from the same direction;
-	// 2. rays from every hold, one cell per round, claim free blocks and stop
-	//    at blocks belonging to another hold.
+	// 2. rays from every hold, one cell per round, claim free blocks of the
+	//    hold's colour (any colour for wild) and stop at anything else.
 	void update_locks(vector<uint8_t>& s, vector<int>* lock_out = nullptr) const {
-		static thread_local vector<int> keep, claimed, lock, ray_pos, ray_dir;
+		static thread_local vector<int> keep, claimed, lock, ray_pos, ray_dir, ray_col;
 		keep.assign(n, -1);
 		claimed.assign(n, -1);
 		lock.assign(n, -1);
@@ -90,9 +99,10 @@ struct Rules {
 		}
 		ray_pos.clear();
 		ray_dir.clear();
+		ray_col.clear();
 		for (int h = 0; h < n; h++)
 			if (is_hold(s[h]))
-				for (int d = 0; d < 4; d++) { ray_pos.push_back(nbr(h, d)); ray_dir.push_back(d); }
+				for (int d = 0; d < 4; d++) { ray_pos.push_back(nbr(h, d)); ray_dir.push_back(d); ray_col.push_back(hold_color(s[h])); }
 		int alive = (int)ray_pos.size();
 		while (alive > 0) {
 			for (size_t r = 0; r < ray_pos.size(); r++) {
@@ -102,7 +112,10 @@ struct Rules {
 				bool go = false;
 				if (c != -1 && is_block(s[c])) {
 					if (keep[c] != -1) go = keep[c] == back;
-					else if (claimed[c] == -1) { claimed[c] = back; go = true; }
+					else if (claimed[c] == -1 && (ray_col[r] == WILD || ray_col[r] == block_color(s[c]))) {
+						claimed[c] = back;
+						go = true;
+					}
 				}
 				if (go) ray_pos[r] = nbr(c, ray_dir[r]);
 				else { ray_pos[r] = -2; alive--; }
@@ -122,29 +135,121 @@ struct Rules {
 		if (lock_out) *lock_out = lock;
 	}
 
+	// The cell standing for the piece on cell c (a head maps to its piston).
+	int anchor(const vector<uint8_t>& s, int c) const {
+		if (is_head(s[c])) return nbr(c, head_dir(s[c]) ^ 1);
+		return s[c] ? c : -1;
+	}
+	bool extended(const vector<uint8_t>& s, int base) const {
+		int d = piston_dir(s[base]);
+		int h = nbr(base, d);
+		return h != -1 && is_head(s[h]) && head_dir(s[h]) == d;
+	}
+
+	// Same as LevelState._push_group: every piece that moves if `start` is
+	// pushed in direction d (PLAYER stands for the player). Empty if blocked.
+	bool push_group(const vector<uint8_t>& s, int start, int d, int p, bool push_player, vector<int>& group) const {
+		group.clear();
+		group.push_back(start == PLAYER ? PLAYER : anchor(s, start));
+		for (size_t k = 0; k < group.size(); k++) {
+			int a = group[k];
+			int cells[2], nc = 0;
+			if (a == PLAYER) cells[nc++] = p;
+			else {
+				if (is_block(s[a]) && block_color(s[a]) == 0) return false;  // OFF is solid
+				cells[nc++] = a;
+				if (is_piston(s[a]) && extended(s, a)) cells[nc++] = nbr(a, piston_dir(s[a]));
+			}
+			for (int i = 0; i < nc; i++) {
+				int nx = nbr(cells[i], d);
+				if (nx == -1) return false;
+				int other = (push_player && nx == p) ? PLAYER : anchor(s, nx);
+				if (other != -1 && other != a && find(group.begin(), group.end(), other) == group.end())
+					group.push_back(other);
+			}
+		}
+		return true;
+	}
+
+	void move_group(vector<uint8_t>& s, const vector<int>& group, int d, int& p) const {
+		struct Item { int a; uint8_t v; int head; };
+		static thread_local vector<Item> saved;
+		saved.clear();
+		bool moves_player = false;
+		for (int a : group) {
+			if (a == PLAYER) { moves_player = true; continue; }
+			int head = (is_piston(s[a]) && extended(s, a)) ? nbr(a, piston_dir(s[a])) : -1;
+			saved.push_back({a, s[a], head});
+			s[a] = 0;
+			if (head != -1) s[head] = 0;
+		}
+		for (const Item& it : saved) {
+			s[nbr(it.a, d)] = it.v;
+			if (it.head != -1) s[nbr(it.head, d)] = make_head(piston_dir(it.v));
+		}
+		if (moves_player) p = nbr(p, d);
+	}
+
+	bool hold_is_holding(const vector<uint8_t>& s, int h) const {
+		if (!is_hold(s[h])) return false;
+		for (int d = 0; d < 4; d++) {
+			int m = nbr(h, d);
+			if (m != -1 && is_block(s[m]) && lock_dir(s[m]) == (d ^ 1)) return true;
+		}
+		return false;
+	}
+
+	// Same as LevelState.settle: rounds over the pistons in reading order.
+	void settle(vector<uint8_t>& s, int& p) const {
+		static thread_local vector<int> bases, group;
+		for (int round = 0; round < 64; round++) {
+			bases.clear();
+			for (int c = 0; c < n; c++) if (is_piston(s[c])) bases.push_back(c);
+			if (bases.empty()) return;
+			bool changed = false;
+			for (int base : bases) {
+				if (!is_piston(s[base])) continue;
+				int d = piston_dir(s[base]);
+				int back = nbr(base, d ^ 1);
+				bool want = back != -1 && hold_is_holding(s, back);
+				bool ext = extended(s, base);
+				if (want && !ext) {
+					int front = nbr(base, d);
+					if (front == -1) continue;
+					if (front == p || s[front]) {
+						if (!push_group(s, front == p ? PLAYER : front, d, p, true, group)) continue;
+						if (find(group.begin(), group.end(), base) != group.end()) continue;
+						move_group(s, group, d, p);
+					}
+					s[front] = make_head(d);
+					changed = true;
+					update_locks(s);
+				} else if (ext && !want) {
+					s[nbr(base, d)] = 0;
+					changed = true;
+					update_locks(s);
+				}
+			}
+			if (!changed) return;
+		}
+	}
+
 	// Player at `p` steps in direction d. Returns false if nothing can move.
 	bool move(vector<uint8_t>& s, int& p, int d) const {
 		int t = nbr(p, d);
 		if (t == -1) return false;
-		int chain[64], len = 0;
-		int c = t;
-		while (c != -1 && s[c] != 0) {
-			if (is_block(s[c]) && block_color(s[c]) == 0) return false;  // OFF is solid
-			chain[len++] = c;
-			c = nbr(c, d);
-		}
-		if (len > 0 && c == -1) return false;
-		for (int k = len - 1; k >= 0; k--) {
-			int from = chain[k], to = nbr(from, d);
-			s[to] = s[from];
-			s[from] = 0;
+		if (s[t]) {
+			static thread_local vector<int> group;
+			if (!push_group(s, t, d, p, false, group)) return false;
+			move_group(s, group, d, p);
 		}
 		p = t;
-		if (len > 0) update_locks(s);
+		update_locks(s);
+		settle(s, p);
 		return true;
 	}
 
-	void interact(vector<uint8_t>& s) const {
+	void interact(vector<uint8_t>& s, int& p) const {
 		static thread_local vector<int> lock;
 		update_locks(s, &lock);
 		for (int c = 0; c < n; c++) {
@@ -154,6 +259,7 @@ struct Rules {
 			}
 		}
 		update_locks(s);
+		settle(s, p);
 	}
 
 	bool won(const vector<uint8_t>& s) const {
@@ -265,12 +371,55 @@ struct Node {
 	int dir;
 };
 
+// Plain breadth-first search over keystrokes with the player's exact position.
+// Used for levels with pistons, because a piston can shove the player, so
+// standing anywhere in the same open area is no longer equivalent.
+SolveResult solve_exact(const Rules& R, const vector<uint8_t>& s0, int p0, long max_states) {
+	SolveResult res;
+	struct XNode { int p, parent; char key; };
+	vector<XNode> nodes;
+	vector<uint8_t> pool;
+	HashSet seen(min<long>(max_states, 200000));
+	nodes.push_back({p0, -1, 0});
+	pool.insert(pool.end(), s0.begin(), s0.end());
+	seen.insert(hash_state(s0, p0));
+	int goal_node = R.won(s0) ? 0 : -1;
+	vector<uint8_t> cur(R.n), ns(R.n);
+	const char* KEYS = "RLDUE";
+	for (size_t i = 0; i < nodes.size() && goal_node == -1; i++) {
+		if ((long)nodes.size() >= max_states) { res.capped = true; break; }
+		copy(pool.begin() + i * R.n, pool.begin() + (i + 1) * R.n, cur.begin());
+		for (int a = 0; a < 5; a++) {
+			ns = cur;
+			int p = nodes[i].p;
+			if (a == 4) R.interact(ns, p);
+			else if (!R.move(ns, p, a)) continue;
+			if (!seen.insert(hash_state(ns, p))) continue;
+			nodes.push_back({p, (int)i, KEYS[a]});
+			pool.insert(pool.end(), ns.begin(), ns.end());
+			if (R.won(ns)) { goal_node = (int)nodes.size() - 1; break; }
+		}
+	}
+	res.states = (long)nodes.size();
+	if (goal_node == -1) return res;
+	res.solved = true;
+	for (int k = goal_node; k > 0; k = nodes[k].parent) res.keys += nodes[k].key;
+	reverse(res.keys.begin(), res.keys.end());
+	res.actions = res.segments = (int)res.keys.size();
+	res.shifts = (int)count(res.keys.begin(), res.keys.end(), 'E');
+	return res;
+}
+
 SolveResult solve(const Level& L, long max_states, bool want_keys) {
 	Rules R(L);
 	SolveResult res;
 	vector<uint8_t> s0 = L.cells;
-	R.update_locks(s0);
 	if (L.player < 0) return res;
+	int p_start = L.player;
+	R.update_locks(s0);
+	R.settle(s0, p_start);
+	for (uint8_t v : s0)
+		if (is_piston(v)) return solve_exact(R, s0, p_start, max_states);
 	{
 		vector<int> lock;
 		vector<uint8_t> tmp = s0;
@@ -310,7 +459,7 @@ SolveResult solve(const Level& L, long max_states, bool want_keys) {
 		R.region(cur, rep, region);
 		// Colour shift (the player doesn't move, so the region stays the same).
 		ns = cur;
-		R.interact(ns);
+		{ int pp = rep; R.interact(ns, pp); }
 		if (seen.insert(hash_state(ns, rep))) {
 			add(ns, rep, (int)i, -1, 0);
 			if (R.won(ns)) goal_node = (int)nodes.size() - 1;
@@ -340,7 +489,7 @@ SolveResult solve(const Level& L, long max_states, bool want_keys) {
 	res.actions = (int)path.size();
 	// Rebuild keystrokes by replaying from the real start position.
 	vector<uint8_t> s = s0;
-	int p = L.player;
+	int p = p_start;
 	int last_kind = -2, last_dir = -1, last_end = -1;
 	for (int k : path) {
 		const Node& nd = nodes[k];
@@ -355,7 +504,7 @@ SolveResult solve(const Level& L, long max_states, bool want_keys) {
 			last_end = R.nbr(nd.stand, nd.dir);
 		}
 		if (nd.stand == -1) {
-			R.interact(s);
+			R.interact(s, p);
 			res.shifts++;
 			if (want_keys) res.keys += 'E';
 		} else {
@@ -407,11 +556,12 @@ Level load_level(const string& path) {
 	vector<int> p = ints_after(t, "player");
 	L.player = (p.size() == 2 && p[0] >= 0) ? p[1] * L.w + p[0] : -1;
 	L.goal = ints_after(t, "goal");
-	vector<int> b = ints_after(t, "blocks"), h = ints_after(t, "holds");
+	vector<int> b = ints_after(t, "blocks"), h = ints_after(t, "holds"), pi = ints_after(t, "pistons");
 	L.cells.assign(L.w * L.h, 0);
 	for (int i = 0; i < L.w * L.h; i++) {
 		if (b[i] >= 0) L.cells[i] = make_block(b[i]);
 		else if (h[i] >= 0) L.cells[i] = make_hold(h[i]);
+		else if (i < (int)pi.size() && pi[i] >= 0) L.cells[i] = make_piston(pi[i]);
 	}
 	size_t k = t.find("\"name\"");
 	if (k != string::npos) {
@@ -429,8 +579,9 @@ string level_json(const Level& L, const SolveResult* r) {
 	o << "\t\"goal\": [";
 	for (size_t i = 0; i < L.goal.size(); i++) o << (i ? ", " : "") << L.goal[i];
 	o << "],\n";
-	for (int pass = 0; pass < 2; pass++) {
-		o << "\t\"" << (pass == 0 ? "blocks" : "holds") << "\": [\n";
+	const char* layers[3] = {"blocks", "holds", "pistons"};
+	for (int pass = 0; pass < 3; pass++) {
+		o << "\t\"" << layers[pass] << "\": [\n";
 		for (int y = 0; y < L.h; y++) {
 			o << "\t\t[";
 			for (int x = 0; x < L.w; x++) {
@@ -438,13 +589,14 @@ string level_json(const Level& L, const SolveResult* r) {
 				int out = -1;
 				if (pass == 0 && is_block(v)) out = block_color(v);
 				if (pass == 1 && is_hold(v)) out = hold_color(v);
+				if (pass == 2 && is_piston(v)) out = piston_dir(v);
 				char buf[8];
 				snprintf(buf, sizeof buf, "%3d", out);
 				o << (x ? ", " : "") << buf;
 			}
 			o << "]" << (y < L.h - 1 ? "," : "") << "\n";
 		}
-		o << "\t]" << (pass == 0 || r ? "," : "") << "\n";
+		o << "\t]" << (pass < 2 || r ? "," : "") << "\n";
 	}
 	if (r) {
 		o << "\t\"solution\": \"" << r->keys << "\",\n";
@@ -652,11 +804,12 @@ int main(int argc, char** argv) {
 		Level L = load_level(argv[2]);
 		Rules R(L);
 		vector<uint8_t> s = L.cells;
-		R.update_locks(s);
 		int p = L.player;
+		R.update_locks(s);
+		R.settle(s, p);
 		printf("%s\n", board_text(s, p, L.w).c_str());
 		for (char k : string(argv[3])) {
-			if (k == 'E') R.interact(s);
+			if (k == 'E') R.interact(s, p);
 			else { int d = (int)string("RLDU").find(k); R.move(s, p, d); }
 			printf("%s%s\n", board_text(s, p, L.w).c_str(), R.won(s) ? " WIN" : "");
 		}
@@ -666,6 +819,17 @@ int main(int argc, char** argv) {
 		int w = argc > 4 ? atoi(argv[4]) : 6, h = argc > 5 ? atoi(argv[5]) : 6;
 		Gen g(strtoull(argv[3], nullptr, 10), w, h, 2 + (int)(strtoull(argv[3], nullptr, 10) % 5));
 		Level L = g.random_level();
+		// Fuzz levels also get pistons, most with a hold right behind them.
+		int pistons = g.rnd(4);
+		for (int i = 0; i < pistons; i++) {
+			int c = g.empty_cell(L);
+			if (c < 0) break;
+			int d = g.rnd(4);
+			L.cells[c] = make_piston(d);
+			int x = c % w - DX[d], y = c / w - DY[d];
+			if (x >= 0 && y >= 0 && x < w && y < h && L.cells[y * w + x] == 0 && y * w + x != L.player && g.rnd(10) < 8)
+				L.cells[y * w + x] = g.random_hold();
+		}
 		L.name = "fuzz";
 		ofstream(argv[2]) << level_json(L, nullptr);
 		return 0;

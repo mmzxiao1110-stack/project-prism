@@ -2,34 +2,44 @@ class_name LevelState
 extends RefCounted
 ## Pure game rules for one Project Prism puzzle. No rendering lives here, so the
 ## same code drives play mode, undo (snapshots) and the editor preview.
+## tools/prism_lab/prism_lab.cpp is a C++ copy of these rules; keep them in step
+## (tools/prism_lab/fuzz_parity.sh checks that they agree).
 ##
 ## The board is stored as matrices: every grid cell has a hidden number in each
 ## layer (flat arrays indexed by  i = y * width + x):
-##   color_map  EMPTY, or the colour of the block on that cell
-##   hold_map   EMPTY, or the colour of the hold on that cell (or HOLD_WILD)
-##   id_map     EMPTY, or the id of the block/hold there (only used so the
-##              renderer can animate things sliding around)
-##   lock_map   NO_LOCK, or the colour of the hold currently holding that block
-##   lock_dir   which way the block's hold is (index into DIRS), or NO_LOCK.
-##              This is remembered between moves, because holding is sticky.
+##   color_map   EMPTY, or the colour of the block on that cell
+##   hold_map    EMPTY, or the colour of the hold on that cell (or HOLD_WILD)
+##   piston_map  EMPTY, or the direction (DIRS index) of the piston based here
+##   head_map    EMPTY, or the direction of the extended piston head on this cell
+##   id_map      EMPTY, or the id of the block/hold/piston there (only used so
+##               the renderer can animate things sliding around)
+##   lock_map    NO_LOCK, or the colour of the hold currently holding that block
+##   lock_dir    which way the block's hold is (DIRS index), or NO_LOCK. This is
+##               remembered between moves, because holding is sticky.
 ##
 ## Rules:
 ## - Blocks cycle OFF -> colour 1 -> ... -> colour N -> OFF ... every time the
 ##   player presses interact (N = 1..6, chosen per level). Every free block on
 ##   the board advances one step.
-## - Coloured blocks and holds can be pushed (several in a row push together).
-##   OFF blocks are solid: they can't be pushed or walked through.
+## - Coloured blocks, holds and pistons can be pushed (several in a row push
+##   together; an extended piston moves as one 2-cell piece). OFF blocks are
+##   solid: they can't be pushed or walked through.
 ## - A hold never changes colour. It reaches out in straight lines, like a rook
-##   in chess: in each of the 4 directions, the unbroken row of blocks starting
-##   right next to it takes the hold's colour and stops cycling. Lines never
-##   turn corners.
+##   in chess, and captures blocks of ITS OWN colour: in each of the 4
+##   directions, the unbroken row of matching blocks starting right next to it
+##   is held. A block of another colour isn't captured (it keeps cycling) and
+##   ends the line. A WILD hold captures any colour and freezes it.
 ## - Holding is sticky. A held block stays with its hold for as long as it is
 ##   still in an unbroken line with it. Another hold can't take it over, and
-##   another hold's line stops when it reaches it. Only free blocks can be
-##   claimed. If two holds reach the same free block at the same time, the
-##   closer one wins (ties go to the hold that comes first in reading order).
-## - A WILD hold freezes the blocks in its lines at whatever colour they had.
-## - A block pushed out of a line keeps its colour until it cycles again.
+##   another hold's line stops when it reaches it. If two holds reach the same
+##   free block at the same time, the closer one wins (ties go to the hold that
+##   comes first in reading order).
+## - A piston faces one fixed direction and has no colour. It is active while
+##   the hold directly behind it holds at least one block. An active piston
+##   extends its head into the cell in front, pushing whatever is there
+##   (including the player); OFF blocks and the board edge stop it. When its
+##   hold stops holding, it retracts (it doesn't pull anything back). After
+##   every action, pistons are updated in reading order until nothing changes.
 ## - The goal is a chain of colours. The puzzle is solved when that chain is
 ##   built from blocks side by side: in a row reading left to right, or in a
 ##   column reading top to bottom.
@@ -39,14 +49,19 @@ const MAX_COLORS := 6
 const HOLD_WILD := 100
 const EMPTY := -1
 const NO_LOCK := -1
+const PLAYER := -2  # stands for the player in a push group
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const COLOR_NAMES := ["Off", "Yellow", "Green", "Blue", "Purple", "Pink", "Orange"]
+const DIR_NAMES := ["right", "left", "down", "up"]
+const MAX_SETTLE_ROUNDS := 64
 
 var width := 0
 var height := 0
 var num_colors := 3
 var color_map := PackedInt32Array()
 var hold_map := PackedInt32Array()
+var piston_map := PackedInt32Array()
+var head_map := PackedInt32Array()
 var id_map := PackedInt32Array()
 var lock_map := PackedInt32Array()
 var lock_from := PackedInt32Array()  # cell index of the hold holding each block
@@ -58,6 +73,13 @@ var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
 
 
+static func _filled(n: int) -> PackedInt32Array:
+	var arr := PackedInt32Array()
+	arr.resize(n)
+	arr.fill(EMPTY)
+	return arr
+
+
 ## Builds a state from an editor level (see LevelData for the format).
 static func from_level(level: Dictionary) -> LevelState:
 	var s := LevelState.new()
@@ -65,36 +87,39 @@ static func from_level(level: Dictionary) -> LevelState:
 	s.height = int(level["height"])
 	s.num_colors = clampi(int(level.get("colors", 3)), 1, MAX_COLORS)
 	var n := s.width * s.height
-	s.color_map.resize(n)
-	s.hold_map.resize(n)
-	s.id_map.resize(n)
-	s.lock_map.resize(n)
-	s.lock_from.resize(n)
-	s.lock_dir.resize(n)
-	s.lock_dir.fill(NO_LOCK)
-	s.color_map.fill(EMPTY)
-	s.hold_map.fill(EMPTY)
-	s.id_map.fill(EMPTY)
+	s.color_map = _filled(n)
+	s.hold_map = _filled(n)
+	s.piston_map = _filled(n)
+	s.head_map = _filled(n)
+	s.id_map = _filled(n)
+	s.lock_map = _filled(n)
+	s.lock_from = _filled(n)
+	s.lock_dir = _filled(n)
 	var blocks: Array = level["blocks"]
 	var holds: Array = level["holds"]
+	var pistons: Array = level.get("pistons", [])
 	for y in s.height:
 		for x in s.width:
 			var i := y * s.width + x
 			var b := int(blocks[y][x])
 			var h := int(holds[y][x])
+			var p := int(pistons[y][x]) if y < pistons.size() else EMPTY
 			if b != EMPTY:
 				s.color_map[i] = b
 			elif h != EMPTY:
 				s.hold_map[i] = h
+			elif p != EMPTY:
+				s.piston_map[i] = p
 			else:
 				continue
 			s.id_map[i] = s.entity_count
 			s.entity_count += 1
-	var p: Array = level.get("player", [-1, -1])
-	s.player = Vector2i(int(p[0]), int(p[1]))
+	var pl: Array = level.get("player", [-1, -1])
+	s.player = Vector2i(int(pl[0]), int(pl[1]))
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
+	s.settle()
 	return s
 
 
@@ -124,6 +149,24 @@ func has_player() -> bool:
 	return in_bounds(player)
 
 
+## Is anything (block, hold, piston or piston head) on this cell?
+func occupied(i: int) -> bool:
+	return color_map[i] != EMPTY or hold_map[i] != EMPTY or piston_map[i] != EMPTY or head_map[i] != EMPTY
+
+
+## The cell that stands for the piece covering cell i (a piston head maps to
+## its piston), or EMPTY.
+func anchor(i: int) -> int:
+	if head_map[i] != EMPTY:
+		return idx(cell(i) - DIRS[head_map[i]])
+	return i if occupied(i) else EMPTY
+
+
+func is_extended(base: int) -> bool:
+	var h := cell(base) + DIRS[piston_map[base]]
+	return in_bounds(h) and head_map[idx(h)] == piston_map[base]
+
+
 ## The colour after `c` in the cycle (OFF -> 1 -> ... -> num_colors -> OFF).
 func next_color(c: int) -> int:
 	return 0 if c >= num_colors else c + 1
@@ -137,29 +180,15 @@ func try_move(dir: Vector2i) -> bool:
 	var target := player + dir
 	if not in_bounds(target):
 		return false
-	var chain: Array[Vector2i] = []
-	var c := target
-	while has_block(c) or has_hold(c):
-		if color_map[idx(c)] == OFF:
-			return false  # OFF blocks are solid
-		chain.append(c)
-		c += dir
-	if not chain.is_empty() and not in_bounds(c):
-		return false
-	# Move the far end first so nothing gets overwritten.
-	for k in range(chain.size() - 1, -1, -1):
-		var from := idx(chain[k])
-		var to := idx(chain[k] + dir)
-		color_map[to] = color_map[from]
-		hold_map[to] = hold_map[from]
-		id_map[to] = id_map[from]
-		lock_dir[to] = lock_dir[from]
-		color_map[from] = EMPTY
-		hold_map[from] = EMPTY
-		id_map[from] = EMPTY
-		lock_dir[from] = NO_LOCK
+	var d := DIRS.find(dir)
+	if occupied(idx(target)):
+		var group := _push_group(idx(target), d, false)
+		if group.is_empty():
+			return false
+		_move_group(group, d)
 	player = target
 	update_locks()
+	settle()
 	return true
 
 
@@ -169,6 +198,66 @@ func interact() -> void:
 		if color_map[i] != EMPTY and lock_map[i] == NO_LOCK:
 			color_map[i] = next_color(color_map[i])
 	update_locks()
+	settle()
+
+
+## Everything that moves if the piece on cell `start` (or the player, when
+## start is PLAYER) is pushed in direction d, as a list of anchor cells, with
+## PLAYER standing for the player. Empty if the push is blocked by an OFF block
+## or the board edge.
+func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
+	var group: Array[int] = [start if start == PLAYER else anchor(start)]
+	var k := 0
+	while k < group.size():
+		var a := group[k]
+		k += 1
+		var cells: Array[Vector2i] = []
+		if a == PLAYER:
+			cells.append(player)
+		else:
+			if color_map[a] == OFF:
+				return []  # OFF blocks are solid
+			cells.append(cell(a))
+			if piston_map[a] != EMPTY and is_extended(a):
+				cells.append(cell(a) + DIRS[piston_map[a]])
+		for c in cells:
+			var nxt := c + DIRS[d]
+			if not in_bounds(nxt):
+				return []
+			var other := PLAYER if (push_player and nxt == player) else anchor(idx(nxt))
+			if other != EMPTY and other != a and not group.has(other):
+				group.append(other)
+	return group
+
+
+## Moves every piece in `group` one cell in direction d.
+func _move_group(group: Array[int], d: int) -> void:
+	var saved := []
+	for a in group:
+		if a == PLAYER:
+			continue
+		var head := EMPTY
+		if piston_map[a] != EMPTY and is_extended(a):
+			head = idx(cell(a) + DIRS[piston_map[a]])
+		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_dir[a], head])
+		color_map[a] = EMPTY
+		hold_map[a] = EMPTY
+		piston_map[a] = EMPTY
+		id_map[a] = EMPTY
+		lock_dir[a] = EMPTY
+		if head != EMPTY:
+			head_map[head] = EMPTY
+	for item in saved:
+		var to := idx(cell(item[0]) + DIRS[d])
+		color_map[to] = item[1]
+		hold_map[to] = item[2]
+		piston_map[to] = item[3]
+		id_map[to] = item[4]
+		lock_dir[to] = item[5]
+		if item[6] != EMPTY:
+			head_map[idx(cell(item[6]) + DIRS[d])] = item[3]
+	if group.has(PLAYER):
+		player += DIRS[d]
 
 
 ## Recomputes which blocks are held, in two steps:
@@ -176,13 +265,11 @@ func interact() -> void:
 ##    line of blocks held from the same direction, ending at a hold.
 ## 2. Claim: every hold sends a ray along each of its 4 lines, all rays moving
 ##    one cell per round (so closer holds get there first). A ray passes over
-##    its own hold's blocks, claims free blocks, and stops at the first empty
-##    cell or block that belongs to another hold.
+##    its own hold's blocks, claims free blocks of its colour (any colour for a
+##    wild hold), and stops at anything else.
 func update_locks() -> void:
 	var n := color_map.size()
-	var keep := PackedInt32Array()
-	keep.resize(n)
-	keep.fill(NO_LOCK)
+	var keep := _filled(n)
 	for i in n:
 		var d := lock_dir[i]
 		if color_map[i] == EMPTY or d == NO_LOCK:
@@ -200,18 +287,18 @@ func update_locks() -> void:
 	# Rays in a fixed order: holds in reading order, then right, left, down, up.
 	var ray_pos: Array[Vector2i] = []
 	var ray_dir: Array[int] = []
+	var ray_col: Array[int] = []
 	for h in n:
 		if hold_map[h] != EMPTY:
 			for d in 4:
 				ray_pos.append(cell(h) + DIRS[d])
 				ray_dir.append(d)
-	var claimed := PackedInt32Array()
-	claimed.resize(n)
-	claimed.fill(NO_LOCK)
-	var alive := ray_pos.size()
+				ray_col.append(hold_map[h])
+	var claimed := _filled(n)
 	var active: Array[bool] = []
 	active.resize(ray_pos.size())
 	active.fill(true)
+	var alive := ray_pos.size()
 	while alive > 0:
 		for r in ray_pos.size():
 			if not active[r]:
@@ -223,7 +310,7 @@ func update_locks() -> void:
 				var i := idx(c)
 				if keep[i] != NO_LOCK:
 					go = keep[i] == back
-				elif claimed[i] == NO_LOCK:
+				elif claimed[i] == NO_LOCK and (ray_col[r] == HOLD_WILD or ray_col[r] == color_map[i]):
 					claimed[i] = back
 					go = true
 			if go:
@@ -247,6 +334,59 @@ func update_locks() -> void:
 		lock_from[i] = h
 		if hold_map[h] != HOLD_WILD:
 			color_map[i] = hold_map[h]
+
+
+## Is the hold on cell h holding at least one block? A held line always
+## starts right next to its hold, so checking the 4 neighbours is enough.
+func hold_is_holding(h: int) -> bool:
+	if hold_map[h] == EMPTY:
+		return false
+	for d in 4:
+		var c := cell(h) + DIRS[d]
+		if has_block(c) and lock_from[idx(c)] == h:
+			return true
+	return false
+
+
+func piston_active(base: int) -> bool:
+	var back := cell(base) - DIRS[piston_map[base]]
+	return in_bounds(back) and hold_is_holding(idx(back))
+
+
+## Updates pistons until nothing changes: each round goes through the pistons
+## in reading order, extending active ones and retracting inactive ones.
+func settle() -> void:
+	for round in MAX_SETTLE_ROUNDS:
+		var bases: Array[int] = []
+		for i in piston_map.size():
+			if piston_map[i] != EMPTY:
+				bases.append(i)
+		var changed := false
+		for base in bases:
+			if piston_map[base] == EMPTY:
+				continue  # it was pushed away earlier this round
+			var d := piston_map[base]
+			var want := piston_active(base)
+			var ext := is_extended(base)
+			if want and not ext:
+				var front := cell(base) + DIRS[d]
+				if not in_bounds(front):
+					continue
+				var fi := idx(front)
+				if front == player or occupied(fi):
+					var group := _push_group(PLAYER if front == player else fi, d, true)
+					if group.is_empty() or group.has(base):
+						continue
+					_move_group(group, d)
+				head_map[fi] = d
+				changed = true
+				update_locks()
+			elif ext and not want:
+				head_map[idx(cell(base) + DIRS[d])] = EMPTY
+				changed = true
+				update_locks()
+		if not changed:
+			return
 
 
 # --------------------------------------------------------------------- goal
@@ -284,6 +424,8 @@ func snapshot() -> Dictionary:
 		"facing": facing,
 		"color": color_map.duplicate(),
 		"hold": hold_map.duplicate(),
+		"piston": piston_map.duplicate(),
+		"head": head_map.duplicate(),
 		"id": id_map.duplicate(),
 		"lock_dir": lock_dir.duplicate(),
 	}
@@ -294,6 +436,8 @@ func restore(snap: Dictionary) -> void:
 	facing = snap["facing"]
 	color_map = snap["color"].duplicate()
 	hold_map = snap["hold"].duplicate()
+	piston_map = snap["piston"].duplicate()
+	head_map = snap["head"].duplicate()
 	id_map = snap["id"].duplicate()
 	lock_dir = snap["lock_dir"].duplicate()
 	chain_cells = []

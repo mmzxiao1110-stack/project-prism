@@ -30,6 +30,20 @@ const HOLD_TEX := {
 	LevelState.ORANGE: preload("res://assets/blocks/hold_orange.png"),
 	LevelState.HOLD_WILD: preload("res://assets/blocks/hold_wild.png"),
 }
+## Pistons and their extended heads, by direction (LevelState.DIRS order).
+const PISTON_TEX := [
+	preload("res://assets/blocks/piston_right.png"),
+	preload("res://assets/blocks/piston_left.png"),
+	preload("res://assets/blocks/piston_down.png"),
+	preload("res://assets/blocks/piston_up.png"),
+]
+const HEAD_TEX := [
+	preload("res://assets/blocks/piston_head_right.png"),
+	preload("res://assets/blocks/piston_head_left.png"),
+	preload("res://assets/blocks/piston_head_down.png"),
+	preload("res://assets/blocks/piston_head_up.png"),
+]
+const EXTEND_SPEED := 14.0
 ## "Grout" filling the gap between a hold and the blocks it holds: a darker
 ## shade of the block's own colour (the colour of each sprite's outline).
 const GROUT_COLOR := {
@@ -54,6 +68,7 @@ var hover_erase := false
 
 var _vis: Array[Vector2] = []  # visual position per entity id (blocks and holds)
 var _pop: Array[float] = []
+var _ext: Array[float] = []    # how far each piston's head is out (0..1), per entity id
 var _last_colors := PackedInt32Array()
 var _vis_player := Vector2.ZERO
 var _hop := 0.0
@@ -74,9 +89,13 @@ func set_state(s: LevelState, snap := true) -> void:
 		_vis.resize(s.entity_count)
 		_pop.resize(s.entity_count)
 		_pop.fill(0.0)
+		_ext.resize(s.entity_count)
+		_ext.fill(0.0)
 		for i in s.id_map.size():
 			if s.id_map[i] != LevelState.EMPTY:
 				_vis[s.id_map[i]] = _cell_px(s.cell(i))
+				if s.piston_map[i] != LevelState.EMPTY and s.is_extended(i):
+					_ext[s.id_map[i]] = 1.0
 		_vis_player = _cell_px(s.player)
 		_win_glow = 0.0
 	_last_colors = _colors_by_id()
@@ -143,6 +162,9 @@ func _process(delta: float) -> void:
 		var id := state.id_map[i]
 		if id != LevelState.EMPTY:
 			_vis[id] = _vis[id].lerp(_cell_px(state.cell(i)), k)
+			if state.piston_map[i] != LevelState.EMPTY:
+				var target := 1.0 if state.is_extended(i) else 0.0
+				_ext[id] = move_toward(_ext[id], target, delta * EXTEND_SPEED)
 	for i in _pop.size():
 		_pop[i] = maxf(0.0, _pop[i] - delta * 5.0)
 	_vis_player = _vis_player.lerp(_cell_px(state.player), k)
@@ -168,11 +190,19 @@ func _draw() -> void:
 		# Faint outline so the edge of the board is always visible.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
 		draw_rect(r, Color(0.95, 0.91, 0.82, 0.16 if show_grid else 0.28), false, ART_PX / scale.x)
+	# Piston heads first, so the piston bodies cover the rod as it slides out.
+	for i in state.id_map.size():
+		var id := state.id_map[i]
+		if id != LevelState.EMPTY and state.piston_map[i] != LevelState.EMPTY and _ext[id] > 0.01:
+			var d: int = state.piston_map[i]
+			draw_texture(HEAD_TEX[d], _vis[id] + Vector2(LevelState.DIRS[d]) * CELL * _ext[id])
 	for i in state.id_map.size():
 		var id := state.id_map[i]
 		if id == LevelState.EMPTY:
 			continue
-		if state.hold_map[i] != LevelState.EMPTY:
+		if state.piston_map[i] != LevelState.EMPTY:
+			draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
+		elif state.hold_map[i] != LevelState.EMPTY:
 			draw_texture(HOLD_TEX[state.hold_map[i]], _vis[id])
 		else:
 			var s := 1.0 + 0.14 * sin(_pop[id] * PI)

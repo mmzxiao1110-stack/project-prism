@@ -19,6 +19,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 | Editor | |
 | --- | --- |
 | P / X / H | Player, eraser, wild hold |
+| I | Piston (press again to turn it) |
 | 1–7 / Shift+1–7 | Blocks / holds (1 = OFF) |
 | [ ] | Previous / next brush |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
@@ -37,10 +38,11 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 ## Rules
 - Blocks cycle **off → colour 1 → … → colour N → off** each time you press E (N = 1 to 6, set per level). Colours come in this order: yellow, green, blue, purple, pink, orange. Every free block changes at once.
 - Coloured blocks **and holds** can be pushed, and a row of them pushes together. **Off** blocks are solid.
-- A **hold** never changes colour. It reaches out in straight lines, **like a rook in chess**: in each of the 4 directions, the unbroken row of blocks starting right next to it takes the hold's colour and stops cycling. Lines never turn corners.
+- A **hold** never changes colour. It reaches out in straight lines, **like a rook in chess**, and only captures blocks of **its own colour**. In each of the 4 directions, the unbroken row of matching blocks starting right next to it is held and stops cycling. A block of another colour keeps cycling until it turns the hold's colour, and it ends the line until then. Lines never turn corners. A **wild hold** captures any colour.
 - **Holding is sticky.** A held block stays with its hold for as long as it's in an unbroken line with it. Another hold touching it changes nothing: it can't take the block over, and its line stops there. Only free blocks can be claimed. If two holds reach the same free block at once, the closer one wins.
 - A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
 - A block pushed out of a hold's line keeps its colour until the next E.
+- **Pistons** face one fixed direction and have no colour. A piston is active while the hold **directly behind it** is holding at least one block (wild holds work for any colour). An active piston extends its head into the cell in front, pushing whatever is there, including the player. OFF blocks and the board edge stop it. When its hold stops holding, it retracts without pulling anything back. Pistons can be pushed around, including by their extended head, and the head moves with them. After every move or E, pistons update in reading order until nothing changes.
 - **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
 - The edge of the board is a wall.
 
@@ -53,9 +55,12 @@ Levels are JSON. The board is stored as two number matrices, one for blocks and 
 	"player": [8, 5],
 	"goal": [1, 2, 3],
 	"blocks": [[ -1,  0,  2, ...], ...],
-	"holds":  [[ -1, -1, 100, ...], ...]
+	"holds":  [[ -1, -1, 100, ...], ...],
+	"pistons": [[ -1,  0,  -1, ...], ...]
 }
 ```
+
+In the pistons matrix, a piston's number is its direction: `0` right, `1` left, `2` down, `3` up. Levels made before pistons existed still load.
 
 They're saved in Godot's user folder (`user://levels`). The Open dialog shows the full path.
 
