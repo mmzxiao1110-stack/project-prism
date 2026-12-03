@@ -13,20 +13,20 @@ const TEX_GRID := preload("res://assets/ui/grid_cell_dark.png")
 const TEX_PLAYER := preload("res://assets/player_body.png")
 const BLOCK_TEX := {
 	LevelState.OFF: preload("res://assets/blocks/block_off.png"),
+	LevelState.RED: preload("res://assets/blocks/block_red.png"),
+	LevelState.BLUE: preload("res://assets/blocks/block_blue.png"),
 	LevelState.YELLOW: preload("res://assets/blocks/block_yellow.png"),
 	LevelState.GREEN: preload("res://assets/blocks/block_green.png"),
-	LevelState.BLUE: preload("res://assets/blocks/block_blue.png"),
 	LevelState.PURPLE: preload("res://assets/blocks/block_purple.png"),
-	LevelState.PINK: preload("res://assets/blocks/block_pink.png"),
 	LevelState.ORANGE: preload("res://assets/blocks/block_orange.png"),
 }
 const HOLD_TEX := {
 	LevelState.OFF: preload("res://assets/blocks/hold_off.png"),
+	LevelState.RED: preload("res://assets/blocks/hold_red.png"),
+	LevelState.BLUE: preload("res://assets/blocks/hold_blue.png"),
 	LevelState.YELLOW: preload("res://assets/blocks/hold_yellow.png"),
 	LevelState.GREEN: preload("res://assets/blocks/hold_green.png"),
-	LevelState.BLUE: preload("res://assets/blocks/hold_blue.png"),
 	LevelState.PURPLE: preload("res://assets/blocks/hold_purple.png"),
-	LevelState.PINK: preload("res://assets/blocks/hold_pink.png"),
 	LevelState.ORANGE: preload("res://assets/blocks/hold_orange.png"),
 	LevelState.HOLD_WILD: preload("res://assets/blocks/hold_wild.png"),
 }
@@ -48,11 +48,11 @@ const EXTEND_SPEED := 14.0
 ## shade of the block's own colour (the colour of each sprite's outline).
 const GROUT_COLOR := {
 	LevelState.OFF: Color8(70, 70, 82),
+	LevelState.RED: Color8(178, 87, 90),
+	LevelState.BLUE: Color8(92, 141, 138),
 	LevelState.YELLOW: Color8(173, 152, 118),
 	LevelState.GREEN: Color8(121, 154, 101),
-	LevelState.BLUE: Color8(92, 141, 138),
 	LevelState.PURPLE: Color8(133, 116, 171),
-	LevelState.PINK: Color8(172, 102, 130),
 	LevelState.ORANGE: Color8(179, 131, 92),
 }
 const BLOCK_EDGE := 12   # blocks' straight edges run from 12px to 84px along each side

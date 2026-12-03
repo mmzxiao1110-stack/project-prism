@@ -36,19 +36,20 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 | Esc | Back to the editor |
 
 ## Rules
-- Blocks cycle **off → colour 1 → … → colour N → off** each time you press E (N = 1 to 6, set per level). Colours come in this order: yellow, green, blue, purple, pink, orange. Every free block changes at once.
-- Coloured blocks **and holds** can be pushed, and a row of them pushes together. **Off** blocks are solid.
+- Coloured blocks cycle **colour 1 → … → colour N → colour 1** each time you press E (N = 1 to 6, set per level). Colours come in this order: **red, blue, yellow, green, purple, orange**.
+- **Grey blocks** never change colour. You can push them around, but once a grey block is chained to a **grey hold** it can't move at all. Grey holds chain grey blocks the same way coloured holds chain blocks of their colour. Grey and coloured never chain together, and wild holds never take grey blocks.
+- **You push one piece at a time**, or a straight row of pieces. That includes blocks, holds and pistons.
 - **Holds don't change block colours.** They only switch pistons on. A hold reaches out in straight lines, **like a rook in chess**, and grabs blocks of **its own colour**. In each of the 4 directions, the unbroken row of matching blocks starting right next to it is held. A block of another colour isn't held and ends the line. A **wild hold** holds any colour. Blocks keep cycling colour, and a hold **lets go as soon as the block stops matching**, which switches its piston off.
 - **Holding is sticky.** A held block stays with its hold for as long as it's in an unbroken line with it. Another hold touching it changes nothing: it can't take the block over, and its line stops there. Only free blocks can be claimed. If two holds reach the same free block at once, the closer one wins.
 - A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
-- **Pistons** face one fixed direction and have no colour. A piston is active while the hold **directly behind it** is holding at least one block (wild holds work for any colour). An active piston extends its head into the cell in front, pushing whatever is there, including the player. OFF blocks and the board edge stop it. When its hold stops holding, because the block was moved out of its line, it retracts. **Pistons are sticky:** retracting pulls back the unbroken row of blocks, holds and pistons in front of the head. OFF blocks never move, and anything the player has pushed away isn't touching the head any more, so it stays. Pistons can be pushed around, including by their extended head, and the head moves with them.
+- **Pistons** face one fixed direction and have no colour. A piston is active while the hold **directly behind it** is holding at least one block (wild holds work for any colour). An active piston extends its head into the cell in front and **pushes everything connected** to what's there (touching up, down, left or right) one cell, shoving the player along too. Chained grey blocks and the board edge stop it. When its hold stops holding, because the block was moved out of its line, it retracts. **Pistons are sticky:** retracting pulls the connected cluster touching the head back with it. Anything you've pushed away isn't touching the head any more, so it stays. Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
 - **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
 - **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
 - The edge of the board is a wall.
 
 ## Level files
-Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` off, `1` yellow, `2` green, `3` blue, `4` purple, `5` pink, `6` orange; `100` is the wild hold.
+Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange; `100` is the wild hold.
 
 ```json
 {
