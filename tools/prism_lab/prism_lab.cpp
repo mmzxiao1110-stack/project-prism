@@ -475,7 +475,7 @@ struct Gen {
 		vector<int> placed = {c};
 		int x0 = c % w, y0 = c / w;
 		for (int d = 0; d < 4; d++) {
-			int len = rnd(4) + 1;  // 1..4
+			int len = rnd(w * h <= 49 ? 2 : 4) + 1;  // shorter arms on small boards
 			int x = x0, y = y0;
 			for (int k = 0; k < len; k++) {
 				x += DX[d]; y += DY[d];
@@ -498,7 +498,8 @@ struct Gen {
 		L.w = w; L.h = h; L.colors = colors;
 		L.cells.assign(w * h, 0);
 		L.player = rnd(w * h);
-		int blocks = 3 + rnd(3), holds = 1 + rnd(3), walls = 4 + rnd(5);
+		bool small = w * h <= 49;
+		int blocks = 3 + rnd(3), holds = 1 + rnd(3), walls = small ? rnd(2) : 4 + rnd(5);
 		for (int i = 0, tries = 0; i < walls && tries < 50; tries++) i += add_wall(L);
 		for (int i = 0; i < blocks; i++) { int c = empty_cell(L); if (c >= 0) L.cells[c] = random_block(); }
 		for (int i = 0; i < holds; i++) { int c = empty_cell(L); if (c >= 0) L.cells[c] = random_hold(); }
@@ -554,6 +555,45 @@ double score(const SolveResult& r) {
 	if (!r.solved || r.actions < 2) return -1;
 	return r.segments * 1.0 + r.actions * 0.25 + 0.5 * min(r.shifts, 6) + 0.8 * min(r.hold_pushes, 4)
 		+ 0.05 * log2((double)r.states + 1) - 0.6 * max(0, r.pieces - 5);
+}
+
+// A piece is useless if the puzzle is still solvable without it and its
+// optimal solution is no shorter. Hard puzzles shouldn't contain any.
+int useless_pieces(const Level& L, const SolveResult& base, long cap) {
+	int useless = 0;
+	for (int c = 0; c < L.w * L.h; c++) {
+		if (L.cells[c] == 0) continue;
+		Level t = L;
+		t.cells[c] = 0;
+		SolveResult r = solve(t, cap, false);
+		if (r.solved && r.actions >= base.actions) useless++;
+	}
+	return useless;
+}
+
+// Score with a heavy penalty for every useless piece on the board.
+double evaluate(const Level& L, const SolveResult& r, long cap) {
+	double sc = score(r);
+	if (sc < 0) return sc;
+	return sc - 4.0 * useless_pieces(L, r, cap);
+}
+
+// Removes useless pieces one at a time until every piece left is needed.
+Level prune(Level L, long cap) {
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		SolveResult base = solve(L, cap, false);
+		if (!base.solved) return L;
+		for (int c = 0; c < L.w * L.h && !changed; c++) {
+			if (L.cells[c] == 0) continue;
+			Level t = L;
+			t.cells[c] = 0;
+			SolveResult r = solve(t, cap, false);
+			if (r.solved && r.actions >= base.actions && score(r) >= score(base)) { L = t; changed = true; }
+		}
+	}
+	return L;
 }
 
 int main(int argc, char** argv) {
@@ -625,21 +665,21 @@ int main(int argc, char** argv) {
 		double best_s = -1, cur_s = -1;
 		long evals = 0;
 		auto save_best = [&]() {
-			SolveResult r = solve(best, max(cap, 3000000L), true);
-			Level named = best;
+			Level named = prune(best, cap);
+			SolveResult r = solve(named, max(cap, 3000000L), true);
 			named.name = "Generated";
 			ofstream(out_path) << level_json(named, &r);
 		};
 		while (elapsed() < seconds) {
 			if (improve) {
 				cur = best_s < 0 ? start : best;  // keep climbing from the best so far
-				cur_s = score(solve(cur, cap, false));
+				cur_s = evaluate(cur, solve(cur, cap, false), cap);
 			} else {
 				// Restart from a fresh random level.
 				cur_s = -1;
 				for (int tries = 0; cur_s < 0 && tries < 200; tries++) {
 					cur = g.random_level();
-					cur_s = score(solve(cur, cap, false));
+					cur_s = evaluate(cur, solve(cur, cap, false), cap);
 					evals++;
 				}
 				if (cur_s < 0) continue;
@@ -651,7 +691,11 @@ int main(int argc, char** argv) {
 				Level cand = g.mutate(cur);
 				SolveResult r = solve(cand, cap, false);
 				evals++;
+				// The necessity test is expensive, so skip it for candidates
+				// that couldn't be accepted even with no useless pieces.
 				double sc = score(r);
+				if (sc >= 0 && sc >= cur_s - 4.0 * temp) sc = evaluate(cand, r, cap);
+				else sc = -1;
 				if (sc < 0) { stale++; continue; }
 				if (sc >= cur_s || g.unit() < exp((sc - cur_s) / temp)) {
 					if (sc > cur_s + 1e-9) stale = 0; else stale++;
@@ -670,7 +714,9 @@ int main(int argc, char** argv) {
 				}
 			}
 		}
+		best = prune(best, cap);
 		SolveResult r = solve(best, max(cap, 3000000L), true);
+		printf("useless pieces left: %d\n", useless_pieces(best, r, cap));
 		printf("best: %d actions, %d decisions (%d shifts, %d hold pushes), %zu keys, %ld states, score %.2f, %ld evals\n",
 			r.actions, r.segments, r.shifts, r.hold_pushes, r.keys.size(), r.states, best_s, evals);
 		return 0;
