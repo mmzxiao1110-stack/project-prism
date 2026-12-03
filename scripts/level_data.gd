@@ -13,6 +13,7 @@ extends RefCounted
 ##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
 ##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
 ##                                          # 0 right, 1 left, 2 down, 3 up
+##     "sticky_pistons": true,              # optional, defaults to true
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
 ## Colour numbers: 0 off, 1 yellow, 2 green, 3 blue, 4 purple, 5 pink, 6 orange.
@@ -34,6 +35,7 @@ static func create(w := 16, h := 10, colors := 3) -> Dictionary:
 		"width": w,
 		"height": h,
 		"colors": colors,
+		"sticky_pistons": true,
 		"player": [w / 2, h / 2],
 		"goal": [],
 		"blocks": matrix(w, h, -1),
@@ -82,6 +84,8 @@ static func to_json(level: Dictionary) -> String:
 	lines.append('\t"name": %s,' % JSON.stringify(str(level["name"])))
 	for key in ["width", "height", "colors"]:
 		lines.append('\t"%s": %d,' % [key, int(level[key])])
+	if not bool(level.get("sticky_pistons", true)):
+		lines.append('\t"sticky_pistons": false,')
 	lines.append('\t"player": %s,' % JSON.stringify(level["player"]))
 	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
 	if level.has("solution"):
@@ -111,6 +115,7 @@ static func from_json(text: String) -> Dictionary:
 		return {}
 	var level := create(w, h, clampi(int(data.get("colors", 3)), 1, LevelState.MAX_COLORS))
 	level["name"] = str(data.get("name", "Untitled"))
+	level["sticky_pistons"] = bool(data.get("sticky_pistons", true))
 	for key in ["blocks", "holds", "pistons"]:
 		if key == "pistons" and not data.has(key):
 			continue  # levels from before pistons existed

@@ -70,6 +70,7 @@ const MAX_SETTLE_ROUNDS := 64
 var width := 0
 var height := 0
 var num_colors := 3
+var sticky_pistons := true
 var color_map := PackedInt32Array()
 var hold_map := PackedInt32Array()
 var piston_map := PackedInt32Array()
@@ -98,6 +99,7 @@ static func from_level(level: Dictionary) -> LevelState:
 	s.width = int(level["width"])
 	s.height = int(level["height"])
 	s.num_colors = clampi(int(level.get("colors", 3)), 1, MAX_COLORS)
+	s.sticky_pistons = bool(level.get("sticky_pistons", true))
 	var n := s.width * s.height
 	s.color_map = _filled(n)
 	s.hold_map = _filled(n)
@@ -455,11 +457,12 @@ func _tick_pistons() -> bool:
 			var head := cell(base) + DIRS[d]
 			head_map[idx(head)] = EMPTY
 			anim_stage[id_map[base]] = _stage
-			var stuck := head + DIRS[d]
-			if in_bounds(stuck) and occupied(idx(stuck)):
-				var group := _cluster(idx(stuck), base)
-				if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
-					_move_group(group, d ^ 1)  # sticky: the cluster comes back with the head
+			if sticky_pistons:
+				var stuck := head + DIRS[d]
+				if in_bounds(stuck) and occupied(idx(stuck)):
+					var group := _cluster(idx(stuck), base)
+					if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
+						_move_group(group, d ^ 1)  # sticky: the cluster comes back with the head
 			changed = true
 	return changed
 
@@ -470,6 +473,34 @@ func _piece_cells(a: int) -> Array[Vector2i]:
 	if piston_map[a] != EMPTY and is_extended(a):
 		cells.append(cell(a) + DIRS[piston_map[a]])
 	return cells
+
+
+## Effective stickiness colour of piece `a`: block/hold colour, or HOLD_WILD
+## for pistons (meaning they stick to any non-OFF piece).
+func _stick_color(a: int) -> int:
+	if color_map[a] != EMPTY:
+		return color_map[a]
+	if hold_map[a] != EMPTY:
+		return hold_map[a]
+	return HOLD_WILD
+
+
+## Two pieces stick together if:
+## - Both are grey blocks (OFF == OFF), OR
+## - Neither is a grey block, and their colours match (pistons and wild holds
+##   match any non-grey colour).
+func _pieces_stick(a: int, b: int) -> bool:
+	var a_grey_block := color_map[a] == OFF
+	var b_grey_block := color_map[b] == OFF
+	if a_grey_block or b_grey_block:
+		return a_grey_block and b_grey_block
+	var ca := _stick_color(a)
+	var cb := _stick_color(b)
+	if ca == OFF or cb == OFF:
+		return false
+	if ca == HOLD_WILD or cb == HOLD_WILD:
+		return true
+	return ca == cb
 
 
 ## Everything connected to the piece on cell `start` (touching up, down, left
@@ -489,7 +520,7 @@ func _cluster(start: int, skip: int) -> Array[int]:
 				if not in_bounds(nb):
 					continue
 				var o := anchor(idx(nb))
-				if o != EMPTY and o != skip and not group.has(o):
+				if o != EMPTY and o != skip and not group.has(o) and _pieces_stick(a, o):
 					group.append(o)
 	return group
 

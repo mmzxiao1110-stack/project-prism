@@ -52,6 +52,7 @@ var goal_chain: HBoxContainer
 var goal_add: HFlowContainer
 var width_value: Label
 var height_value: Label
+var sticky_toggle: CheckButton
 var grid_toggle: CheckButton
 var bg_option: OptionButton
 var status_left: Label
@@ -106,6 +107,8 @@ func _level_changed(autosave := true) -> void:
 	colors_value.text = str(int(level["colors"]))
 	width_value.text = str(int(level["width"]))
 	height_value.text = str(int(level["height"]))
+	if sticky_toggle:
+		sticky_toggle.set_pressed_no_signal(bool(level.get("sticky_pistons", true)))
 	_refresh_cycle_preview()
 	_refresh_goal()
 	_update_status()
@@ -189,6 +192,14 @@ func resize_board(w: int, h: int) -> void:
 		return
 	_push_undo()
 	level = LevelData.resized(level, w, h)
+	_level_changed()
+
+
+func _on_sticky_toggled(on: bool) -> void:
+	if bool(level.get("sticky_pistons", true)) == on:
+		return
+	_push_undo()
+	level["sticky_pistons"] = on
 	_level_changed()
 
 
@@ -1057,6 +1068,15 @@ func _build_right_panel(root: Control) -> void:
 	height_value = hst[1]
 	hbox.add_child(hst[0])
 	size_row.add_child(hbox)
+
+	# Rules
+	var rules_card := _card(col, "RULES")
+	sticky_toggle = CheckButton.new()
+	sticky_toggle.text = "Sticky pistons"
+	sticky_toggle.button_pressed = true
+	sticky_toggle.focus_mode = Control.FOCUS_NONE
+	sticky_toggle.toggled.connect(_on_sticky_toggled)
+	rules_card.add_child(sticky_toggle)
 
 	# View
 	var view_card := _card(col, "VIEW")
