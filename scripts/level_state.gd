@@ -43,18 +43,14 @@ extends RefCounted
 ##   Pistons are sticky: retracting pulls back the unbroken row of blocks,
 ##   holds and pistons in front of the head. OFF blocks never move, and things
 ##   the player has pushed away aren't touching the head, so they stay.
-## - When the player pushes something, pistons react straight away (steps 2
-##   and 3 below, without the colour cycle), so pushing a block into a hold's
-##   line fires its piston immediately. Walking without pushing doesn't.
-## - Time only passes when the player presses interact (E is the clock tick).
-##   Each tick:
-##     1. every block cycles colour; holds let go of blocks that stopped
-##        matching and hold blocks that now match;
-##     2. every piston decides: extend if its hold is holding, retract if not;
-##     3. the pistons move, in reading order (a piston that was itself pushed
-##        this tick waits for the next one).
-##   So a piston reacts on the same tick its hold changes, and whatever a
-##   piston sets off waits for the next action: chains fall like dominoes.
+## - Pistons react instantly. After every move and every press of interact,
+##   they settle round after round until nothing changes, all within that one
+##   action. Each round, every piston decides from how things stood at the
+##   start of the round (extend if its hold is holding, retract if not), then
+##   they move in reading order. The rounds are only shown as a short stagger
+##   in the animation, so chains look like falling dominoes.
+## - Interact (E) cycles every block's colour, holds let go of blocks that
+##   stopped matching and hold ones that now match, then pistons settle.
 ## - The goal is a chain of colours. The puzzle is solved when that chain is
 ##   built from blocks side by side: in a row reading left to right, or in a
 ##   column reading top to bottom.
@@ -68,6 +64,7 @@ const PLAYER := -2  # stands for the player in a push group
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const COLOR_NAMES := ["Off", "Yellow", "Green", "Blue", "Purple", "Pink", "Orange"]
 const DIR_NAMES := ["right", "left", "down", "up"]
+const MAX_SETTLE_ROUNDS := 64
 
 var width := 0
 var height := 0
@@ -133,6 +130,8 @@ static func from_level(level: Dictionary) -> LevelState:
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
+	s.settle()
+	s.anim_stage.clear()
 	return s
 
 
@@ -194,33 +193,30 @@ func try_move(dir: Vector2i) -> bool:
 	if not in_bounds(target):
 		return false
 	var d := DIRS.find(dir)
-	var pushed := occupied(idx(target))
-	if pushed:
+	anim_stage.clear()
+	_stage = 0
+	if occupied(idx(target)):
 		var group := _push_group(idx(target), d, false)
 		if group.is_empty():
 			return false
 		_move_group(group, d)
 	player = target
 	update_locks()
-	if pushed:
-		# A push can put a block into (or take one out of) a hold's line, so
-		# pistons react right away. Anything they set off waits for the next
-		# action, like dominoes.
-		_tick_pistons()
-		update_locks()
+	settle()
 	return true
 
 
 ## The interact button, one tick of time: every block advances one colour,
 ## holds let go of blocks that no longer match and grab ones that now do, and
-## then the pistons react.
+## then the pistons settle.
 func interact() -> void:
+	anim_stage.clear()
+	_stage = 0
 	for i in color_map.size():
 		if color_map[i] != EMPTY:
 			color_map[i] = next_color(color_map[i])
 	update_locks()
-	_tick_pistons()
-	update_locks()
+	settle()
 
 
 ## Everything that moves if the piece on cell `start` (or the player, when
@@ -252,7 +248,12 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 	return group
 
 
-var _moved_into := {}  # cells that something moved onto during this tick
+var _moved_into := {}  # cells that something moved onto during this round
+## Which settle round each piece last moved in during the current action (by
+## entity id, plus "player"). Only used to stagger the animation; every round
+## happens within the same action.
+var anim_stage := {}
+var _stage := 0
 
 
 ## Moves every piece in `group` one cell in direction d.
@@ -275,6 +276,8 @@ func _move_group(group: Array[int], d: int) -> void:
 	for item in saved:
 		var to := idx(cell(item[0]) + DIRS[d])
 		_moved_into[to] = true
+		if item[4] != EMPTY:
+			anim_stage[item[4]] = _stage
 		color_map[to] = item[1]
 		hold_map[to] = item[2]
 		piston_map[to] = item[3]
@@ -284,6 +287,7 @@ func _move_group(group: Array[int], d: int) -> void:
 			head_map[idx(cell(item[6]) + DIRS[d])] = item[3]
 	if group.has(PLAYER):
 		player += DIRS[d]
+		anim_stage["player"] = _stage
 
 
 ## Recomputes which blocks are held, in two steps:
@@ -388,10 +392,23 @@ func piston_active(base: int) -> bool:
 	return in_bounds(back) and hold_is_holding(idx(back))
 
 
-## Steps 1 and 2 of a tick: every piston decides from the state before the
-## tick, then they move in reading order. A piston that something moved onto
-## or that was pushed away this tick skips its turn.
-func _tick_pistons() -> void:
+## Settles the pistons straight away, within the current action: round after
+## round until nothing changes. Each round, every piston decides from how
+## things stood at the start of the round, then they move in reading order.
+## Rounds only exist to stagger the animation, like falling dominoes.
+func settle() -> void:
+	for round in MAX_SETTLE_ROUNDS:
+		_stage = round + 1
+		var changed := _tick_pistons()
+		update_locks()
+		if not changed:
+			return
+
+
+## One settle round. A piston that something moved onto, or that was pushed
+## away earlier in the round, skips it. Returns true if any piston changed.
+func _tick_pistons() -> bool:
+	var changed := false
 	var plans := []
 	for i in piston_map.size():
 		if piston_map[i] != EMPTY:
@@ -414,9 +431,14 @@ func _tick_pistons() -> void:
 					continue
 				_move_group(group, d)
 			head_map[fi] = d
+			anim_stage[id_map[base]] = _stage
+			changed = true
 		elif ext and not plan[1]:
 			head_map[idx(cell(base) + DIRS[d])] = EMPTY
+			anim_stage[id_map[base]] = _stage
 			_pull_row(base, d)
+			changed = true
+	return changed
 
 
 ## Cells covered by the piece anchored at a (2 for an extended piston).
@@ -511,4 +533,5 @@ func restore(snap: Dictionary) -> void:
 	id_map = snap["id"].duplicate()
 	lock_dir = snap["lock_dir"].duplicate()
 	chain_cells = []
+	anim_stage.clear()
 	update_locks()

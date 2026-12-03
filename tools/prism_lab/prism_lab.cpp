@@ -240,7 +240,8 @@ struct Rules {
 	// Same as LevelState._tick_pistons: every piston decides from the state
 	// before the tick, then they move in reading order; a piston that was
 	// pushed away or that something moved onto this tick skips its turn.
-	void tick_pistons(vector<uint8_t>& s, int& p) const {
+	bool tick_pistons(vector<uint8_t>& s, int& p) const {
+		bool changed = false;
 		static thread_local vector<int> bases, wants, group;
 		bases.clear();
 		wants.clear();
@@ -250,7 +251,7 @@ struct Rules {
 			bases.push_back(c);
 			wants.push_back(back != -1 && hold_is_holding(s, back));
 		}
-		if (bases.empty()) return;
+		if (bases.empty()) return false;
 		moved_into.assign(n, 0);
 		for (size_t k = 0; k < bases.size(); k++) {
 			int base = bases[k];
@@ -266,30 +267,38 @@ struct Rules {
 					move_group(s, group, d, p);
 				}
 				s[front] = make_head(d);
+				changed = true;
 			} else if (ext && !wants[k]) {
 				s[nbr(base, d)] = 0;
 				pull_row(s, base, d, p);
+				changed = true;
 			}
 		}
 		moved_into.clear();
+		return changed;
+	}
+
+	// Same as LevelState.settle: rounds until nothing changes, in one action.
+	void settle(vector<uint8_t>& s, int& p) const {
+		for (int round = 0; round < 64; round++) {
+			bool changed = tick_pistons(s, p);
+			update_locks(s);
+			if (!changed) return;
+		}
 	}
 
 	// Player at `p` steps in direction d. Returns false if nothing can move.
 	bool move(vector<uint8_t>& s, int& p, int d) const {
 		int t = nbr(p, d);
 		if (t == -1) return false;
-		bool pushed = s[t] != 0;
-		if (pushed) {
+		if (s[t]) {
 			static thread_local vector<int> group;
 			if (!push_group(s, t, d, p, false, group)) return false;
 			move_group(s, group, d, p);
 		}
 		p = t;
 		update_locks(s);
-		if (pushed) {  // pistons react to pushes straight away (see LevelState.try_move)
-			tick_pistons(s, p);
-			update_locks(s);
-		}
+		settle(s, p);
 		return true;
 	}
 
@@ -304,8 +313,7 @@ struct Rules {
 			}
 		}
 		update_locks(s);
-		tick_pistons(s, p);
-		update_locks(s);
+		settle(s, p);
 	}
 
 	bool won(const vector<uint8_t>& s) const {
@@ -463,6 +471,7 @@ SolveResult solve(const Level& L, long max_states, bool want_keys) {
 	if (L.player < 0) return res;
 	int p_start = L.player;
 	R.update_locks(s0);
+	R.settle(s0, p_start);
 	for (uint8_t v : s0)
 		if (is_piston(v)) return solve_exact(R, s0, p_start, max_states);
 	{
@@ -851,6 +860,7 @@ int main(int argc, char** argv) {
 		vector<uint8_t> s = L.cells;
 		int p = L.player;
 		R.update_locks(s);
+		R.settle(s, p);
 		printf("%s\n", board_text(s, p, L.w).c_str());
 		for (char k : string(argv[3])) {
 			if (k == 'E') R.interact(s, p);
