@@ -478,7 +478,7 @@ func _piece_cells(a: int) -> Array[Vector2i]:
 
 
 ## Effective stickiness colour of piece `a`: block/hold colour, or HOLD_WILD
-## for pistons (meaning they stick to any non-OFF piece except holds).
+## for pistons (meaning they stick to any piece except holds).
 func _stick_color(a: int) -> int:
 	if color_map[a] != EMPTY:
 		return color_map[a]
@@ -489,9 +489,9 @@ func _stick_color(a: int) -> int:
 
 ## Two pieces stick together if:
 ## - Holds and pistons never stick together.
-## - Both are grey blocks (OFF == OFF), OR
-## - Neither is a grey block, and their colours match (pistons and wild holds
-##   match any non-grey colour).
+## - One is a piston (pistons stick to all blocks and other pistons).
+## - Both have the same colour (grey blocks stick to grey blocks; wild holds
+##   stick to any non-grey block/hold).
 func _pieces_stick(a: int, b: int) -> bool:
 	var a_hold := hold_map[a] != EMPTY
 	var b_hold := hold_map[b] != EMPTY
@@ -499,14 +499,12 @@ func _pieces_stick(a: int, b: int) -> bool:
 	var b_piston := piston_map[b] != EMPTY
 	if (a_hold and b_piston) or (a_piston and b_hold):
 		return false
-	var a_grey_block := color_map[a] == OFF
-	var b_grey_block := color_map[b] == OFF
-	if a_grey_block or b_grey_block:
-		return a_grey_block and b_grey_block
+	if a_piston or b_piston:
+		return true
 	var ca := _stick_color(a)
 	var cb := _stick_color(b)
 	if ca == OFF or cb == OFF:
-		return false
+		return ca == OFF and cb == OFF
 	if ca == HOLD_WILD or cb == HOLD_WILD:
 		return true
 	return ca == cb
