@@ -99,10 +99,15 @@ func _ready() -> void:
 ## Pistons run on their own clock in play mode: one round every PISTON_TICK
 ## seconds, whether or not you press anything, so loops keep looping.
 const PISTON_TICK := 0.1
+## Shortest time between two E presses in play mode (4 per second).
+const INTERACT_COOLDOWN := 0.25
+var _last_interact := -1.0
+var _game_time := 0.0  # seconds since the game started (frame time, so it works at any speed)
 var _piston_clock := 0.0
 
 
 func _process(delta: float) -> void:
+	_game_time += delta
 	if mode == Mode.PLAY and play_state:
 		_piston_clock += delta
 		while _piston_clock >= PISTON_TICK:
@@ -917,7 +922,9 @@ func _handle_play_key(k: InputEventKey) -> bool:
 			if not won:
 				_play_move(Vector2i.RIGHT)
 		KEY_E, KEY_SPACE:
-			if not won and not k.echo:
+			# At most 4 presses a second: extra presses inside the cooldown are ignored.
+			if not won and not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:
+				_last_interact = _game_time
 				_play_interact()
 		_:
 			return false
