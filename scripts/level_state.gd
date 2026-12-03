@@ -36,6 +36,10 @@ var width := 0
 var height := 0
 var num_colors := 3
 var sticky_pistons := true
+## When true (tools, tests, puzzle checks), pistons settle instantly after every
+## action. Play mode sets it to false and runs pistons on a clock instead, one
+## round per tick (see step_round), so loops and machines keep running.
+var auto_settle := true
 var color_map := PackedInt32Array()
 var hold_map := PackedInt32Array()
 var piston_map := PackedInt32Array()
@@ -176,7 +180,8 @@ func try_move(dir: Vector2i) -> bool:
 	player = target
 	if pushed:
 		update_locks()  # holds only depend on where pieces are, so a plain walk can skip this
-	settle()
+	if auto_settle:
+		settle()
 	return true
 
 
@@ -190,7 +195,8 @@ func interact() -> void:
 		if color_map[i] != EMPTY:
 			color_map[i] = next_color(color_map[i])
 	update_locks()
-	settle()
+	if auto_settle:
+		settle()
 
 
 ## Everything that moves if the piece on cell `start` (or the player, when
@@ -350,6 +356,17 @@ func settle() -> void:
 		if not changed:
 			return
 		update_locks()
+
+
+## One clock tick of piston time: a single settle round. Returns true if any
+## piston extended or retracted. Play mode calls this 10 times a second.
+func step_round() -> bool:
+	anim_stage.clear()
+	_stage = 0
+	var changed := _tick_pistons()
+	if changed:
+		update_locks()
+	return changed
 
 
 ## One settle round. A piston that something moved onto, or that was pushed
