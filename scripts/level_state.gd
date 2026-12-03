@@ -444,29 +444,38 @@ func _stick_color(a: int) -> int:
 	return HOLD_WILD
 
 
-## Two pieces stick together if:
-## - Either piece is a grey block (grey blocks stick to everything).
-## - Holds and pistons never stick together.
-## - One is a piston (pistons stick to all blocks and other pistons).
-## - Both have the same colour (wild holds stick to any non-grey block/hold).
+## Two pieces stick together under these rules:
+## - Grey blocks (OFF) stick to everything (blocks, holds, pistons).
+## - Wild holds (HOLD_WILD) stick ONLY to grey blocks (OFF), never to coloured
+##   blocks, other holds, or pistons.
+## - Holds and pistons never stick to each other.
+## - Pistons stick to non-hold pieces (blocks and other pistons).
+## - Otherwise, matching colours stick (and non-wild holds match their colour).
 func _pieces_stick(a: int, b: int) -> bool:
 	if color_map[a] == OFF or color_map[b] == OFF:
 		return true
+
 	var a_hold := hold_map[a] != EMPTY
 	var b_hold := hold_map[b] != EMPTY
+	var a_wild := hold_map[a] == HOLD_WILD
+	var b_wild := hold_map[b] == HOLD_WILD
+
+	if a_wild or b_wild:
+		return false
+
 	var a_piston := piston_map[a] != EMPTY
 	var b_piston := piston_map[b] != EMPTY
+
 	if (a_hold and b_piston) or (a_piston and b_hold):
 		return false
+
 	if a_piston or b_piston:
 		return true
-	var ca := _stick_color(a)
-	var cb := _stick_color(b)
-	if ca == OFF or cb == OFF:
-		return ca == OFF and cb == OFF
-	if ca == HOLD_WILD or cb == HOLD_WILD:
-		return true
-	return ca == cb
+
+	if a_hold and b_hold:
+		return hold_map[a] == hold_map[b]
+
+	return color_map[a] == color_map[b]
 
 
 ## Extending push: gathers the sticky cluster starting at `start` AND shoves any
