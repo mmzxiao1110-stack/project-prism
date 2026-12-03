@@ -10,6 +10,8 @@ extends RefCounted
 ##   id_map     EMPTY, or the id of the block/hold there (only used so the
 ##              renderer can animate things sliding around)
 ##   lock_map   NO_LOCK, or the colour of the hold currently holding that block
+##   lock_dir   which way the block's hold is (index into DIRS), or NO_LOCK.
+##              This is remembered between moves, because holding is sticky.
 ##
 ## Rules:
 ## - Blocks cycle OFF -> colour 1 -> ... -> colour N -> OFF ... every time the
@@ -20,8 +22,12 @@ extends RefCounted
 ## - A hold never changes colour. It reaches out in straight lines, like a rook
 ##   in chess: in each of the 4 directions, the unbroken row of blocks starting
 ##   right next to it takes the hold's colour and stops cycling. Lines never
-##   turn corners. If two holds reach the same block, the closer one wins (ties
-##   go to the hold that comes first in reading order).
+##   turn corners.
+## - Holding is sticky. A held block stays with its hold for as long as it is
+##   still in an unbroken line with it. Another hold can't take it over, and
+##   another hold's line stops when it reaches it. Only free blocks can be
+##   claimed. If two holds reach the same free block at the same time, the
+##   closer one wins (ties go to the hold that comes first in reading order).
 ## - A WILD hold freezes the blocks in its lines at whatever colour they had.
 ## - A block pushed out of a line keeps its colour until it cycles again.
 ## - The goal is a chain of colours. The puzzle is solved when that chain is
@@ -44,6 +50,7 @@ var hold_map := PackedInt32Array()
 var id_map := PackedInt32Array()
 var lock_map := PackedInt32Array()
 var lock_from := PackedInt32Array()  # cell index of the hold holding each block
+var lock_dir := PackedInt32Array()   # direction (DIRS index) towards each block's hold
 var entity_count := 0
 var player := Vector2i(-1, -1)
 var facing := Vector2i.DOWN
@@ -63,6 +70,8 @@ static func from_level(level: Dictionary) -> LevelState:
 	s.id_map.resize(n)
 	s.lock_map.resize(n)
 	s.lock_from.resize(n)
+	s.lock_dir.resize(n)
+	s.lock_dir.fill(NO_LOCK)
 	s.color_map.fill(EMPTY)
 	s.hold_map.fill(EMPTY)
 	s.id_map.fill(EMPTY)
@@ -144,9 +153,11 @@ func try_move(dir: Vector2i) -> bool:
 		color_map[to] = color_map[from]
 		hold_map[to] = hold_map[from]
 		id_map[to] = id_map[from]
+		lock_dir[to] = lock_dir[from]
 		color_map[from] = EMPTY
 		hold_map[from] = EMPTY
 		id_map[from] = EMPTY
+		lock_dir[from] = NO_LOCK
 	player = target
 	update_locks()
 	return true
@@ -160,32 +171,82 @@ func interact() -> void:
 	update_locks()
 
 
-## Recomputes which blocks are held. Each hold looks along its 4 straight
-## lines; the closest hold to a block wins.
+## Recomputes which blocks are held, in two steps:
+## 1. Keep: a block that was held stays held if it is still in an unbroken
+##    line of blocks held from the same direction, ending at a hold.
+## 2. Claim: every hold sends a ray along each of its 4 lines, all rays moving
+##    one cell per round (so closer holds get there first). A ray passes over
+##    its own hold's blocks, claims free blocks, and stops at the first empty
+##    cell or block that belongs to another hold.
 func update_locks() -> void:
+	var n := color_map.size()
+	var keep := PackedInt32Array()
+	keep.resize(n)
+	keep.fill(NO_LOCK)
+	for i in n:
+		var d := lock_dir[i]
+		if color_map[i] == EMPTY or d == NO_LOCK:
+			continue
+		var c := cell(i) + DIRS[d]
+		while in_bounds(c):
+			var j := idx(c)
+			if hold_map[j] != EMPTY:
+				keep[i] = d
+				break
+			if color_map[j] == EMPTY or lock_dir[j] != d:
+				break
+			c += DIRS[d]
+
+	# Rays in a fixed order: holds in reading order, then right, left, down, up.
+	var ray_pos: Array[Vector2i] = []
+	var ray_dir: Array[int] = []
+	for h in n:
+		if hold_map[h] != EMPTY:
+			for d in 4:
+				ray_pos.append(cell(h) + DIRS[d])
+				ray_dir.append(d)
+	var claimed := PackedInt32Array()
+	claimed.resize(n)
+	claimed.fill(NO_LOCK)
+	var alive := ray_pos.size()
+	var active: Array[bool] = []
+	active.resize(ray_pos.size())
+	active.fill(true)
+	while alive > 0:
+		for r in ray_pos.size():
+			if not active[r]:
+				continue
+			var c := ray_pos[r]
+			var back := ray_dir[r] ^ 1  # direction from the block back to the hold
+			var go := false
+			if has_block(c):
+				var i := idx(c)
+				if keep[i] != NO_LOCK:
+					go = keep[i] == back
+				elif claimed[i] == NO_LOCK:
+					claimed[i] = back
+					go = true
+			if go:
+				ray_pos[r] = c + DIRS[ray_dir[r]]
+			else:
+				active[r] = false
+				alive -= 1
+
 	lock_map.fill(NO_LOCK)
 	lock_from.fill(EMPTY)
-	var best := PackedInt32Array()
-	best.resize(color_map.size())
-	best.fill(1 << 30)
-	for h in hold_map.size():
-		if hold_map[h] == EMPTY:
+	for i in n:
+		var d: int = keep[i] if keep[i] != NO_LOCK else claimed[i]
+		lock_dir[i] = d if color_map[i] != EMPTY else NO_LOCK
+		if color_map[i] == EMPTY or d == NO_LOCK:
 			continue
-		var hc := cell(h)
-		for d in DIRS:
-			var c := hc + d
-			var dist := 1
-			while has_block(c):
-				var i := idx(c)
-				if dist < best[i]:
-					best[i] = dist
-					lock_map[i] = hold_map[h]
-					lock_from[i] = h
-				c += d
-				dist += 1
-	for i in lock_map.size():
-		if lock_map[i] != NO_LOCK and lock_map[i] != HOLD_WILD:
-			color_map[i] = lock_map[i]
+		var c := cell(i) + DIRS[d]
+		while hold_map[idx(c)] == EMPTY:
+			c += DIRS[d]
+		var h := idx(c)
+		lock_map[i] = hold_map[h]
+		lock_from[i] = h
+		if hold_map[h] != HOLD_WILD:
+			color_map[i] = hold_map[h]
 
 
 # --------------------------------------------------------------------- goal
@@ -224,6 +285,7 @@ func snapshot() -> Dictionary:
 		"color": color_map.duplicate(),
 		"hold": hold_map.duplicate(),
 		"id": id_map.duplicate(),
+		"lock_dir": lock_dir.duplicate(),
 	}
 
 
@@ -233,5 +295,6 @@ func restore(snap: Dictionary) -> void:
 	color_map = snap["color"].duplicate()
 	hold_map = snap["hold"].duplicate()
 	id_map = snap["id"].duplicate()
+	lock_dir = snap["lock_dir"].duplicate()
 	chain_cells = []
 	update_locks()

@@ -34,13 +34,16 @@
 using namespace std;
 
 // ---------------------------------------------------------------- encoding
-// One byte per cell: 0 empty, 1..7 block of colour 0..6, 8..14 hold of
-// colour 0..6, 15 wild hold.
+// One byte per cell. Low 4 bits: 0 empty, 1..7 block of colour 0..6, 8..14
+// hold of colour 0..6, 15 wild hold. High 4 bits (blocks only): 0 = free,
+// d+1 = held by the hold in direction d (holding is sticky, so the solver has
+// to remember who holds what).
 static const int WILD = 100;
-static inline bool is_block(uint8_t v) { return v >= 1 && v <= 7; }
-static inline bool is_hold(uint8_t v) { return v >= 8; }
-static inline int block_color(uint8_t v) { return v - 1; }
-static inline int hold_color(uint8_t v) { return v == 15 ? WILD : v - 8; }
+static inline bool is_block(uint8_t v) { v &= 15; return v >= 1 && v <= 7; }
+static inline bool is_hold(uint8_t v) { return (v & 15) >= 8; }
+static inline int block_color(uint8_t v) { return (v & 15) - 1; }
+static inline int hold_color(uint8_t v) { v &= 15; return v == 15 ? WILD : v - 8; }
+static inline int lock_dir(uint8_t v) { return (v >> 4) - 1; }
 static inline uint8_t make_block(int c) { return (uint8_t)(c + 1); }
 static inline uint8_t make_hold(int c) { return c == WILD ? 15 : (uint8_t)(c + 8); }
 
@@ -68,25 +71,54 @@ struct Rules {
 		return y * w + x;
 	}
 
-	// Rook-line holds: nearest hold wins, ties go to the first hold in reading order.
+	// Sticky rook-line holds (same two steps as LevelState.update_locks):
+	// 1. keep blocks still in an unbroken line held from the same direction;
+	// 2. rays from every hold, one cell per round, claim free blocks and stop
+	//    at blocks belonging to another hold.
 	void update_locks(vector<uint8_t>& s, vector<int>* lock_out = nullptr) const {
-		static thread_local vector<int> best, lock;
-		best.assign(n, 1 << 30);
+		static thread_local vector<int> keep, claimed, lock, ray_pos, ray_dir;
+		keep.assign(n, -1);
+		claimed.assign(n, -1);
 		lock.assign(n, -1);
-		for (int hcell = 0; hcell < n; hcell++) {
-			if (!is_hold(s[hcell])) continue;
-			int hc = hold_color(s[hcell]);
-			for (int d = 0; d < 4; d++) {
-				int c = nbr(hcell, d), dist = 1;
-				while (c != -1 && is_block(s[c])) {
-					if (dist < best[c]) { best[c] = dist; lock[c] = hc; }
-					c = nbr(c, d);
-					dist++;
-				}
+		for (int c = 0; c < n; c++) {
+			if (!is_block(s[c]) || lock_dir(s[c]) < 0) continue;
+			int d = lock_dir(s[c]);
+			for (int m = nbr(c, d); m != -1; m = nbr(m, d)) {
+				if (is_hold(s[m])) { keep[c] = d; break; }
+				if (!is_block(s[m]) || lock_dir(s[m]) != d) break;
 			}
 		}
-		for (int c = 0; c < n; c++)
-			if (lock[c] != -1 && lock[c] != WILD) s[c] = make_block(lock[c]);
+		ray_pos.clear();
+		ray_dir.clear();
+		for (int h = 0; h < n; h++)
+			if (is_hold(s[h]))
+				for (int d = 0; d < 4; d++) { ray_pos.push_back(nbr(h, d)); ray_dir.push_back(d); }
+		int alive = (int)ray_pos.size();
+		while (alive > 0) {
+			for (size_t r = 0; r < ray_pos.size(); r++) {
+				int c = ray_pos[r];
+				if (c == -2) continue;  // finished
+				int back = ray_dir[r] ^ 1;
+				bool go = false;
+				if (c != -1 && is_block(s[c])) {
+					if (keep[c] != -1) go = keep[c] == back;
+					else if (claimed[c] == -1) { claimed[c] = back; go = true; }
+				}
+				if (go) ray_pos[r] = nbr(c, ray_dir[r]);
+				else { ray_pos[r] = -2; alive--; }
+			}
+		}
+		for (int c = 0; c < n; c++) {
+			if (!is_block(s[c])) continue;
+			int d = keep[c] != -1 ? keep[c] : claimed[c];
+			if (d < 0) { s[c] &= 15; continue; }
+			int m = nbr(c, d);
+			while (!is_hold(s[m])) m = nbr(m, d);
+			int hc = hold_color(s[m]);
+			lock[c] = hc;
+			int col = hc == WILD ? block_color(s[c]) : hc;
+			s[c] = (uint8_t)(make_block(col) | ((d + 1) << 4));
+		}
 		if (lock_out) *lock_out = lock;
 	}
 

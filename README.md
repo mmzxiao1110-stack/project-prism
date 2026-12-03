@@ -37,7 +37,8 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 ## Rules
 - Blocks cycle **off → colour 1 → … → colour N → off** each time you press E (N = 1 to 6, set per level). Colours come in this order: yellow, green, blue, purple, pink, orange. Every free block changes at once.
 - Coloured blocks **and holds** can be pushed, and a row of them pushes together. **Off** blocks are solid.
-- A **hold** never changes colour. It reaches out in straight lines, **like a rook in chess**: in each of the 4 directions, the unbroken row of blocks starting right next to it takes the hold's colour and stops cycling. Lines never turn corners. If two holds reach the same block, the closer one wins.
+- A **hold** never changes colour. It reaches out in straight lines, **like a rook in chess**: in each of the 4 directions, the unbroken row of blocks starting right next to it takes the hold's colour and stops cycling. Lines never turn corners.
+- **Holding is sticky.** A held block stays with its hold for as long as it's in an unbroken line with it. Another hold touching it changes nothing: it can't take the block over, and its line stops there. Only free blocks can be claimed. If two holds reach the same free block at once, the closer one wins.
 - A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
 - A block pushed out of a hold's line keeps its colour until the next E.
 - **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
