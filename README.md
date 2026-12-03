@@ -38,12 +38,17 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 ## Rules
 - Blocks cycle **off → colour 1 → … → colour N → off** each time you press E (N = 1 to 6, set per level). Colours come in this order: yellow, green, blue, purple, pink, orange. Every free block changes at once.
 - Coloured blocks **and holds** can be pushed, and a row of them pushes together. **Off** blocks are solid.
-- **Holds don't change block colours.** They only switch pistons on. A hold reaches out in straight lines, **like a rook in chess**, and grabs blocks of **its own colour**. In each of the 4 directions, the unbroken row of matching blocks starting right next to it is held. A block of another colour isn't grabbed and ends the line. A **wild hold** grabs any colour. Held blocks keep cycling colour like every other block.
+- **Holds don't change block colours.** They only switch pistons on. A hold reaches out in straight lines, **like a rook in chess**, and grabs blocks of **its own colour**. In each of the 4 directions, the unbroken row of matching blocks starting right next to it is held. A block of another colour isn't held and ends the line. A **wild hold** holds any colour. Blocks keep cycling colour, and a hold **lets go as soon as the block stops matching**, which switches its piston off.
 - **Holding is sticky.** A held block stays with its hold for as long as it's in an unbroken line with it. Another hold touching it changes nothing: it can't take the block over, and its line stops there. Only free blocks can be claimed. If two holds reach the same free block at once, the closer one wins.
 - A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
 - **Pistons** face one fixed direction and have no colour. A piston is active while the hold **directly behind it** is holding at least one block (wild holds work for any colour). An active piston extends its head into the cell in front, pushing whatever is there, including the player. OFF blocks and the board edge stop it. When its hold stops holding, because the block was moved out of its line, it retracts. **Pistons are sticky:** retracting pulls back the unbroken row of blocks, holds and pistons in front of the head. OFF blocks never move, and anything the player has pushed away isn't touching the head any more, so it stays. Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pushing triggers pistons straight away.** When you push something, pistons react on that same move. Push a block into a hold's line and its piston fires immediately. Anything that piston sets off still waits for the next action. Walking without pushing doesn't advance pistons.
-- **E is the clock tick.** Time only passes when you press E. Each tick, every piston first decides from how things stood before the tick: extend if its hold is holding, retract if not. The pistons then move in reading order, and a piston that was itself pushed this tick waits for the next one. Last, every block cycles colour and holds grab any blocks that now match. So a piston fires one tick after its hold starts holding, and chains of pistons fall like dominoes, one stage per tick.
+- **E is the clock tick.** Time only passes when you press E. Each tick:
+  1. Every block cycles colour.
+  2. Holds let go of blocks that stopped matching and grab any that now match.
+  3. Pistons react: extend if their hold is holding, retract if not.
+
+  A piston changes on the same E as its hold, and whatever it sets off waits for the next action, so chains fall like dominoes.
 - **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
 - The edge of the board is a wall.
 
@@ -90,7 +95,7 @@ g++ -O2 -std=c++17 -o prism_lab tools/prism_lab/prism_lab.cpp
   Every candidate also gets a **necessity test**: each piece is removed in turn and the level re-solved. If the puzzle is still solvable and no shorter without a piece, that piece is useless and costs heavy score. A final pass strips any that remain, so every piece in a generated puzzle is needed.
 - **improve** keeps refining an existing level the same way.
 
-**Logic gates.** `levels/gates/` has AND, OR and NAND gates built from pistons, each showing all four input cases. An input is 1 if its block is placed next to the input hold. Open them under **Open → Logic gates**, press Play, then Show solution to tick the clock. `godot --headless --path . --script res://tools/prism_lab/test_gates.gd` checks them against their truth tables.
+**Logic gates.** `levels/gates/` has AND, OR and NAND gates built from pistons and wild holds, each showing all four input cases. Wild holds keep a signal on while its block is in place. An input is 1 if its block is placed next to the input hold. Open them under **Open → Logic gates**, press Play, then Show solution to tick the clock. `godot --headless --path . --script res://tools/prism_lab/test_gates.gd` checks them against their truth tables.
 
 Two checks keep the lab honest:
 - **`tools/prism_lab/fuzz_parity.sh <godot>`** plays random keys on random levels in both the lab and the real game, and compares every board.

@@ -25,11 +25,11 @@ extends RefCounted
 ##   together; an extended piston moves as one 2-cell piece). OFF blocks are
 ##   solid: they can't be pushed or walked through.
 ## - Holds don't change block colours; they only switch pistons on. A hold
-##   reaches out in straight lines, like a rook in chess, and grabs blocks of
+##   reaches out in straight lines, like a rook in chess, and holds blocks of
 ##   ITS OWN colour: in each of the 4 directions, the unbroken row of matching
 ##   blocks starting right next to it is held. A block of another colour isn't
-##   grabbed and ends the line. A WILD hold grabs any colour. Held blocks keep
-##   cycling colour like every other block.
+##   held and ends the line. A WILD hold holds any colour. Blocks keep cycling
+##   colour, and a hold lets go of a block as soon as it stops matching.
 ## - Holding is sticky. A held block stays with its hold for as long as it is
 ##   still in an unbroken line with it. Another hold can't take it over, and
 ##   another hold's line stops when it reaches it. If two holds reach the same
@@ -43,18 +43,18 @@ extends RefCounted
 ##   Pistons are sticky: retracting pulls back the unbroken row of blocks,
 ##   holds and pistons in front of the head. OFF blocks never move, and things
 ##   the player has pushed away aren't touching the head, so they stay.
-## - When the player pushes something, pistons react straight away (steps 1
-##   and 2 below, without the colour cycle), so pushing a block into a hold's
+## - When the player pushes something, pistons react straight away (steps 2
+##   and 3 below, without the colour cycle), so pushing a block into a hold's
 ##   line fires its piston immediately. Walking without pushing doesn't.
 ## - Time only passes when the player presses interact (E is the clock tick).
 ##   Each tick:
-##     1. every piston decides from how things stood before the tick: extend
-##        if its hold is holding, retract if not;
-##     2. the pistons move, in reading order (a piston that was itself pushed
-##        this tick waits for the next one);
-##     3. free blocks cycle colour, and holds capture blocks that now match.
-##   So a piston fires one tick after its hold starts holding, and chains of
-##   pistons fall like dominoes, one stage per tick.
+##     1. every block cycles colour; holds let go of blocks that stopped
+##        matching and hold blocks that now match;
+##     2. every piston decides: extend if its hold is holding, retract if not;
+##     3. the pistons move, in reading order (a piston that was itself pushed
+##        this tick waits for the next one).
+##   So a piston reacts on the same tick its hold changes, and whatever a
+##   piston sets off waits for the next action: chains fall like dominoes.
 ## - The goal is a chain of colours. The puzzle is solved when that chain is
 ##   built from blocks side by side: in a row reading left to right, or in a
 ##   column reading top to bottom.
@@ -211,14 +211,15 @@ func try_move(dir: Vector2i) -> bool:
 	return true
 
 
-## The interact button, one tick of time: pistons act on how things stood
-## before the tick, then every block advances one colour.
+## The interact button, one tick of time: every block advances one colour,
+## holds let go of blocks that no longer match and grab ones that now do, and
+## then the pistons react.
 func interact() -> void:
-	_tick_pistons()
-	update_locks()
 	for i in color_map.size():
 		if color_map[i] != EMPTY:
 			color_map[i] = next_color(color_map[i])
+	update_locks()
+	_tick_pistons()
 	update_locks()
 
 
@@ -299,14 +300,25 @@ func update_locks() -> void:
 		var d := lock_dir[i]
 		if color_map[i] == EMPTY or d == NO_LOCK:
 			continue
+		# Walk back to the hold. Every block on the way (and this one) must
+		# still be held from the same side and still be the hold's colour.
+		var line: Array[int] = [i]
 		var c := cell(i) + DIRS[d]
 		while in_bounds(c):
 			var j := idx(c)
 			if hold_map[j] != EMPTY:
-				keep[i] = d
+				var ok := true
+				if hold_map[j] != HOLD_WILD:
+					for k in line:
+						if color_map[k] != hold_map[j]:
+							ok = false
+							break
+				if ok:
+					keep[i] = d
 				break
 			if color_map[j] == EMPTY or lock_dir[j] != d:
 				break
+			line.append(j)
 			c += DIRS[d]
 
 	# Rays in a fixed order: holds in reading order, then right, left, down, up.

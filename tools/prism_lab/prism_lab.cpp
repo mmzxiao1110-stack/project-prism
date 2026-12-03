@@ -92,8 +92,18 @@ struct Rules {
 		for (int c = 0; c < n; c++) {
 			if (!is_block(s[c]) || lock_dir(s[c]) < 0) continue;
 			int d = lock_dir(s[c]);
+			// Every block back to the hold must still be held from this side
+			// and still be the hold's colour (any colour for wild).
 			for (int m = nbr(c, d); m != -1; m = nbr(m, d)) {
-				if (is_hold(s[m])) { keep[c] = d; break; }
+				if (is_hold(s[m])) {
+					int hc = hold_color(s[m]);
+					bool ok = true;
+					if (hc != WILD)
+						for (int k = c; k != m; k = nbr(k, d))
+							if (block_color(s[k]) != hc) { ok = false; break; }
+					if (ok) keep[c] = d;
+					break;
+				}
 				if (!is_block(s[m]) || lock_dir(s[m]) != d) break;
 			}
 		}
@@ -283,10 +293,9 @@ struct Rules {
 		return true;
 	}
 
-	// One tick: pistons act on the state before the tick, then free blocks cycle.
+	// One tick: every block cycles, holds update, then the pistons react.
 	void interact(vector<uint8_t>& s, int& p) const {
 		static thread_local vector<int> lock;
-		tick_pistons(s, p);
 		update_locks(s, &lock);
 		for (int c = 0; c < n; c++) {
 			if (is_block(s[c])) {
@@ -294,6 +303,8 @@ struct Rules {
 				s[c] = (uint8_t)((s[c] & 0xF0) | make_block(col >= colors ? 0 : col + 1));
 			}
 		}
+		update_locks(s);
+		tick_pistons(s, p);
 		update_locks(s);
 	}
 
