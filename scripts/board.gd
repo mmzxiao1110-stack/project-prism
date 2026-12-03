@@ -69,6 +69,11 @@ var hover_erase := false
 var _vis: Array[Vector2] = []  # visual position per entity id (blocks and holds)
 var _pop: Array[float] = []
 var _ext: Array[float] = []    # how far each piston's head is out (0..1), per entity id
+## Piston chains resolve within one action, but each settle round starts its
+## animation a little after the previous one, like falling dominoes.
+const STAGE_DELAY := 0.1
+var _wait: Array[float] = []   # seconds before each entity starts animating
+var _player_wait := 0.0
 var _last_colors := PackedInt32Array()
 var _vis_player := Vector2.ZERO
 var _hop := 0.0
@@ -91,6 +96,9 @@ func set_state(s: LevelState, snap := true) -> void:
 		_pop.fill(0.0)
 		_ext.resize(s.entity_count)
 		_ext.fill(0.0)
+		_wait.resize(s.entity_count)
+		_wait.fill(0.0)
+		_player_wait = 0.0
 		for i in s.id_map.size():
 			if s.id_map[i] != LevelState.EMPTY:
 				_vis[s.id_map[i]] = _cell_px(s.cell(i))
@@ -111,6 +119,12 @@ func on_state_changed(moved: bool) -> void:
 	_last_colors = colors
 	if moved:
 		_hop = 1.0
+	for key in state.anim_stage:
+		var wait: float = state.anim_stage[key] * STAGE_DELAY
+		if key is String:
+			_player_wait = wait
+		elif key < _wait.size():
+			_wait[key] = wait
 	queue_redraw()
 
 
@@ -161,13 +175,19 @@ func _process(delta: float) -> void:
 	for i in state.id_map.size():
 		var id := state.id_map[i]
 		if id != LevelState.EMPTY:
+			if _wait[id] > 0.0:
+				_wait[id] -= delta
+				continue
 			_vis[id] = _vis[id].lerp(_cell_px(state.cell(i)), k)
 			if state.piston_map[i] != LevelState.EMPTY:
 				var target := 1.0 if state.is_extended(i) else 0.0
 				_ext[id] = move_toward(_ext[id], target, delta * EXTEND_SPEED)
 	for i in _pop.size():
 		_pop[i] = maxf(0.0, _pop[i] - delta * 5.0)
-	_vis_player = _vis_player.lerp(_cell_px(state.player), k)
+	if _player_wait > 0.0:
+		_player_wait -= delta
+	else:
+		_vis_player = _vis_player.lerp(_cell_px(state.player), k)
 	_hop = maxf(0.0, _hop - delta * 7.0)
 	_bump = maxf(0.0, _bump - delta * 6.0)
 	_win_glow = move_toward(_win_glow, 1.0 if not state.chain_cells.is_empty() else 0.0, delta * 3.0)

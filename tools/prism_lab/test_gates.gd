@@ -4,8 +4,7 @@ extends SceneTree
 ## list says where each case's output piston is and what it should do.
 ## The gates use wild holds, so a signal stays on while its block is in place.
 ## A case passes if, once the gate has settled (the last SETTLED ticks), its
-## output piston is extended exactly when the truth table says 1. A NAND output
-## starts at 1 and drops to 0 once both inputs arrive, like a real gate settling.
+## output piston is extended exactly when the truth table says 1.
 ##   godot --headless --path . --script res://tools/prism_lab/test_gates.gd
 
 const FOLDER := "res://levels/gates"

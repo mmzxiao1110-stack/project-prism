@@ -42,13 +42,8 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - **Holding is sticky.** A held block stays with its hold for as long as it's in an unbroken line with it. Another hold touching it changes nothing: it can't take the block over, and its line stops there. Only free blocks can be claimed. If two holds reach the same free block at once, the closer one wins.
 - A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
 - **Pistons** face one fixed direction and have no colour. A piston is active while the hold **directly behind it** is holding at least one block (wild holds work for any colour). An active piston extends its head into the cell in front, pushing whatever is there, including the player. OFF blocks and the board edge stop it. When its hold stops holding, because the block was moved out of its line, it retracts. **Pistons are sticky:** retracting pulls back the unbroken row of blocks, holds and pistons in front of the head. OFF blocks never move, and anything the player has pushed away isn't touching the head any more, so it stays. Pistons can be pushed around, including by their extended head, and the head moves with them.
-- **Pushing triggers pistons straight away.** When you push something, pistons react on that same move. Push a block into a hold's line and its piston fires immediately. Anything that piston sets off still waits for the next action. Walking without pushing doesn't advance pistons.
-- **E is the clock tick.** Time only passes when you press E. Each tick:
-  1. Every block cycles colour.
-  2. Holds let go of blocks that stopped matching and grab any that now match.
-  3. Pistons react: extend if their hold is holding, retract if not.
-
-  A piston changes on the same E as its hold, and whatever it sets off waits for the next action, so chains fall like dominoes.
+- **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
+- **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
 - **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
 - The edge of the board is a wall.
 
@@ -95,7 +90,7 @@ g++ -O2 -std=c++17 -o prism_lab tools/prism_lab/prism_lab.cpp
   Every candidate also gets a **necessity test**: each piece is removed in turn and the level re-solved. If the puzzle is still solvable and no shorter without a piece, that piece is useless and costs heavy score. A final pass strips any that remain, so every piece in a generated puzzle is needed.
 - **improve** keeps refining an existing level the same way.
 
-**Logic gates.** `levels/gates/` has AND, OR and NAND gates built from pistons and wild holds, each showing all four input cases. Wild holds keep a signal on while its block is in place. An input is 1 if its block is placed next to the input hold. Open them under **Open → Logic gates**, press Play, then Show solution to tick the clock. `godot --headless --path . --script res://tools/prism_lab/test_gates.gd` checks them against their truth tables.
+**Logic gates.** `levels/gates/` has AND, OR and NAND gates built from pistons and wild holds, each showing all four input cases. Wild holds keep a signal on while its block is in place, and the gates settle the moment the level loads. An input is 1 if its block is placed next to the input hold. Open them under **Open → Logic gates**, press Play, then Show solution to tick the clock. `godot --headless --path . --script res://tools/prism_lab/test_gates.gd` checks them against their truth tables.
 
 Two checks keep the lab honest:
 - **`tools/prism_lab/fuzz_parity.sh <godot>`** plays random keys on random levels in both the lab and the real game, and compares every board.
