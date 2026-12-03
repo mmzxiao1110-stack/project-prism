@@ -169,9 +169,10 @@ static func list() -> Array:
 	return _list_dir(LEVEL_DIR)
 
 
-## Puzzles that ship with the game, by file name.
-static func list_bundled() -> Array:
-	var out := _list_dir(BUNDLED_DIR)
+## Puzzles (or another bundled folder, like "gates") that ship with the game,
+## by file name.
+static func list_bundled(sub := "") -> Array:
+	var out := _list_dir(BUNDLED_DIR if sub == "" else BUNDLED_DIR.path_join(sub))
 	out.sort_custom(func(a, b): return a["path"] < b["path"])
 	return out
 

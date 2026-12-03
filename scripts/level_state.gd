@@ -38,8 +38,16 @@ extends RefCounted
 ##   the hold directly behind it holds at least one block. An active piston
 ##   extends its head into the cell in front, pushing whatever is there
 ##   (including the player); OFF blocks and the board edge stop it. When its
-##   hold stops holding, it retracts (it doesn't pull anything back). After
-##   every action, pistons are updated in reading order until nothing changes.
+##   hold stops holding, it retracts (it doesn't pull anything back).
+## - Time only passes when the player presses interact (E is the clock tick).
+##   Each tick:
+##     1. every piston decides from how things stood before the tick: extend
+##        if its hold is holding, retract if not;
+##     2. the pistons move, in reading order (a piston that was itself pushed
+##        this tick waits for the next one);
+##     3. free blocks cycle colour, and holds capture blocks that now match.
+##   So a piston fires one tick after its hold starts holding, and chains of
+##   pistons fall like dominoes, one stage per tick.
 ## - The goal is a chain of colours. The puzzle is solved when that chain is
 ##   built from blocks side by side: in a row reading left to right, or in a
 ##   column reading top to bottom.
@@ -53,7 +61,6 @@ const PLAYER := -2  # stands for the player in a push group
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const COLOR_NAMES := ["Off", "Yellow", "Green", "Blue", "Purple", "Pink", "Orange"]
 const DIR_NAMES := ["right", "left", "down", "up"]
-const MAX_SETTLE_ROUNDS := 64
 
 var width := 0
 var height := 0
@@ -119,7 +126,6 @@ static func from_level(level: Dictionary) -> LevelState:
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
-	s.settle()
 	return s
 
 
@@ -188,17 +194,18 @@ func try_move(dir: Vector2i) -> bool:
 		_move_group(group, d)
 	player = target
 	update_locks()
-	settle()
 	return true
 
 
-## The interact button: every block not held by a hold advances one colour.
+## The interact button, one tick of time: pistons act on how things stood
+## before the tick, then every block not held by a hold advances one colour.
 func interact() -> void:
+	_tick_pistons()
+	update_locks()
 	for i in color_map.size():
 		if color_map[i] != EMPTY and lock_map[i] == NO_LOCK:
 			color_map[i] = next_color(color_map[i])
 	update_locks()
-	settle()
 
 
 ## Everything that moves if the piece on cell `start` (or the player, when
@@ -230,6 +237,9 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 	return group
 
 
+var _moved_into := {}  # cells that something moved onto during this tick
+
+
 ## Moves every piece in `group` one cell in direction d.
 func _move_group(group: Array[int], d: int) -> void:
 	var saved := []
@@ -249,6 +259,7 @@ func _move_group(group: Array[int], d: int) -> void:
 			head_map[head] = EMPTY
 	for item in saved:
 		var to := idx(cell(item[0]) + DIRS[d])
+		_moved_into[to] = true
 		color_map[to] = item[1]
 		hold_map[to] = item[2]
 		piston_map[to] = item[3]
@@ -353,40 +364,34 @@ func piston_active(base: int) -> bool:
 	return in_bounds(back) and hold_is_holding(idx(back))
 
 
-## Updates pistons until nothing changes: each round goes through the pistons
-## in reading order, extending active ones and retracting inactive ones.
-func settle() -> void:
-	for round in MAX_SETTLE_ROUNDS:
-		var bases: Array[int] = []
-		for i in piston_map.size():
-			if piston_map[i] != EMPTY:
-				bases.append(i)
-		var changed := false
-		for base in bases:
-			if piston_map[base] == EMPTY:
-				continue  # it was pushed away earlier this round
-			var d := piston_map[base]
-			var want := piston_active(base)
-			var ext := is_extended(base)
-			if want and not ext:
-				var front := cell(base) + DIRS[d]
-				if not in_bounds(front):
+## Steps 1 and 2 of a tick: every piston decides from the state before the
+## tick, then they move in reading order. A piston that something moved onto
+## or that was pushed away this tick skips its turn.
+func _tick_pistons() -> void:
+	var plans := []
+	for i in piston_map.size():
+		if piston_map[i] != EMPTY:
+			plans.append([i, piston_active(i)])
+	_moved_into.clear()
+	for plan in plans:
+		var base: int = plan[0]
+		if piston_map[base] == EMPTY or _moved_into.has(base):
+			continue
+		var d := piston_map[base]
+		var ext := is_extended(base)
+		if plan[1] and not ext:
+			var front := cell(base) + DIRS[d]
+			if not in_bounds(front):
+				continue
+			var fi := idx(front)
+			if front == player or occupied(fi):
+				var group := _push_group(PLAYER if front == player else fi, d, true)
+				if group.is_empty() or group.has(base):
 					continue
-				var fi := idx(front)
-				if front == player or occupied(fi):
-					var group := _push_group(PLAYER if front == player else fi, d, true)
-					if group.is_empty() or group.has(base):
-						continue
-					_move_group(group, d)
-				head_map[fi] = d
-				changed = true
-				update_locks()
-			elif ext and not want:
-				head_map[idx(cell(base) + DIRS[d])] = EMPTY
-				changed = true
-				update_locks()
-		if not changed:
-			return
+				_move_group(group, d)
+			head_map[fi] = d
+		elif ext and not plan[1]:
+			head_map[idx(cell(base) + DIRS[d])] = EMPTY
 
 
 # --------------------------------------------------------------------- goal

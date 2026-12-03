@@ -749,11 +749,16 @@ func _fill_goal_display() -> void:
 
 func open_levels() -> void:
 	_clear(open_list)
-	var bundled := LevelData.list_bundled()
-	if not bundled.is_empty():
-		open_list.add_child(_section_label("PUZZLES"))
+	var any_bundled := false
+	for section in [["PUZZLES", ""], ["LOGIC GATES  ·  play, then Show solution to tick the clock", "gates"]]:
+		var bundled := LevelData.list_bundled(section[1])
+		if bundled.is_empty():
+			continue
+		any_bundled = true
+		open_list.add_child(_section_label(section[0]))
 		for info in bundled:
 			open_list.add_child(_level_row(info, true))
+	if any_bundled:
 		open_list.add_child(_section_label("YOUR LEVELS"))
 	var levels := LevelData.list()
 	if levels.is_empty():
