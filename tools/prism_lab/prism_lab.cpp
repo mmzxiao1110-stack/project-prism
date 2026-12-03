@@ -171,6 +171,8 @@ struct Rules {
 		return true;
 	}
 
+	mutable vector<char> moved_into;  // cells something moved onto during this tick
+
 	void move_group(vector<uint8_t>& s, const vector<int>& group, int d, int& p) const {
 		struct Item { int a; uint8_t v; int head; };
 		static thread_local vector<Item> saved;
@@ -184,6 +186,7 @@ struct Rules {
 			if (head != -1) s[head] = 0;
 		}
 		for (const Item& it : saved) {
+			if ((int)moved_into.size() == n) moved_into[nbr(it.a, d)] = 1;
 			s[nbr(it.a, d)] = it.v;
 			if (it.head != -1) s[nbr(it.head, d)] = make_head(piston_dir(it.v));
 		}
@@ -199,39 +202,40 @@ struct Rules {
 		return false;
 	}
 
-	// Same as LevelState.settle: rounds over the pistons in reading order.
-	void settle(vector<uint8_t>& s, int& p) const {
-		static thread_local vector<int> bases, group;
-		for (int round = 0; round < 64; round++) {
-			bases.clear();
-			for (int c = 0; c < n; c++) if (is_piston(s[c])) bases.push_back(c);
-			if (bases.empty()) return;
-			bool changed = false;
-			for (int base : bases) {
-				if (!is_piston(s[base])) continue;
-				int d = piston_dir(s[base]);
-				int back = nbr(base, d ^ 1);
-				bool want = back != -1 && hold_is_holding(s, back);
-				bool ext = extended(s, base);
-				if (want && !ext) {
-					int front = nbr(base, d);
-					if (front == -1) continue;
-					if (front == p || s[front]) {
-						if (!push_group(s, front == p ? PLAYER : front, d, p, true, group)) continue;
-						if (find(group.begin(), group.end(), base) != group.end()) continue;
-						move_group(s, group, d, p);
-					}
-					s[front] = make_head(d);
-					changed = true;
-					update_locks(s);
-				} else if (ext && !want) {
-					s[nbr(base, d)] = 0;
-					changed = true;
-					update_locks(s);
-				}
-			}
-			if (!changed) return;
+	// Same as LevelState._tick_pistons: every piston decides from the state
+	// before the tick, then they move in reading order; a piston that was
+	// pushed away or that something moved onto this tick skips its turn.
+	void tick_pistons(vector<uint8_t>& s, int& p) const {
+		static thread_local vector<int> bases, wants, group;
+		bases.clear();
+		wants.clear();
+		for (int c = 0; c < n; c++) {
+			if (!is_piston(s[c])) continue;
+			int back = nbr(c, piston_dir(s[c]) ^ 1);
+			bases.push_back(c);
+			wants.push_back(back != -1 && hold_is_holding(s, back));
 		}
+		if (bases.empty()) return;
+		moved_into.assign(n, 0);
+		for (size_t k = 0; k < bases.size(); k++) {
+			int base = bases[k];
+			if (!is_piston(s[base]) || moved_into[base]) continue;
+			int d = piston_dir(s[base]);
+			bool ext = extended(s, base);
+			if (wants[k] && !ext) {
+				int front = nbr(base, d);
+				if (front == -1) continue;
+				if (front == p || s[front]) {
+					if (!push_group(s, front == p ? PLAYER : front, d, p, true, group)) continue;
+					if (find(group.begin(), group.end(), base) != group.end()) continue;
+					move_group(s, group, d, p);
+				}
+				s[front] = make_head(d);
+			} else if (ext && !wants[k]) {
+				s[nbr(base, d)] = 0;
+			}
+		}
+		moved_into.clear();
 	}
 
 	// Player at `p` steps in direction d. Returns false if nothing can move.
@@ -245,12 +249,13 @@ struct Rules {
 		}
 		p = t;
 		update_locks(s);
-		settle(s, p);
 		return true;
 	}
 
+	// One tick: pistons act on the state before the tick, then free blocks cycle.
 	void interact(vector<uint8_t>& s, int& p) const {
 		static thread_local vector<int> lock;
+		tick_pistons(s, p);
 		update_locks(s, &lock);
 		for (int c = 0; c < n; c++) {
 			if (is_block(s[c]) && lock[c] == -1) {
@@ -259,7 +264,6 @@ struct Rules {
 			}
 		}
 		update_locks(s);
-		settle(s, p);
 	}
 
 	bool won(const vector<uint8_t>& s) const {
@@ -417,7 +421,6 @@ SolveResult solve(const Level& L, long max_states, bool want_keys) {
 	if (L.player < 0) return res;
 	int p_start = L.player;
 	R.update_locks(s0);
-	R.settle(s0, p_start);
 	for (uint8_t v : s0)
 		if (is_piston(v)) return solve_exact(R, s0, p_start, max_states);
 	{
@@ -806,7 +809,6 @@ int main(int argc, char** argv) {
 		vector<uint8_t> s = L.cells;
 		int p = L.player;
 		R.update_locks(s);
-		R.settle(s, p);
 		printf("%s\n", board_text(s, p, L.w).c_str());
 		for (char k : string(argv[3])) {
 			if (k == 'E') R.interact(s, p);
