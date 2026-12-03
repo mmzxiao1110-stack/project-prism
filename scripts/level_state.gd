@@ -43,6 +43,9 @@ extends RefCounted
 ##   Pistons are sticky: retracting pulls back the unbroken row of blocks,
 ##   holds and pistons in front of the head. OFF blocks never move, and things
 ##   the player has pushed away aren't touching the head, so they stay.
+## - When the player pushes something, pistons react straight away (steps 1
+##   and 2 below, without the colour cycle), so pushing a block into a hold's
+##   line fires its piston immediately. Walking without pushing doesn't.
 ## - Time only passes when the player presses interact (E is the clock tick).
 ##   Each tick:
 ##     1. every piston decides from how things stood before the tick: extend
@@ -191,13 +194,20 @@ func try_move(dir: Vector2i) -> bool:
 	if not in_bounds(target):
 		return false
 	var d := DIRS.find(dir)
-	if occupied(idx(target)):
+	var pushed := occupied(idx(target))
+	if pushed:
 		var group := _push_group(idx(target), d, false)
 		if group.is_empty():
 			return false
 		_move_group(group, d)
 	player = target
 	update_locks()
+	if pushed:
+		# A push can put a block into (or take one out of) a hold's line, so
+		# pistons react right away. Anything they set off waits for the next
+		# action, like dominoes.
+		_tick_pistons()
+		update_locks()
 	return true
 
 

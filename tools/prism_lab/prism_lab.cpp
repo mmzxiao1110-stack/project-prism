@@ -268,13 +268,18 @@ struct Rules {
 	bool move(vector<uint8_t>& s, int& p, int d) const {
 		int t = nbr(p, d);
 		if (t == -1) return false;
-		if (s[t]) {
+		bool pushed = s[t] != 0;
+		if (pushed) {
 			static thread_local vector<int> group;
 			if (!push_group(s, t, d, p, false, group)) return false;
 			move_group(s, group, d, p);
 		}
 		p = t;
 		update_locks(s);
+		if (pushed) {  // pistons react to pushes straight away (see LevelState.try_move)
+			tick_pistons(s, p);
+			update_locks(s);
+		}
 		return true;
 	}
 
