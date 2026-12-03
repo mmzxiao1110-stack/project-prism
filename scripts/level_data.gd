@@ -11,6 +11,8 @@ extends RefCounted
 ##     "goal": [1, 2, 3],        # the chain to build (colour numbers)
 ##     "blocks": [[-1, 0, 2, ...], ...],   # block colour per cell
 ##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
+##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
+##                                          # 0 right, 1 left, 2 down, 3 up
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
 ## Colour numbers: 0 off, 1 yellow, 2 green, 3 blue, 4 purple, 5 pink, 6 orange.
@@ -36,6 +38,7 @@ static func create(w := 16, h := 10, colors := 3) -> Dictionary:
 		"goal": [],
 		"blocks": matrix(w, h, -1),
 		"holds": matrix(w, h, -1),
+		"pistons": matrix(w, h, -1),
 	}
 
 
@@ -58,9 +61,9 @@ static func resized(level: Dictionary, w: int, h: int) -> Dictionary:
 	var out := copy(level)
 	out["width"] = w
 	out["height"] = h
-	for key in ["blocks", "holds"]:
+	for key in ["blocks", "holds", "pistons"]:
 		var m := matrix(w, h, -1)
-		var old: Array = level[key]
+		var old: Array = level.get(key, matrix(int(level["width"]), int(level["height"]), -1))
 		for y in mini(h, int(level["height"])):
 			for x in mini(w, int(level["width"])):
 				m[y][x] = old[y][x]
@@ -83,7 +86,8 @@ static func to_json(level: Dictionary) -> String:
 	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
 	if level.has("solution"):
 		lines.append('\t"solution": %s,' % JSON.stringify(str(level["solution"])))
-	for key in ["blocks", "holds"]:
+	var keys := ["blocks", "holds", "pistons"]
+	for key in keys:
 		lines.append('\t"%s": [' % key)
 		var rows: Array = level[key]
 		for y in rows.size():
@@ -91,7 +95,7 @@ static func to_json(level: Dictionary) -> String:
 			for v in rows[y]:
 				cells.append("%3d" % int(v))
 			lines.append("\t\t[%s]%s" % [", ".join(cells), "," if y < rows.size() - 1 else ""])
-		lines.append("\t]%s" % ("," if key == "blocks" else ""))
+		lines.append("\t]%s" % ("," if key != keys[-1] else ""))
 	lines.append("}")
 	return "\n".join(lines)
 
@@ -107,7 +111,9 @@ static func from_json(text: String) -> Dictionary:
 		return {}
 	var level := create(w, h, clampi(int(data.get("colors", 3)), 1, LevelState.MAX_COLORS))
 	level["name"] = str(data.get("name", "Untitled"))
-	for key in ["blocks", "holds"]:
+	for key in ["blocks", "holds", "pistons"]:
+		if key == "pistons" and not data.has(key):
+			continue  # levels from before pistons existed
 		var src = data[key]
 		if typeof(src) != TYPE_ARRAY:
 			return {}

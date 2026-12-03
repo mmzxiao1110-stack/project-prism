@@ -274,31 +274,34 @@ func _apply_tool(c: Vector2i) -> bool:
 		return false
 	var blocks: Array = level["blocks"]
 	var holds: Array = level["holds"]
+	if not level.has("pistons"):
+		level["pistons"] = LevelData.matrix(int(level["width"]), int(level["height"]), -1)
+	var pistons: Array = level["pistons"]
 	var is_player: bool = int(level["player"][0]) == c.x and int(level["player"][1]) == c.y
 	var t := tools[tool_index]
 	var kind: String = "erase" if _stroke_erase else t["kind"]
 	match kind:
 		"erase":
-			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1:
+			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1:
 				return false
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
+			pistons[c.y][c.x] = -1
 		"player":
 			if is_player:
 				return false
 			level["player"] = [c.x, c.y]
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
-		"block":
-			if is_player or (blocks[c.y][c.x] == t["color"] and holds[c.y][c.x] == -1):
+			pistons[c.y][c.x] = -1
+		"block", "hold", "piston":
+			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons}[kind]
+			if is_player or layer[c.y][c.x] == t["color"]:
 				return false
-			blocks[c.y][c.x] = t["color"]
-			holds[c.y][c.x] = -1
-		"hold":
-			if is_player or (holds[c.y][c.x] == t["color"] and blocks[c.y][c.x] == -1):
-				return false
-			holds[c.y][c.x] = t["color"]
 			blocks[c.y][c.x] = -1
+			holds[c.y][c.x] = -1
+			pistons[c.y][c.x] = -1
+			layer[c.y][c.x] = t["color"]
 	return true
 
 
@@ -338,6 +341,9 @@ func _rebuild_tools() -> void:
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
 	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild hold", "key": "H",
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
+	for d in 4:
+		tools.append({"kind": "piston", "color": d, "name": "Piston facing %s" % LevelState.DIR_NAMES[d],
+			"key": "I, again to turn", "tex": Board.PISTON_TEX[d]})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
 
 	for c in tool_grid_root.get_children():
@@ -345,7 +351,7 @@ func _rebuild_tools() -> void:
 		c.queue_free()
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["ERASE", "erase"]]:
+	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["ERASE", "erase"]]:
 		tool_grid_root.add_child(_section_label(sec[0]))
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -585,6 +591,9 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("player", -1)
 		KEY_H:
 			_select_tool_by("hold", LevelState.HOLD_WILD)
+		KEY_I:
+			var t := tools[tool_index]
+			_select_tool_by("piston", (t["color"] + 1) % 4 if t["kind"] == "piston" else 0)
 		KEY_X, KEY_DELETE:
 			_select_tool_by("erase", -1)
 		KEY_BRACKETLEFT:
@@ -1063,7 +1072,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	keys_card.add_child(_label("P  player      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      [ ]  cycle tools\nTab  play / stop      G  grid", 14, UITheme.MUTED))
+	keys_card.add_child(_label("P  player      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      I  piston (again: turn)\n[ ]  cycle tools      Tab  play / stop\nG  grid", 14, UITheme.MUTED))
 
 
 func _build_status_bar(root: Control) -> void:
