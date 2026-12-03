@@ -239,19 +239,25 @@ func _draw() -> void:
 		_draw_hover()
 
 
-## Fills the gap between each held block and the next tile back towards its
-## hold, like grout between floor tiles.
+## Fills the gap between each held block and the next tile back towards every
+## hold holding it, like grout between floor tiles.
 func _draw_links() -> void:
-	for i in state.lock_map.size():
-		if state.lock_map[i] == LevelState.NO_LOCK:
+	for i in state.lock_mask.size():
+		var mask := state.lock_mask[i]
+		if mask == 0 or state.color_map[i] == LevelState.EMPTY:
 			continue
 		var p := state.cell(i)
-		var back := p + (state.cell(state.lock_from[i]) - p).sign()  # one cell towards the hold
-		var j := state.idx(back)
-		if state.id_map[j] == LevelState.EMPTY:
-			continue
-		var inset := HOLD_INSET if state.hold_map[j] != LevelState.EMPTY else 0
-		_draw_grout(_vis[state.id_map[i]], _vis[state.id_map[j]], inset, GROUT_COLOR[state.color_map[i]])
+		for d in 4:
+			if (mask & (1 << d)) == 0:
+				continue
+			var back := p + LevelState.DIRS[d]
+			if not state.in_bounds(back):
+				continue
+			var j := state.idx(back)
+			if state.id_map[j] == LevelState.EMPTY:
+				continue
+			var inset := HOLD_INSET if state.hold_map[j] != LevelState.EMPTY else 0
+			_draw_grout(_vis[state.id_map[i]], _vis[state.id_map[j]], inset, GROUT_COLOR[state.color_map[i]])
 
 
 ## Fills the space between tile `a` and tile `b` (whose drawn edge is inset by

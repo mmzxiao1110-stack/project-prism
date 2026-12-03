@@ -13,48 +13,11 @@ extends RefCounted
 ##   head_map    EMPTY, or the direction of the extended piston head on this cell
 ##   id_map      EMPTY, or the id of the block/hold/piston there (only used so
 ##               the renderer can animate things sliding around)
-##   lock_map    NO_LOCK, or the colour of the hold currently holding that block
-##   lock_dir    which way the block's hold is (DIRS index), or NO_LOCK. This is
-##               remembered between moves, because holding is sticky.
-##
-## Rules:
-## - Coloured blocks cycle colour 1 -> ... -> colour N -> colour 1 ... every
-##   time the player presses interact (N = 1..6, chosen per level; the colours
-##   are red, blue, yellow, green, purple, orange). Grey blocks don't cycle.
-## - The player pushes one piece, or a straight row of pieces, at a time (an
-##   extended piston moves as one 2-cell piece).
-## - Grey blocks (OFF) never change colour. They can be pushed around until a
-##   grey hold chains them; then they can't move at all.
-## - Holds don't change block colours; they only switch pistons on. A hold
-##   reaches out in straight lines, like a rook in chess, and holds blocks of
-##   ITS OWN colour: in each of the 4 directions, the unbroken row of matching
-##   blocks starting right next to it is held. A block of another colour isn't
-##   held and ends the line. A WILD hold holds any colour, but never grey;
-##   grey holds only chain grey blocks. Blocks keep cycling colour, and a hold
-##   lets go of a block as soon as it stops matching.
-## - Holding is sticky. A held block stays with its hold for as long as it is
-##   still in an unbroken line with it. Another hold can't take it over, and
-##   another hold's line stops when it reaches it. If two holds reach the same
-##   free block at the same time, the closer one wins (ties go to the hold that
-##   comes first in reading order).
-## - A piston faces one fixed direction and has no colour. It is active while
-##   the hold directly behind it holds at least one block. An active piston
-##   extends its head into the cell in front and pushes the whole cluster of
-##   pieces connected to what's there (touching up, down, left or right),
-##   shoving the player along too. Chained grey blocks and the board edge stop
-##   it. When its hold stops holding, it retracts, and because pistons are
-##   sticky it pulls the cluster touching its head back with it.
-## - Pistons react instantly. After every move and every press of interact,
-##   they settle round after round until nothing changes, all within that one
-##   action. Each round, every piston decides from how things stood at the
-##   start of the round (extend if its hold is holding, retract if not), then
-##   they move in reading order. The rounds are only shown as a short stagger
-##   in the animation, so chains look like falling dominoes.
-## - Interact (E) cycles every block's colour, holds let go of blocks that
-##   stopped matching and hold ones that now match, then pistons settle.
-## - The goal is a chain of colours. The puzzle is solved when that chain is
-##   built from blocks side by side: in a row reading left to right, or in a
-##   column reading top to bottom.
+##   lock_map    NO_LOCK, or the colour of a hold currently holding that block
+##   lock_mask   4-bit mask of directions (1 << d) from which holds are currently
+##               holding this block (0 = unlocked). Multiple holds can hold the
+##               same block simultaneously from different directions.
+##   lock_dir    first set direction in lock_mask (DIRS index), or NO_LOCK.
 
 enum { OFF, RED, BLUE, YELLOW, GREEN, PURPLE, ORANGE }  # OFF = the grey block
 const MAX_COLORS := 6
@@ -77,8 +40,9 @@ var piston_map := PackedInt32Array()
 var head_map := PackedInt32Array()
 var id_map := PackedInt32Array()
 var lock_map := PackedInt32Array()
-var lock_from := PackedInt32Array()  # cell index of the hold holding each block
-var lock_dir := PackedInt32Array()   # direction (DIRS index) towards each block's hold
+var lock_from := PackedInt32Array()  # cell index of a hold holding each block
+var lock_dir := PackedInt32Array()   # primary direction (DIRS index) towards a hold, or NO_LOCK
+var lock_mask := PackedInt32Array()  # bitmask (1 << d) of all directions holding this block
 var entity_count := 0
 var player := Vector2i(-1, -1)
 var facing := Vector2i.DOWN
@@ -86,10 +50,10 @@ var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
 
 
-static func _filled(n: int) -> PackedInt32Array:
+static func _filled(n: int, val: int = EMPTY) -> PackedInt32Array:
 	var arr := PackedInt32Array()
 	arr.resize(n)
-	arr.fill(EMPTY)
+	arr.fill(val)
 	return arr
 
 
@@ -110,6 +74,7 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	s.lock_map = _filled(n)
 	s.lock_from = _filled(n)
 	s.lock_dir = _filled(n)
+	s.lock_mask = _filled(n, 0)
 	var blocks: Array = level["blocks"]
 	var holds: Array = level["holds"]
 	var pistons: Array = level.get("pistons", [])
@@ -270,12 +235,13 @@ func _move_group(group: Array[int], d: int) -> void:
 		var head := EMPTY
 		if piston_map[a] != EMPTY and is_extended(a):
 			head = idx(cell(a) + DIRS[piston_map[a]])
-		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_dir[a], head])
+		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_mask[a], head])
 		color_map[a] = EMPTY
 		hold_map[a] = EMPTY
 		piston_map[a] = EMPTY
 		id_map[a] = EMPTY
-		lock_dir[a] = EMPTY
+		lock_mask[a] = 0
+		lock_dir[a] = NO_LOCK
 		if head != EMPTY:
 			head_map[head] = EMPTY
 	for item in saved:
@@ -287,7 +253,7 @@ func _move_group(group: Array[int], d: int) -> void:
 		hold_map[to] = item[2]
 		piston_map[to] = item[3]
 		id_map[to] = item[4]
-		lock_dir[to] = item[5]
+		lock_mask[to] = item[5]
 		if item[6] != EMPTY:
 			head_map[idx(cell(item[6]) + DIRS[d])] = item[3]
 	if group.has(PLAYER):
@@ -295,93 +261,83 @@ func _move_group(group: Array[int], d: int) -> void:
 		anim_stage["player"] = _stage
 
 
-## Recomputes which blocks are held, in two steps:
-## 1. Keep: a block that was held stays held if it is still in an unbroken
-##    line of blocks held from the same direction, ending at a hold.
-## 2. Claim: every hold sends a ray along each of its 4 lines, all rays moving
-##    one cell per round (so closer holds get there first). A ray passes over
-##    its own hold's blocks, claims free blocks of its colour (any colour for a
-##    wild hold), and stops at anything else.
+## Recomputes which blocks are held, supporting multiple holds per block:
+## 1. Keep: for each direction d in lock_mask[i], a block stays held from d
+##    if it is still in an unbroken line of blocks held from d, ending at a
+##    matching hold.
+## 2. Claim: every hold sends a ray along each of its 4 lines. A ray passes
+##    over any unbroken line of matching blocks (even if held from other
+##    directions) and sets bit `back` in their lock_mask.
 func update_locks() -> void:
 	var n := color_map.size()
-	var keep := _filled(n)
+	var new_mask := _filled(n, 0)
+
+	# 1. Preserve existing directional holds that are still connected and valid.
 	for i in n:
-		var d := lock_dir[i]
-		if color_map[i] == EMPTY or d == NO_LOCK:
+		if color_map[i] == EMPTY or lock_mask[i] == 0:
 			continue
-		# Walk back to the hold. Every block on the way (and this one) must
-		# still be held from the same side and still be the hold's colour.
-		var line: Array[int] = [i]
-		var c := cell(i) + DIRS[d]
-		while in_bounds(c):
-			var j := idx(c)
-			if hold_map[j] != EMPTY:
-				var ok := true
-				for k in line:
-					if not hold_takes(hold_map[j], color_map[k]):
-						ok = false
-						break
-				if ok:
-					keep[i] = d
-				break
-			if color_map[j] == EMPTY or lock_dir[j] != d:
-				break
-			line.append(j)
-			c += DIRS[d]
-
-	# Rays in a fixed order: holds in reading order, then right, left, down, up.
-	var ray_pos: Array[Vector2i] = []
-	var ray_dir: Array[int] = []
-	var ray_col: Array[int] = []
-	for h in n:
-		if hold_map[h] != EMPTY:
-			for d in 4:
-				ray_pos.append(cell(h) + DIRS[d])
-				ray_dir.append(d)
-				ray_col.append(hold_map[h])
-	var claimed := _filled(n)
-	var active: Array[bool] = []
-	active.resize(ray_pos.size())
-	active.fill(true)
-	var alive := ray_pos.size()
-	while alive > 0:
-		for r in ray_pos.size():
-			if not active[r]:
+		for d in 4:
+			var bit := 1 << d
+			if (lock_mask[i] & bit) == 0:
 				continue
-			var c := ray_pos[r]
-			var back := ray_dir[r] ^ 1  # direction from the block back to the hold
-			var go := false
-			if has_block(c):
-				var i := idx(c)
-				if keep[i] != NO_LOCK:
-					go = keep[i] == back
-				elif claimed[i] == NO_LOCK and hold_takes(ray_col[r], color_map[i]):
-					claimed[i] = back
-					go = true
-			if go:
-				ray_pos[r] = c + DIRS[ray_dir[r]]
-			else:
-				active[r] = false
-				alive -= 1
+			var line: Array[int] = [i]
+			var c := cell(i) + DIRS[d]
+			while in_bounds(c):
+				var j := idx(c)
+				if hold_map[j] != EMPTY:
+					var ok := true
+					for k in line:
+						if not hold_takes(hold_map[j], color_map[k]):
+							ok = false
+							break
+					if ok:
+						new_mask[i] |= bit
+					break
+				if color_map[j] == EMPTY or (lock_mask[j] & bit) == 0:
+					break
+				line.append(j)
+				c += DIRS[d]
 
+	# 2. Cast rays from every hold in all 4 directions; each ray claims all
+	#    matching blocks in an unbroken line regardless of holds from other sides.
+	for h in n:
+		if hold_map[h] == EMPTY:
+			continue
+		var h_col := hold_map[h]
+		for d in 4:
+			var back := d ^ 1
+			var bit := 1 << back
+			var c := cell(h) + DIRS[d]
+			while in_bounds(c) and has_block(c):
+				var i := idx(c)
+				if not hold_takes(h_col, color_map[i]):
+					break
+				new_mask[i] |= bit
+				c += DIRS[d]
+
+	lock_mask = new_mask
 	lock_map.fill(NO_LOCK)
 	lock_from.fill(EMPTY)
+	lock_dir.fill(NO_LOCK)
 	for i in n:
-		var d: int = keep[i] if keep[i] != NO_LOCK else claimed[i]
-		lock_dir[i] = d if color_map[i] != EMPTY else NO_LOCK
-		if color_map[i] == EMPTY or d == NO_LOCK:
+		if color_map[i] == EMPTY or lock_mask[i] == 0:
+			lock_mask[i] = 0
 			continue
-		var c := cell(i) + DIRS[d]
-		while hold_map[idx(c)] == EMPTY:
-			c += DIRS[d]
-		var h := idx(c)
-		lock_map[i] = hold_map[h]
-		lock_from[i] = h
+		for d in 4:
+			if (lock_mask[i] & (1 << d)) != 0:
+				lock_dir[i] = d
+				var c := cell(i) + DIRS[d]
+				while hold_map[idx(c)] == EMPTY:
+					c += DIRS[d]
+				var h := idx(c)
+				lock_map[i] = hold_map[h]
+				lock_from[i] = h
+				break
 
 
-## Grey blocks can be pushed around, until a grey hold chains them.
+## Grey blocks can be pushed around, until at least one grey hold chains them.
 func is_immovable(a: int) -> bool:
-	return color_map[a] == OFF and lock_dir[a] != NO_LOCK
+	return color_map[a] == OFF and lock_mask[a] != 0
 
 
 ## Can a hold of colour `hold` hold a block of colour `block`? Wild holds take
@@ -399,7 +355,8 @@ func hold_is_holding(h: int) -> bool:
 		return false
 	for d in 4:
 		var c := cell(h) + DIRS[d]
-		if has_block(c) and lock_from[idx(c)] == h:
+		var back_bit := 1 << (d ^ 1)
+		if has_block(c) and (lock_mask[idx(c)] & back_bit) != 0:
 			return true
 	return false
 
@@ -647,6 +604,7 @@ func snapshot() -> Dictionary:
 		"head": head_map.duplicate(),
 		"id": id_map.duplicate(),
 		"lock_dir": lock_dir.duplicate(),
+		"lock_mask": lock_mask.duplicate(),
 	}
 
 
@@ -659,6 +617,7 @@ func restore(snap: Dictionary) -> void:
 	head_map = snap["head"].duplicate()
 	id_map = snap["id"].duplicate()
 	lock_dir = snap["lock_dir"].duplicate()
+	lock_mask = snap.get("lock_mask", _filled(color_map.size(), 0)).duplicate()
 	chain_cells = []
 	anim_stage.clear()
 	update_locks()
