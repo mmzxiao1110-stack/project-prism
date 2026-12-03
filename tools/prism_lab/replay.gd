@@ -31,13 +31,14 @@ func _init() -> void:
 
 
 ## Same cell codes as prism_lab: 0 empty, 1..7 block colour+1, 8..14 hold
-## colour+8, 15 wild hold, P = the player.
+## colour+8, 15 wild hold, plus 16 * (lock direction + 1) for held blocks.
+## P = the player.
 func board(s: LevelState) -> String:
 	var cells := []
 	for i in s.color_map.size():
 		var v := 0
 		if s.color_map[i] != LevelState.EMPTY:
-			v = s.color_map[i] + 1
+			v = s.color_map[i] + 1 + 16 * (s.lock_dir[i] + 1)
 		elif s.hold_map[i] != LevelState.EMPTY:
 			v = 15 if s.hold_map[i] == LevelState.HOLD_WILD else s.hold_map[i] + 8
 		cells.append("P" if s.cell(i) == s.player else str(v))

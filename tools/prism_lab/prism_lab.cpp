@@ -34,13 +34,16 @@
 using namespace std;
 
 // ---------------------------------------------------------------- encoding
-// One byte per cell: 0 empty, 1..7 block of colour 0..6, 8..14 hold of
-// colour 0..6, 15 wild hold.
+// One byte per cell. Low 4 bits: 0 empty, 1..7 block of colour 0..6, 8..14
+// hold of colour 0..6, 15 wild hold. High 4 bits (blocks only): 0 = free,
+// d+1 = held by the hold in direction d (holding is sticky, so the solver has
+// to remember who holds what).
 static const int WILD = 100;
-static inline bool is_block(uint8_t v) { return v >= 1 && v <= 7; }
-static inline bool is_hold(uint8_t v) { return v >= 8; }
-static inline int block_color(uint8_t v) { return v - 1; }
-static inline int hold_color(uint8_t v) { return v == 15 ? WILD : v - 8; }
+static inline bool is_block(uint8_t v) { v &= 15; return v >= 1 && v <= 7; }
+static inline bool is_hold(uint8_t v) { return (v & 15) >= 8; }
+static inline int block_color(uint8_t v) { return (v & 15) - 1; }
+static inline int hold_color(uint8_t v) { v &= 15; return v == 15 ? WILD : v - 8; }
+static inline int lock_dir(uint8_t v) { return (v >> 4) - 1; }
 static inline uint8_t make_block(int c) { return (uint8_t)(c + 1); }
 static inline uint8_t make_hold(int c) { return c == WILD ? 15 : (uint8_t)(c + 8); }
 
@@ -68,25 +71,54 @@ struct Rules {
 		return y * w + x;
 	}
 
-	// Rook-line holds: nearest hold wins, ties go to the first hold in reading order.
+	// Sticky rook-line holds (same two steps as LevelState.update_locks):
+	// 1. keep blocks still in an unbroken line held from the same direction;
+	// 2. rays from every hold, one cell per round, claim free blocks and stop
+	//    at blocks belonging to another hold.
 	void update_locks(vector<uint8_t>& s, vector<int>* lock_out = nullptr) const {
-		static thread_local vector<int> best, lock;
-		best.assign(n, 1 << 30);
+		static thread_local vector<int> keep, claimed, lock, ray_pos, ray_dir;
+		keep.assign(n, -1);
+		claimed.assign(n, -1);
 		lock.assign(n, -1);
-		for (int hcell = 0; hcell < n; hcell++) {
-			if (!is_hold(s[hcell])) continue;
-			int hc = hold_color(s[hcell]);
-			for (int d = 0; d < 4; d++) {
-				int c = nbr(hcell, d), dist = 1;
-				while (c != -1 && is_block(s[c])) {
-					if (dist < best[c]) { best[c] = dist; lock[c] = hc; }
-					c = nbr(c, d);
-					dist++;
-				}
+		for (int c = 0; c < n; c++) {
+			if (!is_block(s[c]) || lock_dir(s[c]) < 0) continue;
+			int d = lock_dir(s[c]);
+			for (int m = nbr(c, d); m != -1; m = nbr(m, d)) {
+				if (is_hold(s[m])) { keep[c] = d; break; }
+				if (!is_block(s[m]) || lock_dir(s[m]) != d) break;
 			}
 		}
-		for (int c = 0; c < n; c++)
-			if (lock[c] != -1 && lock[c] != WILD) s[c] = make_block(lock[c]);
+		ray_pos.clear();
+		ray_dir.clear();
+		for (int h = 0; h < n; h++)
+			if (is_hold(s[h]))
+				for (int d = 0; d < 4; d++) { ray_pos.push_back(nbr(h, d)); ray_dir.push_back(d); }
+		int alive = (int)ray_pos.size();
+		while (alive > 0) {
+			for (size_t r = 0; r < ray_pos.size(); r++) {
+				int c = ray_pos[r];
+				if (c == -2) continue;  // finished
+				int back = ray_dir[r] ^ 1;
+				bool go = false;
+				if (c != -1 && is_block(s[c])) {
+					if (keep[c] != -1) go = keep[c] == back;
+					else if (claimed[c] == -1) { claimed[c] = back; go = true; }
+				}
+				if (go) ray_pos[r] = nbr(c, ray_dir[r]);
+				else { ray_pos[r] = -2; alive--; }
+			}
+		}
+		for (int c = 0; c < n; c++) {
+			if (!is_block(s[c])) continue;
+			int d = keep[c] != -1 ? keep[c] : claimed[c];
+			if (d < 0) { s[c] &= 15; continue; }
+			int m = nbr(c, d);
+			while (!is_hold(s[m])) m = nbr(m, d);
+			int hc = hold_color(s[m]);
+			lock[c] = hc;
+			int col = hc == WILD ? block_color(s[c]) : hc;
+			s[c] = (uint8_t)(make_block(col) | ((d + 1) << 4));
+		}
 		if (lock_out) *lock_out = lock;
 	}
 
@@ -475,7 +507,7 @@ struct Gen {
 		vector<int> placed = {c};
 		int x0 = c % w, y0 = c / w;
 		for (int d = 0; d < 4; d++) {
-			int len = rnd(4) + 1;  // 1..4
+			int len = rnd(w * h <= 49 ? 2 : 4) + 1;  // shorter arms on small boards
 			int x = x0, y = y0;
 			for (int k = 0; k < len; k++) {
 				x += DX[d]; y += DY[d];
@@ -498,7 +530,8 @@ struct Gen {
 		L.w = w; L.h = h; L.colors = colors;
 		L.cells.assign(w * h, 0);
 		L.player = rnd(w * h);
-		int blocks = 3 + rnd(3), holds = 1 + rnd(3), walls = 4 + rnd(5);
+		bool small = w * h <= 49;
+		int blocks = 3 + rnd(3), holds = 1 + rnd(3), walls = small ? rnd(2) : 4 + rnd(5);
 		for (int i = 0, tries = 0; i < walls && tries < 50; tries++) i += add_wall(L);
 		for (int i = 0; i < blocks; i++) { int c = empty_cell(L); if (c >= 0) L.cells[c] = random_block(); }
 		for (int i = 0; i < holds; i++) { int c = empty_cell(L); if (c >= 0) L.cells[c] = random_hold(); }
@@ -554,6 +587,45 @@ double score(const SolveResult& r) {
 	if (!r.solved || r.actions < 2) return -1;
 	return r.segments * 1.0 + r.actions * 0.25 + 0.5 * min(r.shifts, 6) + 0.8 * min(r.hold_pushes, 4)
 		+ 0.05 * log2((double)r.states + 1) - 0.6 * max(0, r.pieces - 5);
+}
+
+// A piece is useless if the puzzle is still solvable without it and its
+// optimal solution is no shorter. Hard puzzles shouldn't contain any.
+int useless_pieces(const Level& L, const SolveResult& base, long cap) {
+	int useless = 0;
+	for (int c = 0; c < L.w * L.h; c++) {
+		if (L.cells[c] == 0) continue;
+		Level t = L;
+		t.cells[c] = 0;
+		SolveResult r = solve(t, cap, false);
+		if (r.solved && r.actions >= base.actions) useless++;
+	}
+	return useless;
+}
+
+// Score with a heavy penalty for every useless piece on the board.
+double evaluate(const Level& L, const SolveResult& r, long cap) {
+	double sc = score(r);
+	if (sc < 0) return sc;
+	return sc - 4.0 * useless_pieces(L, r, cap);
+}
+
+// Removes useless pieces one at a time until every piece left is needed.
+Level prune(Level L, long cap) {
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		SolveResult base = solve(L, cap, false);
+		if (!base.solved) return L;
+		for (int c = 0; c < L.w * L.h && !changed; c++) {
+			if (L.cells[c] == 0) continue;
+			Level t = L;
+			t.cells[c] = 0;
+			SolveResult r = solve(t, cap, false);
+			if (r.solved && r.actions >= base.actions && score(r) >= score(base)) { L = t; changed = true; }
+		}
+	}
+	return L;
 }
 
 int main(int argc, char** argv) {
@@ -625,21 +697,21 @@ int main(int argc, char** argv) {
 		double best_s = -1, cur_s = -1;
 		long evals = 0;
 		auto save_best = [&]() {
-			SolveResult r = solve(best, max(cap, 3000000L), true);
-			Level named = best;
+			Level named = prune(best, cap);
+			SolveResult r = solve(named, max(cap, 3000000L), true);
 			named.name = "Generated";
 			ofstream(out_path) << level_json(named, &r);
 		};
 		while (elapsed() < seconds) {
 			if (improve) {
 				cur = best_s < 0 ? start : best;  // keep climbing from the best so far
-				cur_s = score(solve(cur, cap, false));
+				cur_s = evaluate(cur, solve(cur, cap, false), cap);
 			} else {
 				// Restart from a fresh random level.
 				cur_s = -1;
 				for (int tries = 0; cur_s < 0 && tries < 200; tries++) {
 					cur = g.random_level();
-					cur_s = score(solve(cur, cap, false));
+					cur_s = evaluate(cur, solve(cur, cap, false), cap);
 					evals++;
 				}
 				if (cur_s < 0) continue;
@@ -651,7 +723,11 @@ int main(int argc, char** argv) {
 				Level cand = g.mutate(cur);
 				SolveResult r = solve(cand, cap, false);
 				evals++;
+				// The necessity test is expensive, so skip it for candidates
+				// that couldn't be accepted even with no useless pieces.
 				double sc = score(r);
+				if (sc >= 0 && sc >= cur_s - 4.0 * temp) sc = evaluate(cand, r, cap);
+				else sc = -1;
 				if (sc < 0) { stale++; continue; }
 				if (sc >= cur_s || g.unit() < exp((sc - cur_s) / temp)) {
 					if (sc > cur_s + 1e-9) stale = 0; else stale++;
@@ -670,7 +746,9 @@ int main(int argc, char** argv) {
 				}
 			}
 		}
+		best = prune(best, cap);
 		SolveResult r = solve(best, max(cap, 3000000L), true);
+		printf("useless pieces left: %d\n", useless_pieces(best, r, cap));
 		printf("best: %d actions, %d decisions (%d shifts, %d hold pushes), %zu keys, %ld states, score %.2f, %ld evals\n",
 			r.actions, r.segments, r.shifts, r.hold_pushes, r.keys.size(), r.states, best_s, evals);
 		return 0;
