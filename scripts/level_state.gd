@@ -434,12 +434,23 @@ func _stick_color(a: int) -> int:
 	return HOLD_WILD
 
 
+## The cell touching a piston's front face: in front of the piston, or in
+## front of its head when it's extended.
+func _piston_front(base: int) -> Vector2i:
+	var d := piston_map[base]
+	var front := cell(base) + DIRS[d]
+	if is_extended(base):
+		front += DIRS[d]
+	return front
+
+
 ## Two pieces stick together under these rules:
 ## - Grey blocks (OFF) stick to everything (blocks, holds, pistons).
 ## - Wild holds (HOLD_WILD) stick ONLY to grey blocks (OFF), never to coloured
 ##   blocks, other holds, or pistons.
 ## - Holds and pistons never stick to each other.
-## - Pistons stick to non-hold pieces (blocks and other pistons).
+## - Pistons stick to other pistons, and to a coloured block only if it is on
+##   the piston's front face (see _piston_front).
 ## - Otherwise, matching colours stick (and non-wild holds match their colour).
 func _pieces_stick(a: int, b: int) -> bool:
 	if color_map[a] == OFF or color_map[b] == OFF:
@@ -459,8 +470,15 @@ func _pieces_stick(a: int, b: int) -> bool:
 	if (a_hold and b_piston) or (a_piston and b_hold):
 		return false
 
-	if a_piston or b_piston:
+	if a_piston and b_piston:
 		return true
+
+	# A coloured block only sticks to a piston's front face: the cell right in
+	# front of the piston (or in front of its head when it's extended).
+	if a_piston:
+		return cell(b) == _piston_front(a)
+	if b_piston:
+		return cell(a) == _piston_front(b)
 
 	if a_hold and b_hold:
 		return hold_map[a] == hold_map[b]
