@@ -446,8 +446,8 @@ func _tick_pistons() -> bool:
 					continue
 				_move_group(pg, d)
 			elif occupied(fi):
-				var group := _cluster(fi, base)
-				if group.is_empty() or not _cluster_can_move(group, d, base, Vector2i(-1, -1), true):
+				var group := _push_cluster(fi, d, base)
+				if group.is_empty():
 					continue
 				_move_group(group, d)
 			head_map[fi] = d
@@ -476,7 +476,7 @@ func _piece_cells(a: int) -> Array[Vector2i]:
 
 
 ## Effective stickiness colour of piece `a`: block/hold colour, or HOLD_WILD
-## for pistons (meaning they stick to any non-OFF piece).
+## for pistons (meaning they stick to any non-OFF piece except holds).
 func _stick_color(a: int) -> int:
 	if color_map[a] != EMPTY:
 		return color_map[a]
@@ -486,10 +486,17 @@ func _stick_color(a: int) -> int:
 
 
 ## Two pieces stick together if:
+## - Holds and pistons never stick together.
 ## - Both are grey blocks (OFF == OFF), OR
 ## - Neither is a grey block, and their colours match (pistons and wild holds
 ##   match any non-grey colour).
 func _pieces_stick(a: int, b: int) -> bool:
+	var a_hold := hold_map[a] != EMPTY
+	var b_hold := hold_map[b] != EMPTY
+	var a_piston := piston_map[a] != EMPTY
+	var b_piston := piston_map[b] != EMPTY
+	if (a_hold and b_piston) or (a_piston and b_hold):
+		return false
 	var a_grey_block := color_map[a] == OFF
 	var b_grey_block := color_map[b] == OFF
 	if a_grey_block or b_grey_block:
@@ -503,9 +510,54 @@ func _pieces_stick(a: int, b: int) -> bool:
 	return ca == cb
 
 
+## Extending push: gathers the sticky cluster starting at `start` AND shoves any
+## unattached movable pieces sitting directly ahead in direction `d` (along
+## with their sticky clusters). Empty if blocked by the edge, `skip`, or an
+## immovable chained grey block.
+func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
+	var group: Array[int] = [anchor(start)]
+	var k := 0
+	while k < group.size():
+		var a := group[k]
+		k += 1
+		if a == PLAYER:
+			var pto := player + DIRS[d]
+			if not in_bounds(pto):
+				return []
+			var po := anchor(idx(pto))
+			if po == skip:
+				return []
+			if po != EMPTY and not group.has(po):
+				group.append(po)
+			continue
+		if is_immovable(a):
+			return []
+		for c in _piece_cells(a):
+			for sd in 4:
+				var nb := c + DIRS[sd]
+				if not in_bounds(nb):
+					continue
+				var o := anchor(idx(nb))
+				if o != EMPTY and o != skip and not group.has(o) and _pieces_stick(a, o):
+					group.append(o)
+			var nxt := c + DIRS[d]
+			if not in_bounds(nxt):
+				return []
+			if nxt == player:
+				if not group.has(PLAYER):
+					group.append(PLAYER)
+			else:
+				var front_o := anchor(idx(nxt))
+				if front_o == skip:
+					return []
+				if front_o != EMPTY and not group.has(front_o):
+					group.append(front_o)
+	return group
+
+
 ## Everything connected to the piece on cell `start` (touching up, down, left
-## or right), leaving out the piston on cell `skip`. Pistons push and pull
-## whole clusters like this. Empty if any piece in it can't move.
+## or right), leaving out the piston on cell `skip`. Pistons pull whole
+## sticky clusters like this on retraction. Empty if any piece in it can't move.
 func _cluster(start: int, skip: int) -> Array[int]:
 	var group: Array[int] = [anchor(start)]
 	var k := 0
