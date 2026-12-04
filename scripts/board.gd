@@ -44,6 +44,9 @@ const PRISM_DARK := preload("res://assets/blocks/prism_dark.png")
 const PRISM_LIT := preload("res://assets/blocks/prism_lit.png")
 const PRISM_ICON := preload("res://assets/blocks/prism_icon.png")
 const PRISM_FPS := 8.0
+## Coloured blocks and holds are drawn this much darker while they're off.
+const OFF_SHADE := Color(0.78, 0.78, 0.8)
+const BEAM_HEIGHT := 4  # cells
 const GAUGE_TEX := [
 	preload("res://assets/blocks/gauge_right.png"),
 	preload("res://assets/blocks/gauge_left.png"),
@@ -290,16 +293,20 @@ func _draw() -> void:
 			draw_texture(DIODE_BASE, _vis[id], tint)
 			draw_texture(DIODE_ARROW[state.diode_dir(i)], _vis[id])
 		elif state.hold_map[i] != LevelState.EMPTY:
-			draw_texture(HOLD_TEX[state.hold_map[i]], _vis[id])
+			draw_texture(HOLD_TEX[state.hold_map[i]], _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
 		else:
 			var s := 1.0 + 0.14 * sin(_pop[id] * PI)
 			var size := Vector2(TILE, TILE) * s
 			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
-			var tex: Texture2D = BLOCK_TEX[state.color_map[i]]
-			if state.color_map[i] == LevelState.LAMP and state.lamp_lit(i):
+			var col := state.color_map[i]
+			var tex: Texture2D = BLOCK_TEX[col]
+			if col == LevelState.LAMP and state.lamp_lit(i):
 				tex = LAMP_ON_TEX
-			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false)
+			var coloured := col != LevelState.OFF and col != LevelState.LAMP and col != LevelState.BLACK
+			var shade := OFF_SHADE if coloured and not state.block_held(i) else Color.WHITE
+			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
 	_draw_links()
+	_draw_beams()
 	_draw_chain_glow()
 	if state.has_player():
 		_draw_player()
@@ -390,6 +397,27 @@ func _draw_selection() -> void:
 	var pulse := 0.65 + 0.35 * sin(_time * 5.0)
 	draw_rect(r, Color(0.45, 0.85, 1.0, 0.14), true)
 	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
+
+
+## Lit prisms shine a soft rainbow beam straight up, like a beacon.
+func _draw_beams() -> void:
+	for i in state.hold_map.size():
+		if state.hold_map[i] != LevelState.PRISM or not state.prism_lit(i):
+			continue
+		var id := state.id_map[i]
+		var base := _vis[id] + Vector2(TILE * 0.5, 0)
+		var height := CELL * BEAM_HEIGHT
+		var steps := 24
+		for k in steps:
+			var t := float(k) / steps
+			var fade := (1.0 - t) * (0.55 + 0.15 * sin(_time * 4.0 + t * 6.0))
+			var w := TILE * (0.46 - 0.18 * t)
+			var hue := fmod(_time * 0.2 + t * 0.6, 1.0)
+			var col := Color.from_hsv(hue, 0.35, 1.0, 0.24 * fade)
+			var y0 := base.y - height * (t + 1.0 / steps)
+			draw_rect(Rect2(Vector2(base.x - w * 0.5, y0), Vector2(w, height / steps + 1)), col)
+			var core := Color(1, 1, 1, 0.18 * fade)
+			draw_rect(Rect2(Vector2(base.x - w * 0.18, y0), Vector2(w * 0.36, height / steps + 1)), core)
 
 
 ## The Prism: a glass prism with a light sweep; lit, it fills with a drifting

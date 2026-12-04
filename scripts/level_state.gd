@@ -34,12 +34,13 @@ const HOLD_WILD := 100
 ## signal one way, from the piece at their back to the piece at their front.
 const DIODE := 200
 ## Gauges live in hold_map as GAUGE + direction (210-213). A gauge compares
-## the strength of the wire at its back (A) with the stronger of the wires at
-## its two sides (B), where a wire's strength is how many blocks its holds hold
-## in total. While A > B it turns on what's at its front, like a diode.
+## the strength of the wire at its back (A) with the wires at its two sides
+## added together (B), where a wire's strength is how many blocks its holds hold
+## in total. While A > B it turns on what's at its front, like a diode, and
+## passes A forward: the wire at its front is at least that strong.
 const GAUGE := 210
-## The Prism (hold_map value PRISM) is the goal: it's lit while a wire touching
-## it is on, or a diode or gauge points at it. A level with prisms is won when
+## The Prism (hold_map value PRISM) is the goal: it's lit while a hold touching
+## it is on (its wire is holding something, or is fed by a diode or gauge). A level with prisms is won when
 ## every prism is lit.
 const PRISM := 300
 const EMPTY := -1
@@ -438,8 +439,8 @@ func _update_bedrock() -> void:
 				stack.append(idx(nb))
 
 
-## Hold wires: holds touching each other (any colours, any shape) form one
-## network. A network is on while any hold in it is holding a block.
+## Each hold is its own "wire": it's on while it's holding a block (touching
+## holds don't join up).
 ## Diodes join networks one way: a diode is on while the piece at its back is
 ## on (a hold in an on network, or a diode pointing into it), and an on diode
 ## turns on whatever is at its front (a network, or a diode pointing onwards).
@@ -476,8 +477,6 @@ func prism_lit(i: int) -> bool:
 		var j := idx(nb)
 		if _plain_hold(j) and _net_on[j] == 1:
 			return true
-		if is_diode(j) and _net_on[j] == 1 and nb + DIRS[diode_dir(j)] == c:
-			return true
 	return false
 
 
@@ -495,18 +494,9 @@ func wire_strength(i: int) -> int:
 	return _net_strength[i]
 
 
-## Is the gauge on cell i passing its signal (back stronger than both sides)?
+## Is the gauge on cell i passing its signal right now?
 func gauge_passes(i: int) -> bool:
-	var d := diode_dir(i)
-	var c := cell(i)
-	var back := c - DIRS[d]
-	var a := wire_strength(idx(back)) if in_bounds(back) else 0
-	var b := 0
-	for sd in [2, 3] if d < 2 else [0, 1]:
-		var side: Vector2i = c + DIRS[sd]
-		if in_bounds(side):
-			b = maxi(b, wire_strength(idx(side)))
-	return a > b
+	return is_gauge(i) and diode_on(i)
 
 
 func _update_networks() -> void:
@@ -516,6 +506,7 @@ func _update_networks() -> void:
 	var net_id := _filled(n)
 	var nets: Array = []  # per network: [members]
 	var net_on: Array[bool] = []
+	var base_str: Array[int] = []
 	_net_strength = _filled(n, 0)
 	for h in n:
 		if not _plain_hold(h) or net_id[h] != EMPTY:
@@ -530,14 +521,7 @@ func _update_networks() -> void:
 			k += 1
 			if not on and hold_is_holding(j):
 				on = true
-			var cj := cell(j)
-			for d in 4:
-				var nb := cj + DIRS[d]
-				if in_bounds(nb):
-					var q := idx(nb)
-					if _plain_hold(q) and net_id[q] == EMPTY:
-						net_id[q] = id
-						members.append(q)
+			# Holds are individual: touching holds don't join into one wire.
 		nets.append(members)
 		net_on.append(on)
 		# Strength: every block held by any hold in this wire, counted once.
@@ -553,45 +537,112 @@ func _update_networks() -> void:
 						break
 					held[q] = true
 					c += DIRS[d]
-		for j in members:
-			_net_strength[j] = held.size()
-	# Push the signal through diodes until nothing new turns on.
-	var diodes: Array[int] = []
+		base_str.append(held.size())
+	# Links: diodes pass on/off; gauges pass on/off AND their back wire's
+	# strength. Propagate until nothing changes. A gauge that lit up early but
+	# finds its sides grew stronger by the end is blocked and we run again.
+	var links: Array[int] = []
 	for i in n:
 		if hold_map[i] != EMPTY and is_diode(i):
-			diodes.append(i)
-	var diode_on := {}
-	var changed := not diodes.is_empty()
+			links.append(i)
+	var blocked := {}
+	var result: Array = []
+	for attempt in links.size() + 1:
+		result = _propagate(links, nets, net_id, net_on, base_str, blocked)
+		var bad := false
+		var strs: Array = result[1]
+		var link_str: Dictionary = result[3]
+		for g in (result[2] as Dictionary):
+			if is_gauge(g) and not blocked.has(g):
+				var ab := _gauge_inputs(g, net_id, strs, link_str)
+				if ab[0] <= ab[1]:
+					blocked[g] = true
+					bad = true
+		if not bad:
+			break
+	var final_on: Array = result[0]
+	var final_str: Array = result[1]
+	for id in nets.size():
+		for j in nets[id]:
+			_net_strength[j] = final_str[id]
+			if final_on[id]:
+				_net_on[j] = 1
+	for i in (result[2] as Dictionary):
+		_net_on[i] = 1
+
+
+## [A, B] for the gauge on cell g: A = strength at its back (a wire, or a lit
+## gauge pointing into it), B = the wires at its two sides added together.
+func _gauge_inputs(g: int, net_id: PackedInt32Array, strs: Array, link_str: Dictionary) -> Array:
+	var d := diode_dir(g)
+	var c := cell(g)
+	var a := 0
+	var back := c - DIRS[d]
+	if in_bounds(back):
+		var b := idx(back)
+		if _plain_hold(b):
+			a = strs[net_id[b]]
+		elif is_gauge(b) and back + DIRS[diode_dir(b)] == c and link_str.has(b):
+			a = link_str[b]
+	# B adds up both sides; a wire touching both sides counts once.
+	var side_total := 0
+	var seen_nets := {}
+	for sd in [2, 3] if d < 2 else [0, 1]:
+		var side: Vector2i = c + DIRS[sd]
+		if in_bounds(side) and _plain_hold(idx(side)):
+			var nid := net_id[idx(side)]
+			if not seen_nets.has(nid):
+				seen_nets[nid] = true
+				side_total += strs[nid]
+	return [a, side_total]
+
+
+## One propagation pass from the wires' own state. Returns
+## [wire on, wire strength, lit links {cell: true}, gauge output strength {cell: n}].
+func _propagate(links: Array[int], nets: Array, net_id: PackedInt32Array, base_on: Array[bool],
+		base_str: Array[int], blocked: Dictionary) -> Array:
+	var on: Array = base_on.duplicate()
+	var strs: Array = base_str.duplicate()
+	var lit_links := {}
+	var link_str := {}
+	var changed := true
 	while changed:
 		changed = false
-		for i in diodes:
-			if diode_on.has(i):
-				continue
-			var back := cell(i) - DIRS[diode_dir(i)]
+		for i in links:
+			var d := diode_dir(i)
+			var back := cell(i) - DIRS[d]
 			var lit := false
+			var out_str := 0
 			if is_gauge(i):
-				lit = gauge_passes(i)
+				if blocked.has(i):
+					continue
+				var ab := _gauge_inputs(i, net_id, strs, link_str)
+				lit = ab[0] > ab[1]
+				out_str = ab[0]
 			elif in_bounds(back):
 				var b := idx(back)
 				if _plain_hold(b):
-					lit = net_on[net_id[b]]
-				elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
-					lit = diode_on.has(b)
+					lit = on[net_id[b]]
+				elif is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
+					lit = lit_links.has(b)
 			if not lit:
 				continue
-			diode_on[i] = true
-			changed = true
-			var front := cell(i) + DIRS[diode_dir(i)]
+			if not lit_links.has(i) or int(link_str.get(i, 0)) < out_str:
+				lit_links[i] = true
+				link_str[i] = out_str
+				changed = true
+			var front := cell(i) + DIRS[d]
 			if in_bounds(front):
 				var f := idx(front)
-				if _plain_hold(f) and not net_on[net_id[f]]:
-					net_on[net_id[f]] = true
-	for id in nets.size():
-		if net_on[id]:
-			for j in nets[id]:
-				_net_on[j] = 1
-	for i in diode_on:
-		_net_on[i] = 1
+				if _plain_hold(f):
+					var id := net_id[f]
+					if not on[id]:
+						on[id] = true
+						changed = true
+					if strs[id] < out_str:
+						strs[id] = out_str
+						changed = true
+	return [on, strs, lit_links, link_str]
 
 
 ## The colour a diode shows: the colour of the hold feeding it (following a
@@ -611,6 +662,16 @@ func diode_color(i: int) -> int:
 			return EMPTY
 		c = b
 	return EMPTY
+
+
+## Is the hold on cell i on (its wire is on)?
+func hold_on(i: int) -> bool:
+	return _plain_hold(i) and i < _net_on.size() and _net_on[i] == 1
+
+
+## Is the coloured block on cell i being held by a hold?
+func block_held(i: int) -> bool:
+	return lock_mask[i] != 0
 
 
 func diode_on(i: int) -> bool:
@@ -780,6 +841,8 @@ func _piston_front(base: int) -> Vector2i:
 ##   pistons facing each other head to head never stick.
 ## - Coloured blocks stick to blocks of the same colour.
 func _pieces_stick(a: int, b: int) -> bool:
+	if hold_map[a] == PRISM or hold_map[b] == PRISM:
+		return false  # the prism never sticks to anything
 	var ca := color_map[a]
 	var cb := color_map[b]
 	if ca == BLACK or cb == BLACK:
@@ -919,8 +982,8 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 
 # --------------------------------------------------------------------- goal
 
+## The goal: the prism touches a hold that is on (it lights up when you win).
 func is_won() -> bool:
-	# With prisms on the board, the goal is to light every one of them.
 	var prisms := 0
 	for i in hold_map.size():
 		if hold_map[i] == PRISM:

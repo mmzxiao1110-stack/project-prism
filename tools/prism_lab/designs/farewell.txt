@@ -1,0 +1,43 @@
+# Out of Reach
+W>*.R
+....r
+.b...
+....@
+
+# Pulled Back
+.R>.*
+.r.U.
+@..r.
+
+# Passing On
+W>*.R
+.....
+b....
+^.r..
+W.r.@
+
+# Weight
+R}K*.
+rUb..
+..r.@
+
+# Lighter
+rb.@.
+.U...
+R}K*.
+r....
+.....
+
+# Tipping Point
+R}K*.
+rUb..
+...b.
+r....
+^....
+W...@
+
+# Last Light
+R}K*.
+rUb..
+n....
+....@
