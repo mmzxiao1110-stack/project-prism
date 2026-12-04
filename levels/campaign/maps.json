@@ -6,11 +6,9 @@
 			"subtitle": "where the light first gathers",
 			"theme": "dream",
 			"nodes": [
-				{"id": "dream-01", "file": "res://levels/campaign/dream/01.json", "cell": [1, 3]},
-				{"id": "dream-02", "file": "res://levels/campaign/dream/02.json", "cell": [3, 1]},
-				{"id": "to-farewell", "kind": "gate", "to": "farewell", "needs": 2, "cell": [5, 1]}
+				{"id": "to-farewell", "kind": "gate", "to": "farewell", "needs": 0, "cell": [5, 1]}
 			],
-			"links": [[0, 1], [1, 2]]
+			"links": []
 		},
 		{
 			"id": "farewell",
@@ -18,11 +16,9 @@
 			"subtitle": "the last light, before leaving",
 			"theme": "farewell",
 			"nodes": [
-				{"id": "to-dream", "kind": "gate", "to": "dream", "needs": 0, "cell": [0, 3]},
-				{"id": "farewell-01", "file": "res://levels/campaign/farewell/01.json", "cell": [2, 3]},
-				{"id": "farewell-02", "file": "res://levels/campaign/farewell/02.json", "cell": [4, 1]}
+				{"id": "to-dream", "kind": "gate", "to": "dream", "needs": 0, "cell": [0, 3]}
 			],
-			"links": [[0, 1], [1, 2]]
+			"links": []
 		}
 	]
 }

@@ -26,7 +26,7 @@ Every level has **one Prism**, **exactly one solution** (the order of independen
 | **Dream** | `dream` sky | blocks, holds, E, black blocks, lamps | Sleepwalk, Undertow |
 | **Farewell** | `farewell` sky | pistons, gauges | Last Light, Leaving |
 
-Maps and their layouts live in `levels/campaign/maps.json`; the levels in `levels/campaign/dream/` and `levels/campaign/farewell/`, each with its solution stored in the file.
+Maps and their layouts live in `levels/campaign/maps.json`. The maps have no levels right now: the old generated levels were removed, and their JSON is kept in `levels/saved-levels.txt`.
 
 ## The editor
 - **Left panel:** your brushes. The player start, a block for each colour (including OFF), a hold for each colour, the wild hold and the eraser. Left-click or drag to paint; right-click or drag to erase.
@@ -131,7 +131,7 @@ g++ -O2 -std=c++17 -o prism_lab tools/prism_lab/prism_lab.cpp
   Every candidate also gets a **necessity test**: each piece is removed in turn and the level re-solved. If the puzzle is still solvable and no shorter without a piece, that piece is useless and costs heavy score. A final pass strips any that remain, so every piece in a generated puzzle is needed.
 - **improve** keeps refining an existing level the same way.
 
-**Logic gates.** `levels/gates/` has AND, OR and NAND gates built from pistons and wild holds, each showing all four input cases. Wild holds keep a signal on while its block is in place, and the gates settle the moment the level loads. An input is 1 if its block is placed next to the input hold. Open them under **Open → Logic gates**, press Play, then Show solution to tick the clock. `godot --headless --path . --script res://tools/prism_lab/test_gates.gd` checks them against their truth tables.
+**Logic gates.** The AND, OR and NAND gate levels were removed with the other generated levels; their JSON is in `levels/saved-levels.txt`.
 
 **Pre-simulation check.** `tools/prism_lab/bench_rules.gd` times the game rules on a folder of random levels and records the whole board after every step. Run it before and after changing `level_state.gd`; the two recordings must be identical, so a speed-up can't change any rule.
 
