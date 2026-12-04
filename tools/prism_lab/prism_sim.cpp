@@ -4,9 +4,9 @@
 // gauges, on a fixed board (no free roam). prism_parity.gd checks it against
 // the real rules.
 //
-// Goal: touch the prism. Walking is free, so a level is won once the prism is
-// next to a cell the player can walk to (after the pistons have settled).
-// A move is a push or an E press.
+// Goal: step onto the prism. Walking is free, so a level is won once the
+// player can walk to the prism's cell (after the pistons have settled). The
+// player can't push holds (only pistons can). A move is a push or an E press.
 //
 //   prism_sim solve < level.txt
 //   prism_sim climb KIND SEED SECONDS MIN_LEN MAX_PIECES      (JSON lines)
@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <random>
@@ -38,9 +39,7 @@ struct S {
 	vector<int> blk, hold, pis, head;
 	int px = -1, py = -1;
 	vector<char> rock, neton;   // refreshed by update_locks only (like the game)
-	vector<int> strength;
-	vector<char> extending;     // pistons extending this tick
-	vector<char> moved_into;
+	int pistons = 0;            // how many pistons (none: skip the piston and wire code)
 
 	bool inb(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
 	int idx(int x, int y) const { return y * w + x; }
@@ -55,6 +54,9 @@ struct S {
 	}
 };
 
+// Scratch space for one tick (not part of a board state, so not copied).
+static vector<char> g_extending, g_moved_into;
+
 static bool plain_hold(int v) { return v != EMPTY && v < DIODE; }
 static bool is_link(int v) { return v >= DIODE && v < PRISM; }
 static bool is_gauge(int v) { return v >= GAUGE && v < PRISM; }
@@ -68,30 +70,33 @@ static bool hold_takes(int hold, int block) {
 	return hold == block;
 }
 
-static bool holding(const S &s, int h) {
-	if (!plain_hold(s.hold[h])) return false;
-	int x = h % s.w, y = h / s.w;
-	for (int d = 0; d < 4; d++) {
-		int nx = x + DX[d], ny = y + DY[d];
-		if (!s.inb(nx, ny)) continue;
-		int j = s.idx(nx, ny);
-		if (s.blk[j] != EMPTY && hold_takes(s.hold[h], s.blk[j])) return true;
-	}
-	return false;
-}
-
-static int hold_strength(const S &s, int h) {
-	int n = 0, x = h % s.w, y = h / s.w;
-	for (int d = 0; d < 4; d++) {
-		int cx = x + DX[d], cy = y + DY[d];
-		while (s.inb(cx, cy)) {
-			int q = s.idx(cx, cy);
-			if (s.blk[q] == EMPTY || !hold_takes(s.hold[h], s.blk[q])) break;
-			n++;
-			cx += DX[d]; cy += DY[d];
+// Each hold floods out through every block it can take that's joined to it
+// (around corners too). Fills cnt[h] = how many blocks hold h holds.
+static void held_counts(const S &s, vector<int> &cnt) {
+	int n = s.w * s.h;
+	cnt.assign(n, 0);
+	static vector<int> seen, st;
+	seen.assign(n, -1);
+	for (int h = 0; h < n; h++) {
+		if (!plain_hold(s.hold[h])) continue;
+		st.clear();
+		st.push_back(h);
+		int c = 0;
+		while (!st.empty()) {
+			int j = st.back(); st.pop_back();
+			int x = j % s.w, y = j / s.w;
+			for (int d = 0; d < 4; d++) {
+				int nx = x + DX[d], ny = y + DY[d];
+				if (!s.inb(nx, ny)) continue;
+				int i = s.idx(nx, ny);
+				if (seen[i] == h || s.blk[i] == EMPTY || !hold_takes(s.hold[h], s.blk[i])) continue;
+				seen[i] = h;
+				c++;
+				st.push_back(i);
+			}
 		}
+		cnt[h] = c;
 	}
-	return n;
 }
 
 // ---- networks: every plain hold is its own wire; diodes and gauges link them.
@@ -180,12 +185,14 @@ static void update_locks(S &s) {
 			if (s.blk[k] == BLACK && !s.rock[k]) { s.rock[k] = 1; st.push_back(k); }
 		}
 	}
+	if (s.pistons == 0) { s.neton.assign(n, 0); return; }  // only pistons read the wires
 	vector<char> on(n, 0);
-	vector<int> str(n, 0);
+	vector<int> str;
+	held_counts(s, str);
 	vector<int> links;
 	for (int i = 0; i < n; i++) {
-		if (plain_hold(s.hold[i])) { on[i] = holding(s, i); str[i] = hold_strength(s, i); }
-		else if (is_link(s.hold[i])) links.push_back(i);
+		if (plain_hold(s.hold[i])) on[i] = str[i] > 0;
+		else { str[i] = 0; if (is_link(s.hold[i])) links.push_back(i); }
 	}
 	vector<char> blocked(n, 0);
 	Prop res;
@@ -201,7 +208,6 @@ static void update_locks(S &s) {
 		if (!bad) break;
 	}
 	s.neton.assign(n, 0);
-	s.strength = res.str;
 	for (int i = 0; i < n; i++) {
 		if (plain_hold(s.hold[i]) && res.on[i]) s.neton[i] = 1;
 		if (is_link(s.hold[i]) && res.lit[i]) s.neton[i] = 1;
@@ -276,6 +282,7 @@ static vector<int> push_group(const S &s, int start, int d, bool push_player) {
 		if (a == PLAYER) { cx[0] = s.px; cy[0] = s.py; n = 1; }
 		else {
 			if (s.rock[a]) return {};
+			if (!push_player && s.hold[a] != EMPTY) return {};  // the player can't push holds
 			piece_cells(s, a, cells, n);
 			for (int i = 0; i < n; i++) { cx[i] = cells[i] % s.w; cy[i] = cells[i] / s.w; }
 		}
@@ -323,7 +330,7 @@ static vector<int> push_cluster(const S &s, int start, int d, int skip) {
 		}
 	}
 	for (int a : g)
-		if (a != PLAYER && s.pis[a] == (d ^ 1) && s.extending[a]) return {};
+		if (a != PLAYER && s.pis[a] == (d ^ 1) && g_extending[a]) return {};
 	return g;
 }
 
@@ -385,7 +392,7 @@ static void move_group(S &s, const vector<int> &g, int d) {
 	}
 	for (auto &it : saved) {
 		int to = s.idx(it.a % s.w + DX[d], it.a / s.w + DY[d]);
-		s.moved_into[to] = 1;
+		if (to < (int)g_moved_into.size()) g_moved_into[to] = 1;
 		s.blk[to] = it.blk; s.hold[to] = it.hold; s.pis[to] = it.pis;
 		if (it.head != EMPTY) s.head[s.idx(it.head % s.w + DX[d], it.head / s.w + DY[d])] = it.pis;
 	}
@@ -396,17 +403,18 @@ static bool tick(S &s) {
 	int n = s.w * s.h;
 	bool changed = false;
 	vector<pair<int, bool>> plans;
-	s.extending.assign(n, 0);
+	if (s.pistons == 0) return false;
+	g_extending.assign(n, 0);
 	for (int i = 0; i < n; i++)
 		if (s.pis[i] != EMPTY) {
 			bool on = piston_active(s, i);
 			plans.push_back({i, on});
-			if (on && !s.extended(i)) s.extending[i] = 1;
+			if (on && !s.extended(i)) g_extending[i] = 1;
 		}
-	s.moved_into.assign(n, 0);
+	g_moved_into.assign(n, 0);
 	for (auto &pl : plans) {
 		int base = pl.first;
-		if (s.pis[base] == EMPTY || s.moved_into[base]) continue;
+		if (s.pis[base] == EMPTY || g_moved_into[base]) continue;
 		int d = s.pis[base];
 		bool ext = s.extended(base);
 		int x = base % s.w, y = base / s.w;
@@ -436,7 +444,7 @@ static bool tick(S &s) {
 			changed = true;
 		}
 	}
-	s.extending.assign(n, 0);
+	g_extending.assign(n, 0);
 	return changed;
 }
 
@@ -451,11 +459,12 @@ static bool try_push(S &s, int d) {
 	int tx = s.px + DX[d], ty = s.py + DY[d];
 	if (!s.inb(tx, ty)) return false;
 	int t = s.idx(tx, ty);
+	if (s.hold[t] == PRISM) { s.px = tx; s.py = ty; return true; }
 	bool pushed = s.occ(t);
 	if (pushed) {
 		vector<int> g = push_group(s, t, d, false);
 		if (g.empty()) return false;
-		s.moved_into.assign(s.w * s.h, 0);
+		g_moved_into.assign(s.w * s.h, 0);
 		move_group(s, g, d);
 	}
 	s.px = tx; s.py = ty;
@@ -497,36 +506,55 @@ static bool press_e(S &s) {
 
 // ------------------------------------------------------------------ solver
 
-static vector<char> region(const S &s) {
+// Cells the player can walk to (the prism's cell counts: stepping on it wins).
+static void region(const S &s, vector<char> &seen) {
 	int n = s.w * s.h;
-	vector<char> seen(n, 0);
-	if (!s.inb(s.px, s.py)) return seen;
+	seen.assign(n, 0);
+	if (!s.inb(s.px, s.py)) return;
+	if (n <= 64) {
+		// Bitboard flood fill: grow the region a whole step at a time.
+		uint64_t open = 0, colL = 0, colR = 0;
+		for (int i = 0; i < n; i++) {
+			if (!s.occ(i) || s.hold[i] == PRISM) open |= 1ULL << i;
+			if (i % s.w == 0) colL |= 1ULL << i;
+			if (i % s.w == s.w - 1) colR |= 1ULL << i;
+		}
+		uint64_t all = n == 64 ? ~0ULL : (1ULL << n) - 1;
+		uint64_t r = 1ULL << s.idx(s.px, s.py);
+		while (true) {
+			uint64_t g = r | ((r & ~colR) << 1) | ((r & ~colL) >> 1) | (r << s.w) | (r >> s.w);
+			g &= open & all;
+			g |= r;
+			if (g == r) break;
+			r = g;
+		}
+		while (r) { int i = __builtin_ctzll(r); seen[i] = 1; r &= r - 1; }
+		return;
+	}
+	static vector<int> st;
+	st.clear();
 	int p = s.idx(s.px, s.py);
-	vector<int> st{p};
+	st.push_back(p);
 	seen[p] = 1;
 	while (!st.empty()) {
 		int i = st.back(); st.pop_back();
 		int x = i % s.w, y = i / s.w;
-		for (int d = 0; d < 4; d++) {
-			int nx = x + DX[d], ny = y + DY[d];
-			if (!s.inb(nx, ny)) continue;
-			int j = s.idx(nx, ny);
-			if (!seen[j] && !s.occ(j)) { seen[j] = 1; st.push_back(j); }
-		}
+		if (x > 0 && !seen[i - 1] && (!s.occ(i - 1) || s.hold[i - 1] == PRISM)) { seen[i - 1] = 1; st.push_back(i - 1); }
+		if (x < s.w - 1 && !seen[i + 1] && (!s.occ(i + 1) || s.hold[i + 1] == PRISM)) { seen[i + 1] = 1; st.push_back(i + 1); }
+		if (y > 0 && !seen[i - s.w] && (!s.occ(i - s.w) || s.hold[i - s.w] == PRISM)) { seen[i - s.w] = 1; st.push_back(i - s.w); }
+		if (y < s.h - 1 && !seen[i + s.w] && (!s.occ(i + s.w) || s.hold[i + s.w] == PRISM)) { seen[i + s.w] = 1; st.push_back(i + s.w); }
 	}
-	return seen;
+}
+
+static vector<char> region(const S &s) {
+	vector<char> r;
+	region(s, r);
+	return r;
 }
 
 static bool touches(const S &s, const vector<char> &reg) {
-	for (int i = 0; i < s.w * s.h; i++) {
-		if (s.hold[i] != PRISM) continue;
-		int x = i % s.w, y = i / s.w;
-		for (int d = 0; d < 4; d++) {
-			int nx = x + DX[d], ny = y + DY[d];
-			if (s.inb(nx, ny) && reg[s.idx(nx, ny)]) return true;
-		}
-		return false;
-	}
+	for (int i = 0; i < s.w * s.h; i++)
+		if (s.hold[i] == PRISM) return reg[i];
 	return false;
 }
 
@@ -535,19 +563,27 @@ static int first_cell(const vector<char> &reg) {
 	return -1;
 }
 
-static string board_key(const S &s) {
-	string k;
-	int n = s.w * s.h;
-	k.reserve(n * 4);
-	for (int i = 0; i < n; i++) {
-		k.push_back((char)(s.blk[i] + 2));
-		int h = s.hold[i];
-		k.push_back((char)(h == EMPTY ? 0 : h < DIODE ? (h == WILD ? 9 : h + 2) : h == PRISM ? 10 : 11 + (h - DIODE)));
-		k.push_back((char)(s.pis[i] + 2));
-		k.push_back((char)(s.head[i] + 2));
-	}
-	return k;
+static inline uint64_t mix(uint64_t h, uint64_t v) {
+	h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+	h *= 0xff51afd7ed558ccdULL;
+	return h ^ (h >> 31);
 }
+
+// A 64-bit fingerprint of the board (not the player). With a million states
+// the chance of two boards sharing one is about 1 in 30 million.
+static uint64_t board_hash(const S &s) {
+	uint64_t h = 1469598103934665603ULL;
+	int n = s.w * s.h;
+	for (int i = 0; i < n; i++) {
+		int hv = s.hold[i];
+		uint64_t c = (uint64_t)(s.blk[i] + 2) | ((uint64_t)(hv == EMPTY ? 0 : hv + 1) << 4);
+		if (s.pistons) c |= ((uint64_t)(s.pis[i] + 2) << 16) | ((uint64_t)(s.head[i] + 2) << 20);
+		h = mix(h, c * 31 + i);
+	}
+	return h;
+}
+
+static string board_key(const S &s) { return to_string(board_hash(s)); }
 
 static void canonical(S &s, const vector<char> &reg) {
 	int f = first_cell(reg);
@@ -555,18 +591,56 @@ static void canonical(S &s, const vector<char> &reg) {
 }
 
 struct Result { bool solvable = false; int length = -1; int count = 0; int ends = 0; bool capped = false; vector<string> path; size_t states = 0; };
-struct Node { int depth; int count; string parent; string move; };
+// move: d * 100000 + cell for a push from `cell`, -1 for E, -2 for the start
+struct Node { int depth; int count; uint64_t parent; int move; uint64_t board; };
 
 static S make_state(const S &lv) {
 	S s = lv;
 	int n = s.w * s.h;
 	s.head.assign(n, EMPTY);
-	s.extending.assign(n, 0);
-	s.moved_into.assign(n, 0);
+	s.pistons = 0;
+	for (int v : s.pis) if (v != EMPTY) s.pistons++;
 	update_locks(s);
 	settle(s);
 	return s;
 }
+
+struct Item { uint64_t key; S s; vector<char> reg; };
+
+// Open-addressing hash table from state key to Node (much faster than
+// unordered_map here). Keys are never 0 (0 marks an empty slot).
+struct NodeMap {
+	vector<uint64_t> keys;
+	vector<Node> vals;
+	size_t mask = 0, used = 0;
+	void init(size_t want) {
+		size_t cap = 1024;
+		while (cap < want * 2) cap <<= 1;
+		keys.assign(cap, 0); vals.resize(cap); mask = cap - 1; used = 0;
+	}
+	void grow() {
+		vector<uint64_t> ok = std::move(keys);
+		vector<Node> ov = std::move(vals);
+		size_t cap = (mask + 1) * 2;
+		keys.assign(cap, 0); vals.resize(cap); mask = cap - 1; used = 0;
+		for (size_t i = 0; i < ok.size(); i++) if (ok[i]) put(ok[i], ov[i]);
+	}
+	Node *find(uint64_t k) {
+		for (size_t i = k & mask;; i = (i + 1) & mask) {
+			if (keys[i] == k) return &vals[i];
+			if (keys[i] == 0) return nullptr;
+		}
+	}
+	void put(uint64_t k, const Node &v) {
+		if ((used + 1) * 2 > mask + 1) grow();
+		size_t i = k & mask;
+		while (keys[i] != 0 && keys[i] != k) i = (i + 1) & mask;
+		if (keys[i] == 0) used++;
+		keys[i] = k; vals[i] = v;
+	}
+	size_t size() const { return used; }
+};
+static inline uint64_t nz(uint64_t k) { return k ? k : 1; }
 
 static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40) {
 	Result res;
@@ -574,34 +648,39 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 	vector<char> reg = region(s);
 	if (touches(s, reg)) { res.solvable = true; res.length = 0; res.count = 1; res.ends = 1; return res; }
 	canonical(s, reg);
-	string sk = board_key(s) + "|" + to_string(first_cell(reg));
-	unordered_map<string, Node> info;
-	info[sk] = {0, 1, "", ""};
-	vector<pair<string, S>> frontier{{sk, s}};
-	vector<string> winners;
+	uint64_t sb = board_hash(s), sk = nz(mix(sb, first_cell(reg)));
+	NodeMap info;
+	info.init(min<size_t>(max_states, 1 << 20) + 1024);
+	info.put(sk, {0, 1, 0, -2, sb});
+	vector<Item> frontier;
+	frontier.push_back({sk, s, reg});
+	vector<uint64_t> winners;
+	vector<uint64_t> seen;
+	vector<char> r2;
 	int depth = 0;
 	while (!frontier.empty() && depth < max_depth && winners.empty()) {
 		depth++;
-		vector<pair<string, S>> next;
+		vector<Item> next;
 		for (auto &it : frontier) {
-			const string &k = it.first;
-			const S &cur = it.second;
-			int pc = info[k].count;
-			vector<char> rg = region(cur);
-			unordered_set<string> seen;
-			auto consider = [&](S &c, const string &label) {
-				vector<char> r2 = region(c);
+			uint64_t k = it.key;
+			const S &cur = it.s;
+			const vector<char> &rg = it.reg;
+			int pc = info.find(k)->count;
+			seen.clear();
+			auto consider = [&](S &c, int label) {
+				region(c, r2);
 				bool win = touches(c, r2);
 				canonical(c, r2);
-				string ck = board_key(c) + "|" + to_string(first_cell(r2));
-				if (!seen.insert(ck).second) return;
-				auto f = info.find(ck);
-				if (f == info.end()) {
-					info[ck] = {depth, pc, k, label};
+				uint64_t cb = board_hash(c), ck = nz(mix(cb, first_cell(r2)));
+				if (find(seen.begin(), seen.end(), ck) != seen.end()) return;
+				seen.push_back(ck);
+				Node *f = info.find(ck);
+				if (!f) {
+					info.put(ck, {depth, pc, k, label, cb});
 					if (win) winners.push_back(ck);
-					else next.push_back({ck, c});
-				} else if (f->second.depth == depth) {
-					f->second.count = min(2, f->second.count + pc);
+					else next.push_back({ck, std::move(c), r2});
+				} else if (f->depth == depth) {
+					f->count = min(2, f->count + pc);
 				}
 			};
 			int n = cur.w * cur.h;
@@ -610,22 +689,19 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 				int x = i % cur.w, y = i / cur.w;
 				for (int d = 0; d < 4; d++) {
 					int tx = x + DX[d], ty = y + DY[d];
-					if (!cur.inb(tx, ty) || !cur.occ(cur.idx(tx, ty))) continue;
+					if (!cur.inb(tx, ty) || !cur.occ(cur.idx(tx, ty)) || cur.hold[cur.idx(tx, ty)] != EMPTY) continue;
 					S c = cur;
 					c.px = x; c.py = y;
 					if (!try_push(c, d)) continue;
 					settle(c);
-					char lab[32];
-					snprintf(lab, sizeof lab, "%c@%d,%d", DL[d], x, y);
-					consider(c, lab);
+					consider(c, d * 100000 + i);
 				}
 			}
 			S c = cur;
-			vector<int> before = c.blk;
 			press_e(c);
 			settle(c);
-			vector<char> r2 = region(c);
-			if (c.blk != before || r2 != rg) consider(c, "E");
+			region(c, r2);
+			if (c.blk != cur.blk || r2 != rg) consider(c, -1);
 			if (info.size() > max_states) { res.capped = true; break; }
 		}
 		if (res.capped) break;
@@ -634,14 +710,22 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 	res.states = info.size();
 	if (winners.empty()) return res;
 	int total = 0;
-	unordered_set<string> ends;
-	for (auto &w : winners) { total += info[w].count; ends.insert(w.substr(0, w.find('|'))); }
+	unordered_set<uint64_t> ends;
+	for (auto w : winners) { total += info.find(w)->count; ends.insert(info.find(w)->board); }
 	res.solvable = true;
 	res.length = depth;
 	res.count = min(total, 2);
 	res.ends = (int)ends.size();
-	string k = winners[0];
-	while (!info[k].parent.empty()) { res.path.insert(res.path.begin(), info[k].move); k = info[k].parent; }
+	uint64_t k = winners[0];
+	int w = lv.w;
+	while (info.find(k)->move != -2) {
+		int m = info.find(k)->move;
+		char lab[32];
+		if (m == -1) snprintf(lab, sizeof lab, "E");
+		else snprintf(lab, sizeof lab, "%c@%d,%d", DL[m / 100000], (m % 100000) % w, (m % 100000) / w);
+		res.path.insert(res.path.begin(), lab);
+		k = info.find(k)->parent;
+	}
 	return res;
 }
 
@@ -791,12 +875,8 @@ static S backwards_seed(const string &kind, const Kind &kd, int max_pieces, int 
 	shuffle(cells.begin(), cells.end(), rng);
 	int p = cells[0];
 	s.hold[p] = PRISM;
-	// player next to the prism
-	int px = p % s.w, py = p / s.w;
-	for (int d = 0; d < 4; d++) {
-		int nx = px + DX[d], ny = py + DY[d];
-		if (s.inb(nx, ny)) { s.px = nx; s.py = ny; break; }
-	}
+	// the player standing on the prism
+	s.px = p % s.w; s.py = p / s.w;
 	size_t k = 1;
 	int pieces = rnd(4, max_pieces - 1);
 	for (int i = 0; i < pieces && k < cells.size(); k++) {
@@ -832,10 +912,10 @@ static S backwards_seed(const string &kind, const Kind &kd, int max_pieces, int 
 				int bx = x - DX[d], by = y - DY[d], fx = x + DX[d], fy = y + DY[d];
 				if (!cur.inb(bx, by) || cur.occ(cur.idx(bx, by)) || !cur.inb(fx, fy)) continue;
 				int f = cur.idx(fx, fy);
-				if (cur.blk[f] == EMPTY && cur.hold[f] == EMPTY) continue;  // pull blocks and holds only
+				if (cur.blk[f] == EMPTY || cur.hold[i] != EMPTY) continue;  // the player only moves blocks
 				S c = cur;
-				c.blk[i] = c.blk[f]; c.hold[i] = c.hold[f];
-				c.blk[f] = EMPTY; c.hold[f] = EMPTY;
+				c.blk[i] = c.blk[f];
+				c.blk[f] = EMPTY;
 				c.px = bx; c.py = by;
 				cands.push_back(c);
 			}

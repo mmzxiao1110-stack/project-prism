@@ -264,6 +264,9 @@ func try_move(dir: Vector2i) -> bool:
 	var d := DIRS.find(dir)
 	anim_stage.clear()
 	_stage = 0
+	if hold_map[idx(target)] == PRISM:
+		player = target  # step onto the prism: that's the goal
+		return true
 	var pushed := occupied(idx(target))
 	if pushed:
 		# The player ignores stickiness: it pushes the piece in front of it,
@@ -311,6 +314,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 		else:
 			if is_immovable(a):
 				return []  # black blocks locked by a black or wild hold can't move
+			if not push_player and hold_map[a] != EMPTY:
+				return []  # the player can't push holds: only pistons can
 			cells.append(cell(a))
 			if piston_map[a] != EMPTY and is_extended(a):
 				cells.append(cell(a) + DIRS[piston_map[a]])
@@ -368,45 +373,57 @@ func _move_group(group: Array[int], d: int) -> void:
 
 
 ## Recomputes which blocks are held, supporting multiple holds per block.
-## Every hold sends a ray along each of its 4 lines; the ray covers the
-## unbroken line of blocks it can take (see hold_takes), even blocks other
-## holds also hold, and sets bit (1 << back) in their lock_mask, where `back`
-## is the direction from the block to the hold. Holding only depends on where
-## the pieces are and their colours, so this always gives the same answer for
-## the same board. lock_dir / lock_from / lock_map describe the hold in the
-## lowest set direction.
+## Every hold floods out from its 4 sides through every block it can take
+## (see hold_takes) that is joined to it, around corners too, even blocks other
+## holds also hold. Each block reached sets bit (1 << back) in its lock_mask,
+## where `back` points to the piece it was reached from (the grout drawn
+## between held blocks follows these links). Holding only depends on where the
+## pieces are and their colours, so this always gives the same answer for the
+## same board. lock_dir / lock_from / lock_map describe the hold in the lowest
+## set direction. _held_count[h] is how many blocks hold h holds.
+var _held_count := PackedInt32Array()
 func update_locks() -> void:
 	var n := color_map.size()
 	var w := width
 	var mask := _filled(n, 0)
+	_held_count = _filled(n, 0)
 	lock_map.fill(NO_LOCK)
 	lock_from.fill(EMPTY)
 	lock_dir.fill(NO_LOCK)
+	var seen := PackedInt32Array()
+	seen.resize(n)
+	seen.fill(-1)
 	for h in n:
 		var hc := hold_map[h]
-		if hc == EMPTY:
+		if hc == EMPTY or hc >= DIODE:
 			continue
-		var hx := h % w
-		var hy := h / w
-		for d in 4:
-			var dx: int = DX[d]
-			var dy: int = DY[d]
-			var back := d ^ 1
-			var bit := 1 << back
-			var x := hx + dx
-			var y := hy + dy
-			while x >= 0 and y >= 0 and x < w and y < height:
+		var stack: Array[int] = [h]
+		var count := 0
+		while not stack.is_empty():
+			var j: int = stack.pop_back()
+			var jx := j % w
+			var jy := j / w
+			for d in 4:
+				var x := jx + int(DX[d])
+				var y := jy + int(DY[d])
+				if x < 0 or y < 0 or x >= w or y >= height:
+					continue
 				var i := y * w + x
+				if seen[i] == h:
+					continue
 				var col := color_map[i]
 				if col == EMPTY or not hold_takes(hc, col):
-					break
-				mask[i] |= bit
+					continue
+				seen[i] = h
+				count += 1
+				var back := d ^ 1
+				mask[i] |= 1 << back
 				if lock_dir[i] == NO_LOCK or back < lock_dir[i]:
 					lock_dir[i] = back
 					lock_from[i] = h
 					lock_map[i] = hc
-				x += dx
-				y += dy
+				stack.append(i)
+		_held_count[h] = count
 	lock_mask = mask
 	_update_bedrock()
 	_update_networks()
@@ -514,20 +531,8 @@ func _update_networks() -> void:
 			# Holds are individual: touching holds don't join into one wire.
 		nets.append(members)
 		net_on.append(on)
-		# Strength: every block held by any hold in this wire, counted once.
-		var held := {}
-		for j in members:
-			var hc := hold_map[j]
-			var cj := cell(j)
-			for d in 4:
-				var c := cj + DIRS[d]
-				while in_bounds(c):
-					var q := idx(c)
-					if color_map[q] == EMPTY or not hold_takes(hc, color_map[q]):
-						break
-					held[q] = true
-					c += DIRS[d]
-		base_str.append(held.size())
+		# Strength: every block the hold holds (its whole joined group).
+		base_str.append(_held_count[h] if h < _held_count.size() else 0)
 	# Links: diodes pass on/off; gauges pass on/off AND their back wire's
 	# strength. Propagate until nothing changes. A gauge that lit up early but
 	# finds its sides grew stronger by the end is blocked and we run again.
@@ -688,17 +693,11 @@ static func hold_takes(hold: int, block: int) -> bool:
 	return hold == block
 
 
-## Is the hold on cell h holding at least one block? A held line always
-## starts right next to its hold, so checking the 4 neighbours is enough.
+## Is the hold on cell h holding at least one block?
 func hold_is_holding(h: int) -> bool:
 	if hold_map[h] == EMPTY or hold_map[h] >= DIODE:
 		return false
-	for d in 4:
-		var c := cell(h) + DIRS[d]
-		var back_bit := 1 << (d ^ 1)
-		if has_block(c) and (lock_mask[idx(c)] & back_bit) != 0:
-			return true
-	return false
+	return h < _held_count.size() and _held_count[h] > 0
 
 
 func piston_active(base: int) -> bool:
@@ -972,11 +971,11 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 
 # --------------------------------------------------------------------- goal
 
-## The goal: touch the prism (stand right next to it). The prism is always lit.
+## The goal: reach the prism (step onto it). The prism is always lit.
 func is_won() -> bool:
 	var prism := hold_map.find(PRISM)
 	if prism >= 0:
-		return has_player() and (cell(prism) - player).abs().x + (cell(prism) - player).abs().y == 1
+		return has_player() and cell(prism) == player
 	chain_cells = find_chain()
 	return not chain_cells.is_empty()
 

@@ -4,7 +4,7 @@ extends RefCounted
 ## (LevelState). Walking is free: a "move" is a push (from anywhere the player
 ## can walk to) or an E press. After every move the pistons run tick by tick
 ## until they settle. The level is won once the player can walk up to the
-## prism and touch it.
+## prism and step onto it.
 ##
 ##   solve(level)       -> {solvable, length, count, ends, path, states, capped}
 ##   essential(level)   -> per piece: does removing it change the puzzle?
@@ -31,7 +31,7 @@ static func _region(s: LevelState) -> PackedByteArray:
 		var c: Vector2i = stack.pop_back()
 		for d in DIRS:
 			var nb := c + d
-			if s.in_bounds(nb) and seen[s.idx(nb)] == 0 and not s.occupied(s.idx(nb)):
+			if s.in_bounds(nb) and seen[s.idx(nb)] == 0 and (not s.occupied(s.idx(nb)) or s.hold_map[s.idx(nb)] == LevelState.PRISM):
 				seen[s.idx(nb)] = 1
 				stack.append(nb)
 	return seen
@@ -61,17 +61,12 @@ static func _settle(s: LevelState) -> void:
 			return
 
 
-## Can the player walk up to the prism (a cell they can reach touches it)?
+## Can the player walk onto the prism?
 static func _touches(s: LevelState, region: PackedByteArray) -> bool:
 	var p := s.hold_map.find(LevelState.PRISM)
 	if p < 0:
 		return s.is_won()
-	var c := s.cell(p)
-	for d in DIRS:
-		var nb := c + d
-		if s.in_bounds(nb) and region[s.idx(nb)] == 1:
-			return true
-	return false
+	return region[p] == 1
 
 
 static func solve(level: Dictionary, max_states := 40000, max_depth := 40) -> Dictionary:
@@ -156,8 +151,8 @@ static func _moves(s: LevelState, snap: Dictionary, region: PackedByteArray) -> 
 			if not s.in_bounds(t):
 				continue
 			s.restore(snap)
-			if not s.occupied(s.idx(t)):
-				continue
+			if not s.occupied(s.idx(t)) or s.hold_map[s.idx(t)] != LevelState.EMPTY:
+				continue  # nothing there, or a hold (the player can't push holds)
 			s.player = c
 			if not s.try_move(DIRS[d]):
 				continue
