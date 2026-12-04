@@ -18,7 +18,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 ### Shortcuts
 | Editor | |
 | --- | --- |
-| P / X / H / N / B / D / K | Player, eraser, wild hold, lamp, black block, diode, gauge |
+| P / X / H / N / B / D / K / O | Player, eraser, wild hold, lamp, black block, diode, gauge, prism |
 | Q / E | Rotate the selection, the piston brush, or the piston under the mouse (anticlockwise / clockwise) |
 | Mouse wheel / middle-drag | Zoom / pan (edit and play) |
 | F | Fit the view to the board |
@@ -54,11 +54,11 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - **Pistons** face one fixed direction and have no colour. A piston is on while the hold wire touching its back is holding something. An active piston extends its head into the cell in front and **pushes the sticky group** in front of it one cell, plus anything in the way, shoving the player along too. Locked black blocks and the board edge stop it. **Head to head:** two pistons firing against each other in the same tick cancel out. If the group a piston would push contains another piston that faces back against it and is extending at the same moment (at any height), neither moves. A piston that is standing still gets pushed like anything else, from any side, by pistons and by the player. When its wire stops holding, it retracts. **Pistons are sticky:** retracting pulls the sticky group touching the front of the head back with it (the piece right in front always comes back). Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
 - **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
-- **Goal:** build the goal chain from blocks side by side, reading left to right along a row or top to bottom down a column.
+- **Goal: light the Prism.** The Prism is a glass piece that lights up (rainbow, glowing) while a wire touching it is on, or a diode or gauge points at it. A level with prisms is won when **every** prism is lit. Prisms don't carry signals between wires, hold nothing, and push like holds (key O). Levels without a prism still use the older goal chain: blocks side by side in the goal's colour order, along a row or down a column.
 - The edge of the board is a wall.
 
 ## Level files
-Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp, `8` black. Holds use the same numbers, with `0` the black hold, `100` the wild hold and `200`–`203` diodes and `210`–`213` gauges, facing right, left, down and up.
+Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp, `8` black. Holds use the same numbers, with `0` the black hold, `100` the wild hold and `200`–`203` diodes and `210`–`213` gauges, facing right, left, down and up, and `300` is the Prism.
 
 ```json
 {

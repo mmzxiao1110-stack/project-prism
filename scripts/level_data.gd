@@ -21,7 +21,7 @@ extends RefCounted
 ##   }
 ## Colour numbers: 0 grey, 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange.
 ## In the holds matrix, 200-203 are diodes and 210-213 gauges, facing right,
-## left, down, up.
+## left, down, up; 300 is the Prism (the goal).
 ## Block 7 is a lamp (null block): it never changes colour, and stops the
 ## same-colour blobs touching it from changing (see LevelState).
 
