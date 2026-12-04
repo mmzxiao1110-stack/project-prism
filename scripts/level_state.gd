@@ -439,8 +439,8 @@ func _update_bedrock() -> void:
 				stack.append(idx(nb))
 
 
-## Hold wires: holds touching each other (any colours, any shape) form one
-## network. A network is on while any hold in it is holding a block.
+## Each hold is its own "wire": it's on while it's holding a block (touching
+## holds don't join up).
 ## Diodes join networks one way: a diode is on while the piece at its back is
 ## on (a hold in an on network, or a diode pointing into it), and an on diode
 ## turns on whatever is at its front (a network, or a diode pointing onwards).
@@ -521,14 +521,7 @@ func _update_networks() -> void:
 			k += 1
 			if not on and hold_is_holding(j):
 				on = true
-			var cj := cell(j)
-			for d in 4:
-				var nb := cj + DIRS[d]
-				if in_bounds(nb):
-					var q := idx(nb)
-					if _plain_hold(q) and net_id[q] == EMPTY:
-						net_id[q] = id
-						members.append(q)
+			# Holds are individual: touching holds don't join into one wire.
 		nets.append(members)
 		net_on.append(on)
 		# Strength: every block held by any hold in this wire, counted once.
@@ -848,6 +841,8 @@ func _piston_front(base: int) -> Vector2i:
 ##   pistons facing each other head to head never stick.
 ## - Coloured blocks stick to blocks of the same colour.
 func _pieces_stick(a: int, b: int) -> bool:
+	if hold_map[a] == PRISM or hold_map[b] == PRISM:
+		return false  # the prism never sticks to anything
 	var ca := color_map[a]
 	var cb := color_map[b]
 	if ca == BLACK or cb == BLACK:
@@ -987,8 +982,8 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 
 # --------------------------------------------------------------------- goal
 
+## The goal: the prism touches a hold that is on (it lights up when you win).
 func is_won() -> bool:
-	# With prisms on the board, the goal is to light every one of them.
 	var prisms := 0
 	for i in hold_map.size():
 		if hold_map[i] == PRISM:

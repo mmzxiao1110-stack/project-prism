@@ -1,0 +1,572 @@
+extends Node2D
+## Project Prism: the game. A title screen, then maps you walk around (like
+## Baba Is You), each with its own dreamy background and its own new piece,
+## and the levels themselves.
+##
+## There's no on-screen UI while you play: just the level's name for its first
+## few seconds. Esc opens the menu. Light the prism (push it against a hold
+## that is on) to finish a level.
+
+enum Screen { TITLE, MAP, LEVEL }
+
+const CAMPAIGN := "res://levels/campaign/maps.json"
+const PROGRESS := "user://progress.cfg"
+const EDITOR_SCENE := "res://scenes/main.tscn"
+const PISTON_TICK := 0.1
+const INTERACT_COOLDOWN := 0.25
+const TITLE_TIME := 5.0
+const WIN_DELAY := 2.4
+const MAX_BOARD_SCALE := 0.9
+
+var screen := Screen.TITLE
+var maps: Array = []
+var map_index := 0
+var completed := {}
+var map_spots := {}            # map id -> last cell the player stood on
+
+var sky: PixelSky
+var world: Node2D              # holds the board or the overworld
+var board: Board
+var overworld: Overworld
+var state: LevelState
+var level_node: Dictionary = {}
+var level_data: Dictionary = {}
+var undo: Array[Dictionary] = []
+var won := false
+var _won_timer := 0.0
+var _piston_clock := 0.0
+var _game_time := 0.0
+var _last_interact := -1.0
+
+var fx: CanvasLayer
+var transition: ColorRect
+var _busy := false             # a transition is running
+var title_label: Label
+var subtitle_label: Label
+var _title_tween: Tween
+var bubbles: CPUParticles2D
+
+var menu_root: Control
+var menu_box: VBoxContainer
+var menu_items: Array = []     # [label, callable]
+var menu_index := 0
+var menu_open := false
+var title_screen: Control
+
+
+func _ready() -> void:
+	RenderingServer.set_default_clear_color(Color("0b0a18"))
+	var bg := CanvasLayer.new()
+	bg.layer = -10
+	add_child(bg)
+	sky = PixelSky.new()
+	sky.preset = "dream"
+	bg.add_child(sky)
+	world = Node2D.new()
+	add_child(world)
+	_build_fx()
+	_load_campaign()
+	_load_progress()
+	get_viewport().size_changed.connect(_layout)
+	_show_title()
+
+
+# ----------------------------------------------------------------- data
+
+func _load_campaign() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(CAMPAIGN))
+	if typeof(data) == TYPE_DICTIONARY:
+		maps = data.get("maps", [])
+	for m in maps:
+		var k := 1
+		for n in m["nodes"]:
+			if n.get("kind", "level") == "level":
+				n["number"] = k
+				k += 1
+
+
+func _load_progress() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROGRESS) != OK:
+		return
+	for id in cfg.get_value("progress", "completed", []):
+		completed[id] = true
+	map_index = clampi(int(cfg.get_value("progress", "map", 0)), 0, maxi(0, maps.size() - 1))
+	map_spots = cfg.get_value("progress", "spots", {})
+
+
+func _save_progress() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("progress", "completed", completed.keys())
+	cfg.set_value("progress", "map", map_index)
+	cfg.set_value("progress", "spots", map_spots)
+	cfg.save(PROGRESS)
+
+
+func _map_index_of(id: String) -> int:
+	for i in maps.size():
+		if maps[i]["id"] == id:
+			return i
+	return 0
+
+
+# --------------------------------------------------------------- screens
+
+func _clear_world() -> void:
+	for c in world.get_children():
+		c.queue_free()
+	board = null
+	overworld = null
+	state = null
+
+
+func _show_title() -> void:
+	screen = Screen.TITLE
+	_clear_world()
+	sky.set_preset("dream")
+	title_screen.visible = true
+	_set_menu(_title_menu_items(), true)
+
+
+func _title_menu_items() -> Array:
+	var any := not completed.is_empty()
+	return [
+		["Continue" if any else "Begin", func(): _go(func(): _show_map(map_index))],
+		["Level editor", func(): _go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))],
+		["Quit", func(): get_tree().quit()],
+	]
+
+
+func _show_map(i: int) -> void:
+	screen = Screen.MAP
+	title_screen.visible = false
+	_close_menu()
+	_clear_world()
+	map_index = clampi(i, 0, maps.size() - 1)
+	var m: Dictionary = maps[map_index]
+	sky.set_preset(str(m.get("theme", "dream")))
+	overworld = Overworld.new()
+	world.add_child(overworld)
+	var spot: Vector2i = Vector2i(int(m["nodes"][0]["cell"][0]), int(m["nodes"][0]["cell"][1]))
+	if map_spots.has(m["id"]):
+		var s: Array = map_spots[m["id"]]
+		spot = Vector2i(int(s[0]), int(s[1]))
+	overworld.setup(m, completed, spot)
+	if not overworld.walkable().has(spot):
+		overworld.player = Vector2i(int(m["nodes"][0]["cell"][0]), int(m["nodes"][0]["cell"][1]))
+	_layout()
+	_save_progress()
+	_show_title_text(str(m.get("name", "")), str(m.get("subtitle", "")))
+
+
+func _show_level(node: Dictionary) -> void:
+	screen = Screen.LEVEL
+	_close_menu()
+	_clear_world()
+	level_node = node
+	level_data = LevelData.load_file(str(node["file"]))
+	state = LevelState.from_level(level_data, false)
+	state.auto_settle = false
+	board = Board.new()
+	board.show_grid = true
+	world.add_child(board)
+	board.set_state(state, true)
+	undo.clear()
+	won = false
+	_piston_clock = 0.0
+	_layout()
+	_show_title_text(str(level_data.get("name", "")), "%s  ·  %d" % [str(maps[map_index].get("name", "")), int(node.get("number", 0))])
+
+
+func _layout() -> void:
+	var vp := get_viewport_rect().size
+	var area := Rect2(Vector2(vp.x * 0.1, vp.y * 0.14), Vector2(vp.x * 0.8, vp.y * 0.76))
+	if board:
+		board.fit(area)
+		# Small levels shouldn't be blown up huge: cap the zoom.
+		if board.scale.x > MAX_BOARD_SCALE:
+			var sz := board.pixel_size() * MAX_BOARD_SCALE
+			board.scale = Vector2(MAX_BOARD_SCALE, MAX_BOARD_SCALE)
+			board.position = (area.get_center() - sz * 0.5 - Vector2(state.origin * Board.CELL) * MAX_BOARD_SCALE).round()
+	if overworld:
+		overworld.fit(area)
+	if transition:
+		transition.size = vp
+		(transition.material as ShaderMaterial).set_shader_parameter("rect_size", vp)
+
+
+# ------------------------------------------------------------ transitions
+
+## Runs `then` hidden behind a dreamy tide sweeping over the screen.
+func _go(then: Callable) -> void:
+	if _busy:
+		return
+	_busy = true
+	var mat := transition.material as ShaderMaterial
+	var m: Dictionary = maps[map_index] if not maps.is_empty() else {}
+	var theme: Dictionary = PixelSky.PRESETS.get(str(m.get("theme", "dream")), PixelSky.PRESETS["dream"])
+	mat.set_shader_parameter("glow", Color(theme["you"]))
+	mat.set_shader_parameter("accent", Color(theme["special"]))
+	mat.set_shader_parameter("deep", Color(theme["ground"]).darkened(0.3))
+	transition.visible = true
+	var tw := create_tween()
+	tw.tween_method(func(v: float): mat.set_shader_parameter("progress", v), 0.0, 1.0, 0.9).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(then)
+	tw.tween_interval(0.15)
+	tw.tween_method(func(v: float): mat.set_shader_parameter("progress", v), 1.0, 0.0, 1.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		transition.visible = false
+		_busy = false)
+
+
+func _show_title_text(text: String, sub: String) -> void:
+	title_label.text = text
+	subtitle_label.text = sub
+	if _title_tween:
+		_title_tween.kill()
+	title_label.modulate.a = 0.0
+	subtitle_label.modulate.a = 0.0
+	_title_tween = create_tween().set_parallel(true)
+	_title_tween.tween_property(title_label, "modulate:a", 1.0, 1.2).set_delay(0.6)
+	_title_tween.tween_property(subtitle_label, "modulate:a", 0.7, 1.2).set_delay(0.9)
+	_title_tween.chain().tween_interval(TITLE_TIME - 2.4)
+	_title_tween.chain().tween_property(title_label, "modulate:a", 0.0, 1.2)
+	_title_tween.parallel().tween_property(subtitle_label, "modulate:a", 0.0, 1.2)
+
+
+# ---------------------------------------------------------------- playing
+
+func _process(delta: float) -> void:
+	_game_time += delta
+	if screen != Screen.LEVEL or state == null:
+		return
+	if won:
+		_won_timer -= delta
+		if _won_timer <= 0.0 and not _busy:
+			_finish_level()
+		return
+	if menu_open:
+		return
+	_piston_clock += delta
+	while _piston_clock >= PISTON_TICK:
+		_piston_clock -= PISTON_TICK
+		if state.step_round():
+			board.on_state_changed(false)
+			_check_win()
+
+
+func _check_win() -> void:
+	if won or not state.is_won():
+		return
+	won = true
+	_won_timer = WIN_DELAY
+	# Light bursts out of the prism like rising bubbles.
+	for i in state.hold_map.size():
+		if state.hold_map[i] == LevelState.PRISM:
+			var p := board.to_global(Vector2(state.cell(i) + state.origin) * Board.CELL + Vector2(Board.TILE, Board.TILE) * 0.5)
+			_burst(p)
+
+
+func _finish_level() -> void:
+	completed[level_node["id"]] = true
+	map_spots[maps[map_index]["id"]] = [overworld_spot().x, overworld_spot().y]
+	_save_progress()
+	_go(func(): _show_map(map_index))
+
+
+func overworld_spot() -> Vector2i:
+	return Vector2i(int(level_node["cell"][0]), int(level_node["cell"][1]))
+
+
+func _act(action: Callable) -> void:
+	var snap := state.snapshot()
+	if action.call():
+		undo.append(snap)
+		board.on_state_changed(true)
+		_check_win()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _busy:
+		return
+	var k := event as InputEventKey
+	if k == null or not k.pressed:
+		return
+	if menu_open:
+		_menu_key(k)
+		get_viewport().set_input_as_handled()
+		return
+	if k.keycode == KEY_ESCAPE and not k.echo:
+		if screen == Screen.TITLE:
+			return
+		_open_menu()
+		get_viewport().set_input_as_handled()
+		return
+	match screen:
+		Screen.MAP:
+			_map_key(k)
+		Screen.LEVEL:
+			_level_key(k)
+
+
+func _dir_of(k: InputEventKey) -> Vector2i:
+	match k.keycode:
+		KEY_W, KEY_UP:
+			return Vector2i.UP
+		KEY_S, KEY_DOWN:
+			return Vector2i.DOWN
+		KEY_A, KEY_LEFT:
+			return Vector2i.LEFT
+		KEY_D, KEY_RIGHT:
+			return Vector2i.RIGHT
+	return Vector2i.ZERO
+
+
+func _map_key(k: InputEventKey) -> void:
+	var d := _dir_of(k)
+	if d != Vector2i.ZERO:
+		overworld.try_step(d)
+		map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
+		return
+	if k.keycode in [KEY_E, KEY_SPACE, KEY_ENTER] and not k.echo:
+		var n := overworld.node_here()
+		if n.is_empty():
+			return
+		if n.get("kind", "level") == "gate":
+			var to := _map_index_of(str(n["to"]))
+			_go(func(): _show_map(to))
+		else:
+			_go(func(): _show_level(n))
+
+
+func _level_key(k: InputEventKey) -> void:
+	if won:
+		return
+	var d := _dir_of(k)
+	if d != Vector2i.ZERO:
+		_act(func(): return state.try_move(d))
+		return
+	match k.keycode:
+		KEY_E, KEY_SPACE:
+			if not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:
+				_last_interact = _game_time
+				_act(func():
+					state.interact()
+					return true)
+		KEY_Z, KEY_BACKSPACE, KEY_U:
+			if not undo.is_empty():
+				state.restore(undo.pop_back())
+				board.on_state_changed(false)
+		KEY_R:
+			if not k.echo:
+				_go(func(): _show_level(level_node))
+
+
+# ------------------------------------------------------------------- menu
+
+func _open_menu() -> void:
+	var items := [["Resume", func(): _close_menu()]]
+	if screen == Screen.LEVEL:
+		items.append(["Restart", func(): _go(func(): _show_level(level_node))])
+		items.append(["Back to the map", func(): _go(func(): _show_map(map_index))])
+	items.append(["Title", func(): _go(func(): _show_title())])
+	_set_menu(items, false)
+
+
+func _set_menu(items: Array, on_title: bool) -> void:
+	menu_items = items
+	menu_index = 0
+	for c in menu_box.get_children():
+		menu_box.remove_child(c)
+		c.queue_free()
+	for it in items:
+		var l := Label.new()
+		l.text = it[0]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_font_override("font", UITheme.font())
+		l.add_theme_font_size_override("font_size", 32)
+		menu_box.add_child(l)
+	menu_root.visible = true
+	(menu_root.get_child(0) as ColorRect).visible = not on_title
+	menu_open = true
+	_refresh_menu()
+
+
+func _close_menu() -> void:
+	menu_open = false
+	if menu_root:
+		menu_root.visible = false
+
+
+func _refresh_menu() -> void:
+	for i in menu_box.get_child_count():
+		var l: Label = menu_box.get_child(i)
+		var on := i == menu_index
+		l.text = ("~  %s  ~" % menu_items[i][0]) if on else str(menu_items[i][0])
+		l.add_theme_color_override("font_color", Color(0.93, 0.96, 1.0, 1.0) if on else Color(0.7, 0.76, 0.9, 0.5))
+
+
+func _menu_key(k: InputEventKey) -> void:
+	match k.keycode:
+		KEY_W, KEY_UP:
+			menu_index = (menu_index - 1 + menu_items.size()) % menu_items.size()
+			_refresh_menu()
+		KEY_S, KEY_DOWN:
+			menu_index = (menu_index + 1) % menu_items.size()
+			_refresh_menu()
+		KEY_E, KEY_SPACE, KEY_ENTER:
+			if not k.echo:
+				var cb: Callable = menu_items[menu_index][1]
+				if screen != Screen.TITLE:
+					_close_menu()
+				cb.call()
+		KEY_ESCAPE:
+			if screen != Screen.TITLE:
+				_close_menu()
+
+
+# --------------------------------------------------------------------- fx
+
+func _build_fx() -> void:
+	fx = CanvasLayer.new()
+	fx.layer = 10
+	add_child(fx)
+	var font := UITheme.font()
+	bubbles = _make_bubbles()
+	fx.add_child(bubbles)
+
+	title_label = Label.new()
+	title_label.add_theme_font_override("font", font)
+	title_label.add_theme_font_size_override("font_size", 48)
+	title_label.add_theme_color_override("font_color", Color(0.93, 0.95, 1.0))
+	title_label.add_theme_color_override("font_shadow_color", Color(0.3, 0.45, 0.9, 0.6))
+	title_label.add_theme_constant_override("shadow_offset_x", 0)
+	title_label.add_theme_constant_override("shadow_offset_y", 4)
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	title_label.offset_top = 48
+	title_label.modulate.a = 0.0
+	fx.add_child(title_label)
+	subtitle_label = Label.new()
+	subtitle_label.add_theme_font_override("font", font)
+	subtitle_label.add_theme_font_size_override("font_size", 16)
+	subtitle_label.add_theme_color_override("font_color", Color(0.75, 0.82, 1.0))
+	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	subtitle_label.offset_top = 118
+	subtitle_label.modulate.a = 0.0
+	fx.add_child(subtitle_label)
+
+	# Title screen: the name, floating gently.
+	title_screen = Control.new()
+	title_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.add_child(title_screen)
+	var name_l := Label.new()
+	name_l.text = "PROJECT PRISM"
+	name_l.add_theme_font_override("font", font)
+	name_l.add_theme_font_size_override("font_size", 96)
+	name_l.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0))
+	name_l.add_theme_color_override("font_shadow_color", Color(0.45, 0.4, 0.95, 0.55))
+	name_l.add_theme_constant_override("shadow_offset_y", 8)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	name_l.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	name_l.offset_top = 260
+	title_screen.add_child(name_l)
+	var tw := create_tween().set_loops()
+	tw.tween_property(name_l, "offset_top", 272.0, 2.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(name_l, "offset_top", 260.0, 2.6).set_trans(Tween.TRANS_SINE)
+
+	# Menu: a column of soft words, used by the title screen and by Esc.
+	menu_root = Control.new()
+	menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.add_child(menu_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.03, 0.1, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = 260
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_root.add_child(center)
+	menu_box = VBoxContainer.new()
+	menu_box.add_theme_constant_override("separation", 22)
+	center.add_child(menu_box)
+	menu_root.visible = false
+
+	transition = ColorRect.new()
+	transition.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/dream_transition.gdshader")
+	transition.material = mat
+	transition.visible = false
+	fx.add_child(transition)
+	_layout()
+
+
+func _bubble_texture() -> ImageTexture:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in 16:
+		for x in 16:
+			var d := Vector2(x - 7.5, y - 7.5).length()
+			var a := 0.0
+			if d < 7.5 and d > 5.5:
+				a = 0.9
+			elif d <= 5.5:
+				a = 0.18
+			if x in [4, 5] and y in [4, 5]:
+				a = 1.0
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(img)
+
+
+## Slow bubbles drifting up across the whole screen.
+func _make_bubbles() -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.texture = _bubble_texture()
+	p.amount = 28
+	p.lifetime = 14.0
+	p.preprocess = 14.0
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(1100, 10)
+	p.position = Vector2(960, 1140)
+	p.direction = Vector2(0, -1)
+	p.spread = 12.0
+	p.gravity = Vector2.ZERO
+	p.initial_velocity_min = 40.0
+	p.initial_velocity_max = 90.0
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 2.6
+	p.color = Color(0.8, 0.9, 1.0, 0.22)
+	return p
+
+
+## A one-off burst of light bubbles rising from `at` (screen position).
+func _burst(at: Vector2) -> void:
+	var p := CPUParticles2D.new()
+	p.texture = _bubble_texture()
+	p.one_shot = true
+	p.amount = 40
+	p.lifetime = 2.2
+	p.explosiveness = 0.85
+	p.position = at
+	p.direction = Vector2(0, -1)
+	p.spread = 70.0
+	p.gravity = Vector2(0, -60)
+	p.initial_velocity_min = 80.0
+	p.initial_velocity_max = 260.0
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 2.4
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.9))
+	g.set_color(1, Color(0.7, 0.8, 1.0, 0.0))
+	p.color_ramp = g
+	p.hue_variation_min = -1.0
+	p.hue_variation_max = 1.0
+	fx.add_child(p)
+	p.emitting = true
+	get_tree().create_timer(3.0).timeout.connect(p.queue_free)

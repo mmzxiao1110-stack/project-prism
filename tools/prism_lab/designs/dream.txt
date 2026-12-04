@@ -1,0 +1,57 @@
+# First Light
+@.*.W
+....r
+
+# Holding
+.....
+.*W..
+.....
+..r..
+..@..
+
+# Red
+.....
+.*R..
+..b..
+..@..
+
+# Bring It Home
+*...
+....
+r.W.
+@...
+
+# Two Tides
+*.@U
+.bR.
+....
+....
+
+# In a Row
+.*...
+.r..W
+.....
+@....
+
+# Bedrock
+*...
+..Wk
+..r.
+@...
+
+# Still Water
+.*R.
+..bn
+@...
+
+# Undertow
+.*..
+..b.
+R.b.
+@.n.
+
+# Deep Sleep
+nk..
+..b.
+.*.R
+.rr@

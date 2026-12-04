@@ -1502,6 +1502,7 @@ func _build_top_bar(root: Control) -> void:
 	file_actions.add_theme_constant_override("separation", 8)
 	file_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(file_actions)
+	file_actions.add_child(_button("Game", func(): get_tree().change_scene_to_file("res://scenes/game.tscn"), "Back to the game"))
 	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
 	file_actions.add_child(_button("Open", open_levels, "Your saved levels   [Ctrl+O]"))
 	var save_b := _button("Save", save_level, "Save this level   [Ctrl+S]")
