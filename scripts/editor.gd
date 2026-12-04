@@ -247,10 +247,27 @@ func fit_view() -> void:
 func _on_roam_toggled(on: bool) -> void:
 	if bool(level.get("infinite", false)) == on:
 		return
-	_push_undo()
-	level["infinite"] = on
 	if not on:
+		# Back to a fixed board: cut it down to what's on it, centred, so
+		# nothing is lost when it's saved (fixed boards are at most MAX_W × MAX_H).
+		var r := LevelData.content_rect(level)
+		var w := LevelData.MIN_W if r.is_empty() else int(r[2])
+		var h := LevelData.MIN_H if r.is_empty() else int(r[3])
+		if w > LevelData.MAX_W or h > LevelData.MAX_H:
+			roam_toggle.set_pressed_no_signal(true)
+			_toast("Too big for a fixed board (%d × %d, the limit is %d × %d)" % [w, h, LevelData.MAX_W, LevelData.MAX_H])
+			return
+		_push_undo()
+		var cw := clampi(w + 4, LevelData.MIN_W, LevelData.MAX_W)
+		var ch := clampi(h + 4, LevelData.MIN_H, LevelData.MAX_H)
+		var x0 := 0 if r.is_empty() else int(r[0]) - (cw - w) / 2
+		var y0 := 0 if r.is_empty() else int(r[1]) - (ch - h) / 2
+		level = LevelData.cropped(level, x0, y0, cw, ch)
+		level["infinite"] = false
 		level.erase("origin")
+	else:
+		_push_undo()
+		level["infinite"] = true
 	_level_changed()
 	_toast("Free roam on: paint anywhere, the board has no edges" if on else "Free roam off")
 
