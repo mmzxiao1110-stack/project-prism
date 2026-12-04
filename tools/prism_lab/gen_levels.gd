@@ -69,7 +69,7 @@ func _min_len(kind: String) -> int:
 func _uses_mechanic(kind: String, r: Dictionary) -> bool:
 	var path: Array = r["path"]
 	if kind == "colour" or kind == "lamp":
-		return path.has("E")
+		return path.any(func(m): return str(m).begins_with("E"))
 	return true
 
 

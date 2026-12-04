@@ -324,12 +324,23 @@ static vector<int> push_group(const S &s, int start, int d, bool push_player) {
 					if (s.inb(nx, ny) && s.blk[s.idx(nx, ny)] == s.blk[a] && !has(g, s.idx(nx, ny))) g.push_back(s.idx(nx, ny));
 				}
 			}
+			if (!push_player && s.blk[a] == OFF) {
+				// grey: whatever it sticks to comes along, even for the player
+				int ax = a % s.w, ay = a / s.w;
+				for (int sd = 0; sd < 4; sd++) {
+					int nx = ax + DX[sd], ny = ay + DY[sd];
+					if (!s.inb(nx, ny)) continue;
+					int o = s.anchor(s.idx(nx, ny));
+					if (o != EMPTY && !has(g, o) && pieces_stick(s, a, o)) g.push_back(o);
+				}
+			}
 			piece_cells(s, a, cells, n);
 			for (int i = 0; i < n; i++) { cx[i] = cells[i] % s.w; cy[i] = cells[i] / s.w; }
 		}
 		for (int i = 0; i < n; i++) {
 			int nx = cx[i] + DX[d], ny = cy[i] + DY[d];
 			if (!s.inb(nx, ny)) return {};
+			if (!push_player && nx == s.px && ny == s.py) return {};  // can't fold back onto the player
 			int other = (push_player && nx == s.px && ny == s.py) ? PLAYER : s.anchor(s.idx(nx, ny));
 			if (other != EMPTY && other != a && !has(g, other)) g.push_back(other);
 		}
@@ -632,7 +643,8 @@ static void canonical(S &s, const vector<char> &reg) {
 }
 
 struct Result { bool solvable = false; int length = -1; int count = 0; int ends = 0; bool capped = false; vector<string> path; size_t states = 0; };
-// move: d * 100000 + cell for a push from `cell`, -1 for E, -2 for the start
+// move: d * 100000 + cell for a push from `cell`, -1 - cell for E pressed on `cell`, START_MOVE for the start
+static const int START_MOVE = -1000000000;
 struct Node { int depth; int count; uint64_t parent; int move; uint64_t board; };
 
 static S make_state(const S &lv) {
@@ -692,7 +704,7 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 	uint64_t sb = board_hash(s), sk = nz(mix(sb, first_cell(reg)));
 	NodeMap info;
 	info.init(min<size_t>(max_states, 1 << 20) + 1024);
-	info.put(sk, {0, 1, 0, -2, sb});
+	info.put(sk, {0, 1, 0, START_MOVE, sb});
 	vector<Item> frontier;
 	frontier.push_back({sk, s, reg});
 	vector<uint64_t> winners;
@@ -738,11 +750,17 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 					consider(c, d * 100000 + i);
 				}
 			}
-			S c = cur;
-			press_e(c);
-			settle(c);
-			region(c, r2);
-			if (c.blk != cur.blk || r2 != rg) consider(c, -1);
+			// E from every cell the player can reach: where they stand matters
+			// (a piston can push them, or be blocked by them).
+			for (int i = 0; i < n; i++) {
+				if (!rg[i] || cur.hold[i] == PRISM) continue;
+				S c = cur;
+				c.px = i % cur.w; c.py = i / cur.w;
+				press_e(c);
+				settle(c);
+				region(c, r2);
+				if (c.blk != cur.blk || r2 != rg) consider(c, -1 - i);
+			}
 			if (info.size() > max_states) { res.capped = true; break; }
 		}
 		if (res.capped) break;
@@ -759,10 +777,10 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 	res.ends = (int)ends.size();
 	uint64_t k = winners[0];
 	int w = lv.w;
-	while (info.find(k)->move != -2) {
+	while (info.find(k)->move != START_MOVE) {
 		int m = info.find(k)->move;
 		char lab[32];
-		if (m == -1) snprintf(lab, sizeof lab, "E");
+		if (m < 0) snprintf(lab, sizeof lab, "E@%d,%d", (-1 - m) % w, (-1 - m) / w);
 		else snprintf(lab, sizeof lab, "%c@%d,%d", DL[m / 100000], (m % 100000) % w, (m % 100000) / w);
 		res.path.insert(res.path.begin(), lab);
 		k = info.find(k)->parent;

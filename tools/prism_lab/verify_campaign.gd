@@ -29,7 +29,13 @@ func _init() -> void:
 			var moves := str(lvl.get("solution", "")).split(" ", false)
 			for k in moves.size():
 				var mv := moves[k]
-				if mv == "E":
+				if mv.begins_with("E"):
+					if mv.length() > 2:  # E@x,y: press E standing on x,y
+						var exy: PackedStringArray = mv.substr(2).split(",")
+						var eat := Vector2i(int(exy[0]), int(exy[1]))
+						if LevelSolver._region(s)[s.idx(eat)] != 1:
+							problem = "can't walk to move %d" % (k + 1)
+						s.player = eat
 					s.interact()
 				else:
 					var d: Vector2i = {"R": Vector2i.RIGHT, "L": Vector2i.LEFT, "D": Vector2i.DOWN, "U": Vector2i.UP}[mv[0]]

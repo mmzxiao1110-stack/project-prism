@@ -161,16 +161,21 @@ static func _moves(s: LevelState, snap: Dictionary, region: PackedByteArray) -> 
 			var won := _touches(s, r)
 			_canonical(s, r)
 			out.append([_key(s, r), "%s@%d,%d" % [DIR_LETTERS[d], c.x, c.y], s.snapshot(), won, r])
-	# E, from where the player stands
-	s.restore(snap)
-	var before := s.color_map.duplicate()
-	s.interact()
-	_settle(s)
-	var r2 := _region(s)
-	var won_e := _touches(s, r2)
-	if s.color_map != before or r2 != region:
-		_canonical(s, r2)
-		out.append([_key(s, r2), "E", s.snapshot(), won_e, r2])
+	# E, from every cell the player can reach: where they stand matters (a
+	# piston can push them, or be blocked by them).
+	for i in n:
+		if region[i] == 0 or s.hold_map[i] == LevelState.PRISM:
+			continue
+		s.restore(snap)
+		s.player = Vector2i(i % s.width, i / s.width)
+		var before := s.color_map.duplicate()
+		s.interact()
+		_settle(s)
+		var r2 := _region(s)
+		var won_e := _touches(s, r2)
+		if s.color_map != before or r2 != region:
+			_canonical(s, r2)
+			out.append([_key(s, r2), "E@%d,%d" % [i % s.width, i / s.width], s.snapshot(), won_e, r2])
 	return out
 
 

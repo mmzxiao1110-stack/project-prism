@@ -311,7 +311,9 @@ func interact() -> void:
 
 
 ## Everything that moves if the piece on cell `start` (or the player, when
-## start is PLAYER) is pushed in direction d, as a list of anchor cells, with
+## start is PLAYER) is pushed in direction d. The player pushes the row ahead,
+## plus everything stuck to a grey block in it (grey is the only block that
+## stays sticky for the player), as a list of anchor cells, with
 ## PLAYER standing for the player. Empty if the push is blocked by a locked black block
 ## or the board edge.
 func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
@@ -335,6 +337,16 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 					var nb := cell(a) + DIRS[sd]
 					if in_bounds(nb) and color_map[idx(nb)] == color_map[a] and not group.has(idx(nb)):
 						group.append(idx(nb))
+			if not push_player and color_map[a] == OFF:
+				# Grey blocks are the only blocks that stay sticky when the
+				# player pushes: whatever they stick to comes along.
+				for sd in 4:
+					var nb := cell(a) + DIRS[sd]
+					if not in_bounds(nb):
+						continue
+					var o := anchor(idx(nb))
+					if o != EMPTY and not group.has(o) and _pieces_stick(a, o):
+						group.append(o)
 			cells.append(cell(a))
 			if piston_map[a] != EMPTY and is_extended(a):
 				cells.append(cell(a) + DIRS[piston_map[a]])
@@ -342,6 +354,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 			var nxt := c + DIRS[d]
 			if not in_bounds(nxt):
 				return []
+			if not push_player and nxt == player:
+				return []  # a stuck-together group can't fold back onto the player
 			var other := PLAYER if (push_player and nxt == player) else anchor(idx(nxt))
 			if other != EMPTY and other != a and not group.has(other):
 				group.append(other)
