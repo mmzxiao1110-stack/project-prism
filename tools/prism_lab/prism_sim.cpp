@@ -324,12 +324,23 @@ static vector<int> push_group(const S &s, int start, int d, bool push_player) {
 					if (s.inb(nx, ny) && s.blk[s.idx(nx, ny)] == s.blk[a] && !has(g, s.idx(nx, ny))) g.push_back(s.idx(nx, ny));
 				}
 			}
+			if (!push_player && s.blk[a] == OFF) {
+				// grey: whatever it sticks to comes along, even for the player
+				int ax = a % s.w, ay = a / s.w;
+				for (int sd = 0; sd < 4; sd++) {
+					int nx = ax + DX[sd], ny = ay + DY[sd];
+					if (!s.inb(nx, ny)) continue;
+					int o = s.anchor(s.idx(nx, ny));
+					if (o != EMPTY && !has(g, o) && pieces_stick(s, a, o)) g.push_back(o);
+				}
+			}
 			piece_cells(s, a, cells, n);
 			for (int i = 0; i < n; i++) { cx[i] = cells[i] % s.w; cy[i] = cells[i] / s.w; }
 		}
 		for (int i = 0; i < n; i++) {
 			int nx = cx[i] + DX[d], ny = cy[i] + DY[d];
 			if (!s.inb(nx, ny)) return {};
+			if (!push_player && nx == s.px && ny == s.py) return {};  // can't fold back onto the player
 			int other = (push_player && nx == s.px && ny == s.py) ? PLAYER : s.anchor(s.idx(nx, ny));
 			if (other != EMPTY && other != a && !has(g, other)) g.push_back(other);
 		}
