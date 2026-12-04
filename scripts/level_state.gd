@@ -26,13 +26,15 @@ extends RefCounted
 
 enum { OFF, RED, BLUE, YELLOW, GREEN, PURPLE, ORANGE }  # OFF = the grey block
 const MAX_COLORS := 6
-const LAMP := 7  # the null block (lamp), stored in color_map
+const LAMP := 7   # the null block (lamp), stored in color_map
+const BLACK := 8  # black block: sticks only to black, locked by black and wild holds
 const HOLD_WILD := 100
 const EMPTY := -1
 const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
+const NO_SKIP := -99  # "no piston to leave out" for _push_cluster
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
-const COLOR_NAMES := ["Grey", "Red", "Blue", "Yellow", "Green", "Purple", "Orange"]
+const COLOR_NAMES := ["Grey", "Red", "Blue", "Yellow", "Green", "Purple", "Orange", "Lamp", "Black"]
 const DIR_NAMES := ["right", "left", "down", "up"]
 const MAX_SETTLE_ROUNDS := 64
 const DX: Array[int] = [1, -1, 0, 0]  # DIRS as plain ints, for the hot loops
@@ -132,22 +134,15 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 
 # -------------------------------------------------------------------- lamps
 
-## Is a coloured (not grey, not lamp) block on cell i?
+## Is a coloured (not grey, lamp or black) block on cell i?
 func _coloured(i: int) -> bool:
 	var c := color_map[i]
-	return c != EMPTY and c != OFF and c != LAMP
+	return c != EMPTY and c != OFF and c != LAMP and c != BLACK
 
 
-## A lamp works unless a grey block touches it (on any side).
+## Is there a lamp on cell i? (Lamps always work.)
 func lamp_works(i: int) -> bool:
-	if color_map[i] != LAMP:
-		return false
-	var c := cell(i)
-	for d in 4:
-		var nb := c + DIRS[d]
-		if in_bounds(nb) and color_map[idx(nb)] == OFF:
-			return false
-	return true
+	return color_map[i] == LAMP
 
 
 ## Is the lamp on cell i lit: working, and touching at least one coloured block?
@@ -163,7 +158,7 @@ func lamp_lit(i: int) -> bool:
 
 
 ## Cells of every block that skips the next colour change: each same-colour
-## blob touching a working lamp. Grey, lamps, holds, pistons and other colours
+## blob touching a lamp. Grey, black, lamps, holds, pistons and other colours
 ## all stop a blob from spreading.
 func frozen_cells() -> Dictionary:
 	var frozen := {}
@@ -238,8 +233,8 @@ func is_extended(base: int) -> bool:
 
 ## The colour after `c` in the cycle (OFF -> 1 -> ... -> num_colors -> OFF).
 func next_color(c: int) -> int:
-	if c == OFF or c == LAMP:
-		return c  # grey blocks and lamps never change
+	if c == OFF or c == LAMP or c == BLACK:
+		return c  # grey blocks, lamps and black blocks never change
 	return (c % num_colors) + 1
 
 
@@ -257,7 +252,9 @@ func try_move(dir: Vector2i) -> bool:
 	_stage = 0
 	var pushed := occupied(idx(target))
 	if pushed:
-		var group := _push_group(idx(target), d, false)
+		# The player pushes like an extending piston: the whole sticky group,
+		# plus anything in its way. A piston facing back at the push wins.
+		var group := _push_cluster(idx(target), d, NO_SKIP)
 		if group.is_empty():
 			return false
 		_move_group(group, d)
@@ -286,7 +283,7 @@ func interact() -> void:
 
 ## Everything that moves if the piece on cell `start` (or the player, when
 ## start is PLAYER) is pushed in direction d, as a list of anchor cells, with
-## PLAYER standing for the player. Empty if the push is blocked by an OFF block
+## PLAYER standing for the player. Empty if the push is blocked by a locked black block
 ## or the board edge.
 func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 	var group: Array[int] = [start if start == PLAYER else anchor(start)]
@@ -299,7 +296,7 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 			cells.append(player)
 		else:
 			if is_immovable(a):
-				return []  # grey blocks chained to a grey hold can't move
+				return []  # black blocks locked by a black or wild hold can't move
 			cells.append(cell(a))
 			if piston_map[a] != EMPTY and is_extended(a):
 				cells.append(cell(a) + DIRS[piston_map[a]])
@@ -397,20 +394,86 @@ func update_locks() -> void:
 				x += dx
 				y += dy
 	lock_mask = mask
+	_update_bedrock()
+	_update_networks()
 
 
-## Grey blocks can be pushed around, until at least one grey hold chains them.
+## Black blobs touching a black hold or a wild hold can't move. The blob is
+## every black block joined to that one through black blocks.
+var _bedrock := PackedByteArray()
+func _update_bedrock() -> void:
+	var n := color_map.size()
+	_bedrock.resize(n)
+	_bedrock.fill(0)
+	var stack: Array[int] = []
+	for h in n:
+		if hold_map[h] != OFF and hold_map[h] != HOLD_WILD:
+			continue
+		var c := cell(h)
+		for d in 4:
+			var nb := c + DIRS[d]
+			if in_bounds(nb) and color_map[idx(nb)] == BLACK and _bedrock[idx(nb)] == 0:
+				_bedrock[idx(nb)] = 1
+				stack.append(idx(nb))
+	while not stack.is_empty():
+		var j: int = stack.pop_back()
+		var cj := cell(j)
+		for d in 4:
+			var nb := cj + DIRS[d]
+			if in_bounds(nb) and color_map[idx(nb)] == BLACK and _bedrock[idx(nb)] == 0:
+				_bedrock[idx(nb)] = 1
+				stack.append(idx(nb))
+
+
+## Hold wires: holds touching each other (any colours, any shape) form one
+## network. A network is on while any hold in it is holding a block, and then
+## every piston whose back touches it is active.
+var _net_on := PackedByteArray()
+func _update_networks() -> void:
+	var n := hold_map.size()
+	_net_on.resize(n)
+	_net_on.fill(0)
+	var seen := PackedByteArray()
+	seen.resize(n)
+	seen.fill(0)
+	for h in n:
+		if hold_map[h] == EMPTY or seen[h] == 1:
+			continue
+		var members: Array[int] = [h]
+		seen[h] = 1
+		var on := false
+		var k := 0
+		while k < members.size():
+			var j := members[k]
+			k += 1
+			if not on and hold_is_holding(j):
+				on = true
+			var cj := cell(j)
+			for d in 4:
+				var nb := cj + DIRS[d]
+				if in_bounds(nb) and hold_map[idx(nb)] != EMPTY and seen[idx(nb)] == 0:
+					seen[idx(nb)] = 1
+					members.append(idx(nb))
+		if on:
+			for j in members:
+				_net_on[j] = 1
+
+
+## Black blocks locked by a black or wild hold (see _update_bedrock) can't move.
 func is_immovable(a: int) -> bool:
-	return color_map[a] == OFF and lock_mask[a] != 0
+	return a >= 0 and a < _bedrock.size() and _bedrock[a] == 1
 
 
-## Can a hold of colour `hold` hold a block of colour `block`? Wild holds take
-## any colour but never grey; grey holds only take grey blocks.
+## Can a hold of colour `hold` hold a block of colour `block`? Coloured holds
+## take their own colour, wild holds take any colour, and the black hold (hold
+## colour OFF) takes only black blocks. Nothing holds grey blocks or lamps.
 static func hold_takes(hold: int, block: int) -> bool:
-	if block == LAMP:
-		return false  # nothing holds a lamp
+	if hold == OFF:
+		return block == BLACK
+	if block == OFF or block == LAMP or block == BLACK:
+		return false
 	if hold == HOLD_WILD:
-		return block != OFF
+		return true
 	return hold == block
 
 
@@ -429,7 +492,10 @@ func hold_is_holding(h: int) -> bool:
 
 func piston_active(base: int) -> bool:
 	var back := cell(base) - DIRS[piston_map[base]]
-	return in_bounds(back) and hold_is_holding(idx(back))
+	if not in_bounds(back):
+		return false
+	var b := idx(back)
+	return hold_map[b] != EMPTY and b < _net_on.size() and _net_on[b] == 1
 
 
 ## Settles the pistons straight away, within the current action: round after
@@ -534,55 +600,49 @@ func _piston_front(base: int) -> Vector2i:
 
 
 ## Two pieces stick together under these rules:
+## - Black blocks stick only to black blocks.
 ## - Lamps stick only to a piston's front face, and to grey blocks when the
 ##   level's lamps_stick_grey toggle is on.
-## - Grey blocks (OFF) stick to everything else (blocks, holds, pistons).
-## - Wild holds (HOLD_WILD) stick ONLY to grey blocks (OFF), never to coloured
-##   blocks, other holds, or pistons.
-## - Holds and pistons never stick to each other.
-## - Pistons stick to other pistons, and to a coloured block only if it is on
-##   the piston's front face (see _piston_front).
-## - Otherwise, matching colours stick (and non-wild holds match their colour).
+## - Grey blocks stick to everything else (blocks, holds, pistons).
+## - Holds stick to nothing else, except that a wild hold sticks to a piston's
+##   front face.
+## - A piston's sticky side is its front face (in front of the head when it's
+##   extended): a coloured block or another piston there sticks to it. Two
+##   pistons facing each other head to head never stick.
+## - Coloured blocks stick to blocks of the same colour.
 func _pieces_stick(a: int, b: int) -> bool:
-	# Lamps stick only to a piston's front face and (if the level's toggle is
-	# on) to grey blocks.
-	if color_map[a] == LAMP or color_map[b] == LAMP:
-		var lamp := a if color_map[a] == LAMP else b
+	var ca := color_map[a]
+	var cb := color_map[b]
+	if ca == BLACK or cb == BLACK:
+		return ca == cb
+	if ca == LAMP or cb == LAMP:
+		var lamp := a if ca == LAMP else b
 		var other := b if lamp == a else a
 		if piston_map[other] != EMPTY:
 			return cell(lamp) == _piston_front(other)
 		return lamps_stick_grey and color_map[other] == OFF
-	if color_map[a] == OFF or color_map[b] == OFF:
+	if ca == OFF or cb == OFF:
 		return true
-
-	var a_hold := hold_map[a] != EMPTY
-	var b_hold := hold_map[b] != EMPTY
-	var a_wild := hold_map[a] == HOLD_WILD
-	var b_wild := hold_map[b] == HOLD_WILD
-
-	if a_wild or b_wild:
-		return false
-
 	var a_piston := piston_map[a] != EMPTY
 	var b_piston := piston_map[b] != EMPTY
-
-	if (a_hold and b_piston) or (a_piston and b_hold):
-		return false
-
 	if a_piston and b_piston:
-		return true
-
-	# A coloured block only sticks to a piston's front face: the cell right in
-	# front of the piston (or in front of its head when it's extended).
+		var a_to_b := cell(b) == _piston_front(a)
+		var b_to_a := cell(a) == _piston_front(b)
+		if a_to_b and b_to_a:
+			return false  # head to head
+		return a_to_b or b_to_a
+	if hold_map[a] != EMPTY or hold_map[b] != EMPTY:
+		if hold_map[a] == HOLD_WILD and b_piston:
+			return cell(a) == _piston_front(b)
+		if hold_map[b] == HOLD_WILD and a_piston:
+			return cell(b) == _piston_front(a)
+		return false
+	# A coloured block only sticks to a piston's front face.
 	if a_piston:
 		return cell(b) == _piston_front(a)
 	if b_piston:
 		return cell(a) == _piston_front(b)
-
-	if a_hold and b_hold:
-		return hold_map[a] == hold_map[b]
-
-	return color_map[a] == color_map[b]
+	return ca == cb
 
 
 ## Extending push: gathers the sticky cluster starting at `start` AND shoves any
@@ -627,6 +687,11 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 					return []
 				if front_o != EMPTY and not group.has(front_o):
 					group.append(front_o)
+	# Head to head: nothing moves if a piston in the group faces back against
+	# the push (whatever line it's on).
+	for a in group:
+		if a != PLAYER and piston_map[a] == (d ^ 1):
+			return []
 	return group
 
 

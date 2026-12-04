@@ -32,9 +32,26 @@ static func box(bg: Color, radius := 10, border := Color.TRANSPARENT, border_w :
 	return s
 
 
+## Silkscreen (assets/fonts, SIL Open Font License), drawn crisp: no smoothing,
+## so it stays pixel-sharp like the art.
+static func font() -> FontFile:
+	var f: FontFile = load("res://assets/fonts/Silkscreen-Regular.ttf")
+	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	f.hinting = TextServer.HINTING_NONE
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return f
+
+
+## Silkscreen is drawn on an 8px grid, so text is only crisp at multiples of
+## 8. Every font size in the editor goes through this.
+static func px(size: int) -> int:
+	return maxi(8, 8 * roundi(size / 8.0))
+
+
 static func build() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 17
+	t.default_font = font()
+	t.default_font_size = 16
 	t.set_color("font_color", "Label", TEXT)
 
 	# Buttons
@@ -60,7 +77,7 @@ static func build() -> Theme:
 	t.set_color("caret_color", "LineEdit", ACCENT)
 	t.set_color("selection_color", "LineEdit", Color(ACCENT, 0.35))
 	t.set_color("font_placeholder_color", "LineEdit", FAINT)
-	t.set_font_size("font_size", "LineEdit", 18)
+	t.set_font_size("font_size", "LineEdit", 16)
 
 	# Dropdowns and menus
 	t.set_stylebox("panel", "PopupMenu", box(RAISED, 10, BORDER, 1, Vector4(6, 6, 6, 6)))
@@ -80,7 +97,7 @@ static func build() -> Theme:
 	# Tooltips
 	t.set_stylebox("panel", "TooltipPanel", box(Color("15141a"), 8, BORDER, 1, Vector4(10, 6, 10, 6)))
 	t.set_color("font_color", "TooltipLabel", TEXT)
-	t.set_font_size("font_size", "TooltipLabel", 15)
+	t.set_font_size("font_size", "TooltipLabel", 16)
 
 	# Scrollbars
 	var grab := box(Color(MUTED, 0.35), 4, Color.TRANSPARENT, 0, Vector4(4, 4, 4, 4))
