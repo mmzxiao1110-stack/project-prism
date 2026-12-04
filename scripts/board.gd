@@ -310,6 +310,7 @@ func _draw() -> void:
 	_draw_chain_glow()
 	if state.has_player():
 		_draw_player()
+		_draw_prism_over()
 	if edit_mode:
 		_draw_selection()
 		_draw_hover()
@@ -438,6 +439,29 @@ func _draw_prism(i: int, pos: Vector2) -> void:
 		draw_circle(center + Vector2(0, 6), TILE * 0.42, Color(0.75, 0.9, 1.0, 0.05 + 0.03 * sin(_time * 2.0)))
 	var sheet: Texture2D = PRISM_LIT if lit else PRISM_DARK
 	draw_texture_rect_region(sheet, Rect2(pos, Vector2(TILE, TILE)), Rect2(frame * TILE, 0, TILE, TILE))
+
+
+## The player walks onto the prism to win. The prism is drawn again on top of
+## the player, flaring brighter the closer they get, so the overlap is hidden
+## in light.
+func _draw_prism_over() -> void:
+	for i in state.hold_map.size():
+		if state.hold_map[i] != LevelState.PRISM:
+			continue
+		var pos: Vector2 = _vis[state.id_map[i]]
+		var d := (_vis_player - pos).length() / CELL
+		if d >= 1.0:
+			return
+		var near := 1.0 - d
+		var center := pos + Vector2(TILE, TILE) * 0.5
+		var hue := fmod(_time * 0.12, 1.0)
+		for k in 7:
+			var r := TILE * (0.4 + 0.16 * k) * (0.8 + 0.4 * near)
+			draw_circle(center, r, Color.from_hsv(fmod(hue + k * 0.08, 1.0), 0.2, 1.0, 0.16 * near))
+		_draw_prism(i, pos)
+		draw_rect(Rect2(pos, Vector2(TILE, TILE)), Color(1, 1, 1, 0.55 * near * near))
+		draw_circle(center, TILE * 0.3 * near, Color(1, 1, 1, 0.7 * near))
+		return
 
 
 func _draw_hover() -> void:

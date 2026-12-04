@@ -3,8 +3,8 @@ extends RefCounted
 ## Breadth-first solver for puzzle levels, using the real game rules
 ## (LevelState). Walking is free: a "move" is a push (from anywhere the player
 ## can walk to) or an E press. After every move the pistons run tick by tick
-## until they settle, and the level is won if the prism lights at any tick,
-## just like in the game.
+## until they settle. The level is won once the player can walk up to the
+## prism and step onto it.
 ##
 ##   solve(level)       -> {solvable, length, count, ends, path, states, capped}
 ##   essential(level)   -> per piece: does removing it change the puzzle?
@@ -31,7 +31,7 @@ static func _region(s: LevelState) -> PackedByteArray:
 		var c: Vector2i = stack.pop_back()
 		for d in DIRS:
 			var nb := c + d
-			if s.in_bounds(nb) and seen[s.idx(nb)] == 0 and not s.occupied(s.idx(nb)):
+			if s.in_bounds(nb) and seen[s.idx(nb)] == 0 and (not s.occupied(s.idx(nb)) or s.hold_map[s.idx(nb)] == LevelState.PRISM):
 				seen[s.idx(nb)] = 1
 				stack.append(nb)
 	return seen
@@ -54,25 +54,28 @@ static func _canonical(s: LevelState, region: PackedByteArray) -> void:
 
 
 ## Solves `level`. Returns a Dictionary (see the top of this file).
-## Runs the pistons tick by tick until nothing moves. True if the level is won
-## at any point along the way.
-static func _settle(s: LevelState) -> bool:
-	if s.is_won():
-		return true
+## Runs the pistons tick by tick until nothing moves.
+static func _settle(s: LevelState) -> void:
 	for round in LevelState.MAX_SETTLE_ROUNDS:
 		if not s.step_round():
-			return false
-		if s.is_won():
-			return true
-	return false
+			return
+
+
+## Can the player walk onto the prism?
+static func _touches(s: LevelState, region: PackedByteArray) -> bool:
+	var p := s.hold_map.find(LevelState.PRISM)
+	if p < 0:
+		return s.is_won()
+	return region[p] == 1
 
 
 static func solve(level: Dictionary, max_states := 40000, max_depth := 40) -> Dictionary:
 	var s := LevelState.from_level(level, false)
 	s.auto_settle = false
-	var won_at_start := _settle(s)
+	_settle(s)
 	var out := {"solvable": false, "length": -1, "count": 0, "ends": 0, "path": [], "states": 0, "capped": false}
 	var reg := _region(s)
+	var won_at_start := _touches(s, reg)
 	_canonical(s, reg)
 	if won_at_start:
 		out["solvable"] = true
@@ -148,21 +151,23 @@ static func _moves(s: LevelState, snap: Dictionary, region: PackedByteArray) -> 
 			if not s.in_bounds(t):
 				continue
 			s.restore(snap)
-			if not s.occupied(s.idx(t)):
-				continue
+			if not s.occupied(s.idx(t)) or s.hold_map[s.idx(t)] != LevelState.EMPTY:
+				continue  # nothing there, or a hold (the player can't push holds)
 			s.player = c
 			if not s.try_move(DIRS[d]):
 				continue
-			var won := _settle(s)
+			_settle(s)
 			var r := _region(s)
+			var won := _touches(s, r)
 			_canonical(s, r)
 			out.append([_key(s, r), "%s@%d,%d" % [DIR_LETTERS[d], c.x, c.y], s.snapshot(), won, r])
 	# E, from where the player stands
 	s.restore(snap)
 	var before := s.color_map.duplicate()
 	s.interact()
-	var won_e := _settle(s)
+	_settle(s)
 	var r2 := _region(s)
+	var won_e := _touches(s, r2)
 	if s.color_map != before or r2 != region:
 		_canonical(s, r2)
 		out.append([_key(s, r2), "E", s.snapshot(), won_e, r2])
