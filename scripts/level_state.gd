@@ -33,6 +33,11 @@ const HOLD_WILD := 100
 ## 201 left, 202 down, 203 up. They hold nothing; they pass a hold wire's
 ## signal one way, from the piece at their back to the piece at their front.
 const DIODE := 200
+## Gauges live in hold_map as GAUGE + direction (210-213). A gauge compares
+## the strength of the wire at its back (A) with the stronger of the wires at
+## its two sides (B), where a wire's strength is how many blocks its holds hold
+## in total. While A > B it turns on what's at its front, like a diode.
+const GAUGE := 210
 const EMPTY := -1
 const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
@@ -437,12 +442,41 @@ func _update_bedrock() -> void:
 ## This all settles instantly. A piston is active when the piece at its back
 ## is on: a hold in an on network, or an on diode pointing straight at it.
 var _net_on := PackedByteArray()
+## Diodes and gauges are both one-way links between wires.
 func is_diode(i: int) -> bool:
 	return hold_map[i] >= DIODE
 
 
+func is_gauge(i: int) -> bool:
+	return hold_map[i] >= GAUGE
+
+
 func diode_dir(i: int) -> int:
-	return hold_map[i] - DIODE
+	return (hold_map[i] - DIODE) % 10
+
+
+var _net_strength := PackedInt32Array()  # per cell: strength of the wire there (holds only)
+
+
+## How many blocks the wire on cell i holds in total (0 if it isn't a hold).
+func wire_strength(i: int) -> int:
+	if i < 0 or i >= _net_strength.size():
+		return 0
+	return _net_strength[i]
+
+
+## Is the gauge on cell i passing its signal (back stronger than both sides)?
+func gauge_passes(i: int) -> bool:
+	var d := diode_dir(i)
+	var c := cell(i)
+	var back := c - DIRS[d]
+	var a := wire_strength(idx(back)) if in_bounds(back) else 0
+	var b := 0
+	for sd in [2, 3] if d < 2 else [0, 1]:
+		var side: Vector2i = c + DIRS[sd]
+		if in_bounds(side):
+			b = maxi(b, wire_strength(idx(side)))
+	return a > b
 
 
 func _update_networks() -> void:
@@ -452,6 +486,7 @@ func _update_networks() -> void:
 	var net_id := _filled(n)
 	var nets: Array = []  # per network: [members]
 	var net_on: Array[bool] = []
+	_net_strength = _filled(n, 0)
 	for h in n:
 		if hold_map[h] == EMPTY or is_diode(h) or net_id[h] != EMPTY:
 			continue
@@ -475,6 +510,21 @@ func _update_networks() -> void:
 						members.append(q)
 		nets.append(members)
 		net_on.append(on)
+		# Strength: every block held by any hold in this wire, counted once.
+		var held := {}
+		for j in members:
+			var hc := hold_map[j]
+			var cj := cell(j)
+			for d in 4:
+				var c := cj + DIRS[d]
+				while in_bounds(c):
+					var q := idx(c)
+					if color_map[q] == EMPTY or not hold_takes(hc, color_map[q]):
+						break
+					held[q] = true
+					c += DIRS[d]
+		for j in members:
+			_net_strength[j] = held.size()
 	# Push the signal through diodes until nothing new turns on.
 	var diodes: Array[int] = []
 	for i in n:
@@ -488,14 +538,15 @@ func _update_networks() -> void:
 			if diode_on.has(i):
 				continue
 			var back := cell(i) - DIRS[diode_dir(i)]
-			if not in_bounds(back):
-				continue
-			var b := idx(back)
 			var lit := false
-			if hold_map[b] != EMPTY and not is_diode(b):
-				lit = net_on[net_id[b]]
-			elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
-				lit = diode_on.has(b)
+			if is_gauge(i):
+				lit = gauge_passes(i)
+			elif in_bounds(back):
+				var b := idx(back)
+				if hold_map[b] != EMPTY and not is_diode(b):
+					lit = net_on[net_id[b]]
+				elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
+					lit = diode_on.has(b)
 			if not lit:
 				continue
 			diode_on[i] = true
@@ -526,7 +577,7 @@ func diode_color(i: int) -> int:
 			return EMPTY
 		if not is_diode(b):
 			return hold_map[b]
-		if back + DIRS[diode_dir(b)] != cell(c):
+		if is_gauge(b) or back + DIRS[diode_dir(b)] != cell(c):
 			return EMPTY
 		c = b
 	return EMPTY

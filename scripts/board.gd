@@ -25,11 +25,25 @@ const BLOCK_TEX := {
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")
 ## Diodes, by direction (LevelState.DIRS order). Drawn in greyscale and tinted
 ## a little darker than the colour of the hold feeding them.
+const DIODE_BASE := preload("res://assets/blocks/diode_base.png")
+const DIODE_ARROW := [
+	preload("res://assets/blocks/diode_arrow_right.png"),
+	preload("res://assets/blocks/diode_arrow_left.png"),
+	preload("res://assets/blocks/diode_arrow_down.png"),
+	preload("res://assets/blocks/diode_arrow_up.png"),
+]
+## Editor icons: an unfed (cream) diode with its arrow.
 const DIODE_TEX := [
-	preload("res://assets/blocks/diode_right.png"),
-	preload("res://assets/blocks/diode_left.png"),
-	preload("res://assets/blocks/diode_down.png"),
-	preload("res://assets/blocks/diode_up.png"),
+	preload("res://assets/blocks/diode_icon_right.png"),
+	preload("res://assets/blocks/diode_icon_left.png"),
+	preload("res://assets/blocks/diode_icon_down.png"),
+	preload("res://assets/blocks/diode_icon_up.png"),
+]
+const GAUGE_TEX := [
+	preload("res://assets/blocks/gauge_right.png"),
+	preload("res://assets/blocks/gauge_left.png"),
+	preload("res://assets/blocks/gauge_down.png"),
+	preload("res://assets/blocks/gauge_up.png"),
 ]
 const DIODE_TINT := {
 	LevelState.EMPTY: Color8(206, 196, 172),       # nothing feeding it: cream
@@ -260,10 +274,14 @@ func _draw() -> void:
 			continue
 		if state.piston_map[i] != LevelState.EMPTY:
 			draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
+		elif state.hold_map[i] >= LevelState.GAUGE:
+			var lit := state.diode_on(i)
+			draw_texture(GAUGE_TEX[state.diode_dir(i)], _vis[id], Color(1.25, 1.25, 1.25) if lit else Color.WHITE)
 		elif state.hold_map[i] >= LevelState.DIODE:
 			var tint: Color = DIODE_TINT.get(state.diode_color(i), DIODE_TINT[LevelState.EMPTY])
 			tint = tint.darkened(0.15 if state.diode_on(i) else 0.45)
-			draw_texture(DIODE_TEX[state.diode_dir(i)], _vis[id], tint)
+			draw_texture(DIODE_BASE, _vis[id], tint)
+			draw_texture(DIODE_ARROW[state.diode_dir(i)], _vis[id])
 		elif state.hold_map[i] != LevelState.EMPTY:
 			draw_texture(HOLD_TEX[state.hold_map[i]], _vis[id])
 		else:

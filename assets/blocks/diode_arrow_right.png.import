@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmxcwkgnd8n1"
-path="res://.godot/imported/diode_down.png-e05a00818ec3cc470ddcace60a0f9943.ctex"
+uid="uid://bud448vy53vd1"
+path="res://.godot/imported/diode_arrow_right.png-acfdcf0408da394a839b99bed6e9a27b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/blocks/diode_down.png"
-dest_files=["res://.godot/imported/diode_down.png-e05a00818ec3cc470ddcace60a0f9943.ctex"]
+source_file="res://assets/blocks/diode_arrow_right.png"
+dest_files=["res://.godot/imported/diode_arrow_right.png-acfdcf0408da394a839b99bed6e9a27b.ctex"]
 
 [params]
 
