@@ -14,11 +14,14 @@ extends RefCounted
 ##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
 ##                                          # 0 right, 1 left, 2 down, 3 up
 ##     "sticky_pistons": true,              # optional, defaults to true
+##     "lamps_stick_grey": true,            # optional: lamps stick to grey blocks
 ##     "infinite": true,                    # optional: free roam, the board has no edges
 ##     "origin": [-3, 2],                   # optional: world cell of matrix cell [0][0]
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
 ## Colour numbers: 0 grey, 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange.
+## Block 7 is a lamp (null block): it never changes colour, and stops the
+## same-colour blobs touching it from changing (see LevelState).
 
 const LEVEL_DIR := "user://levels"
 const BUNDLED_DIR := "res://levels"   # puzzles that ship with the game
@@ -163,6 +166,8 @@ static func to_json(level: Dictionary) -> String:
 		lines.append('\t"%s": %d,' % [key, int(level[key])])
 	if not bool(level.get("sticky_pistons", true)):
 		lines.append('\t"sticky_pistons": false,')
+	if not bool(level.get("lamps_stick_grey", true)):
+		lines.append('\t"lamps_stick_grey": false,')
 	if bool(level.get("infinite", false)):
 		lines.append('\t"infinite": true,')
 	var org: Array = level.get("origin", [0, 0])
@@ -203,6 +208,8 @@ static func from_json(text: String) -> Dictionary:
 	var level := create(w, h, clampi(int(data.get("colors", 3)), 1, LevelState.MAX_COLORS))
 	level["name"] = str(data.get("name", "Untitled"))
 	level["sticky_pistons"] = bool(data.get("sticky_pistons", true))
+	if not bool(data.get("lamps_stick_grey", true)):
+		level["lamps_stick_grey"] = false
 	if roam:
 		level["infinite"] = true
 	var org = data.get("origin", [0, 0])
