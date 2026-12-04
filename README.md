@@ -23,8 +23,8 @@ Every level has **one Prism**, **exactly one solution** (the order of independen
 
 | Map | Theme | New pieces | Levels |
 | --- | --- | --- | --- |
-| **Dream** | `dream` sky | blocks, holds, E, black blocks, then lamps | First Light, Holding, Red, Bring It Home, Two Tides, In a Row, Bedrock, Still Water, Undertow, Deep Sleep |
-| **Farewell** | `farewell` sky | pistons, then gauges | Out of Reach, Pulled Back, Passing On, Weight, Lighter, Tipping Point, Last Light |
+| **Dream** | `dream` sky | blocks, holds, E, black blocks, lamps | Sleepwalk, Undertow |
+| **Farewell** | `farewell` sky | pistons, gauges | Last Light, Leaving |
 
 Maps and their layouts live in `levels/campaign/maps.json`; the levels in `levels/campaign/dream/` and `levels/campaign/farewell/`, each with its solution stored in the file.
 
