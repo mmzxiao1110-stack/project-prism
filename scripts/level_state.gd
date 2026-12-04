@@ -33,6 +33,11 @@ const HOLD_WILD := 100
 ## 201 left, 202 down, 203 up. They hold nothing; they pass a hold wire's
 ## signal one way, from the piece at their back to the piece at their front.
 const DIODE := 200
+## Gauges live in hold_map as GAUGE + direction (210-213). A gauge compares
+## the strength of the wire at its back (A) with the stronger of the wires at
+## its two sides (B), where a wire's strength is how many blocks its holds hold
+## in total. While A > B it turns on what's at its front, like a diode.
+const GAUGE := 210
 const EMPTY := -1
 const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
@@ -256,9 +261,9 @@ func try_move(dir: Vector2i) -> bool:
 	_stage = 0
 	var pushed := occupied(idx(target))
 	if pushed:
-		# The player pushes like an extending piston: the whole sticky group,
-		# plus anything in its way. A piston facing back at the push wins.
-		var group := _push_cluster(idx(target), d, NO_SKIP)
+		# The player ignores stickiness: it pushes the piece in front of it,
+		# plus any pieces lined up straight ahead of that one.
+		var group := _push_group(idx(target), d, false)
 		if group.is_empty():
 			return false
 		_move_group(group, d)
@@ -437,12 +442,41 @@ func _update_bedrock() -> void:
 ## This all settles instantly. A piston is active when the piece at its back
 ## is on: a hold in an on network, or an on diode pointing straight at it.
 var _net_on := PackedByteArray()
+## Diodes and gauges are both one-way links between wires.
 func is_diode(i: int) -> bool:
 	return hold_map[i] >= DIODE
 
 
+func is_gauge(i: int) -> bool:
+	return hold_map[i] >= GAUGE
+
+
 func diode_dir(i: int) -> int:
-	return hold_map[i] - DIODE
+	return (hold_map[i] - DIODE) % 10
+
+
+var _net_strength := PackedInt32Array()  # per cell: strength of the wire there (holds only)
+
+
+## How many blocks the wire on cell i holds in total (0 if it isn't a hold).
+func wire_strength(i: int) -> int:
+	if i < 0 or i >= _net_strength.size():
+		return 0
+	return _net_strength[i]
+
+
+## Is the gauge on cell i passing its signal (back stronger than both sides)?
+func gauge_passes(i: int) -> bool:
+	var d := diode_dir(i)
+	var c := cell(i)
+	var back := c - DIRS[d]
+	var a := wire_strength(idx(back)) if in_bounds(back) else 0
+	var b := 0
+	for sd in [2, 3] if d < 2 else [0, 1]:
+		var side: Vector2i = c + DIRS[sd]
+		if in_bounds(side):
+			b = maxi(b, wire_strength(idx(side)))
+	return a > b
 
 
 func _update_networks() -> void:
@@ -452,6 +486,7 @@ func _update_networks() -> void:
 	var net_id := _filled(n)
 	var nets: Array = []  # per network: [members]
 	var net_on: Array[bool] = []
+	_net_strength = _filled(n, 0)
 	for h in n:
 		if hold_map[h] == EMPTY or is_diode(h) or net_id[h] != EMPTY:
 			continue
@@ -475,6 +510,21 @@ func _update_networks() -> void:
 						members.append(q)
 		nets.append(members)
 		net_on.append(on)
+		# Strength: every block held by any hold in this wire, counted once.
+		var held := {}
+		for j in members:
+			var hc := hold_map[j]
+			var cj := cell(j)
+			for d in 4:
+				var c := cj + DIRS[d]
+				while in_bounds(c):
+					var q := idx(c)
+					if color_map[q] == EMPTY or not hold_takes(hc, color_map[q]):
+						break
+					held[q] = true
+					c += DIRS[d]
+		for j in members:
+			_net_strength[j] = held.size()
 	# Push the signal through diodes until nothing new turns on.
 	var diodes: Array[int] = []
 	for i in n:
@@ -488,14 +538,15 @@ func _update_networks() -> void:
 			if diode_on.has(i):
 				continue
 			var back := cell(i) - DIRS[diode_dir(i)]
-			if not in_bounds(back):
-				continue
-			var b := idx(back)
 			var lit := false
-			if hold_map[b] != EMPTY and not is_diode(b):
-				lit = net_on[net_id[b]]
-			elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
-				lit = diode_on.has(b)
+			if is_gauge(i):
+				lit = gauge_passes(i)
+			elif in_bounds(back):
+				var b := idx(back)
+				if hold_map[b] != EMPTY and not is_diode(b):
+					lit = net_on[net_id[b]]
+				elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
+					lit = diode_on.has(b)
 			if not lit:
 				continue
 			diode_on[i] = true
@@ -526,7 +577,7 @@ func diode_color(i: int) -> int:
 			return EMPTY
 		if not is_diode(b):
 			return hold_map[b]
-		if back + DIRS[diode_dir(b)] != cell(c):
+		if is_gauge(b) or back + DIRS[diode_dir(b)] != cell(c):
 			return EMPTY
 		c = b
 	return EMPTY
@@ -608,12 +659,17 @@ func step_round() -> bool:
 
 ## One settle round. A piston that something moved onto, or that was pushed
 ## away earlier in the round, skips it. Returns true if any piston changed.
+var _extending_now := {}  # pistons extending this tick (see head to head)
 func _tick_pistons() -> bool:
 	var changed := false
 	var plans := []
+	_extending_now.clear()
 	for i in piston_map.size():
 		if piston_map[i] != EMPTY:
-			plans.append([i, piston_active(i)])
+			var on := piston_active(i)
+			plans.append([i, on])
+			if on and not is_extended(i):
+				_extending_now[i] = true
 	_moved_into.clear()
 	for plan in plans:
 		var base: int = plan[0]
@@ -650,6 +706,7 @@ func _tick_pistons() -> bool:
 					if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
 						_move_group(group, d ^ 1)  # sticky: the cluster comes back with the head
 			changed = true
+	_extending_now.clear()
 	return changed
 
 
@@ -769,10 +826,12 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 					return []
 				if front_o != EMPTY and not group.has(front_o):
 					group.append(front_o)
-	# Head to head: nothing moves if a piston in the group faces back against
-	# the push (whatever line it's on).
+	# Head to head: two pistons firing against each other in the same tick
+	# cancel out. Nothing moves if the group holds a piston that faces back
+	# against this push and is extending right now (at any height). A piston
+	# standing still is pushed like anything else.
 	for a in group:
-		if a != PLAYER and piston_map[a] == (d ^ 1):
+		if a != PLAYER and piston_map[a] == (d ^ 1) and _extending_now.has(a):
 			return []
 	return group
 
