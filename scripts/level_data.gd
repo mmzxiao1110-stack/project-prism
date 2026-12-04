@@ -104,6 +104,55 @@ static func grown(level: Dictionary, left: int, top: int, right: int, bottom: in
 	return out
 
 
+## The smallest rectangle [x, y, w, h] holding every block, hold, piston and
+## the player, or [] if the level is empty.
+static func content_rect(level: Dictionary) -> Array:
+	var x0 := 1 << 30
+	var y0 := 1 << 30
+	var x1 := -1
+	var y1 := -1
+	for key in ["blocks", "holds", "pistons"]:
+		var rows: Array = level.get(key, [])
+		for y in rows.size():
+			for x in rows[y].size():
+				if int(rows[y][x]) != -1:
+					x0 = mini(x0, x); y0 = mini(y0, y); x1 = maxi(x1, x); y1 = maxi(y1, y)
+	var p: Array = level["player"]
+	if int(p[0]) >= 0 and int(p[1]) >= 0:
+		x0 = mini(x0, int(p[0])); y0 = mini(y0, int(p[1]))
+		x1 = maxi(x1, int(p[0])); y1 = maxi(y1, int(p[1]))
+	if x1 < 0:
+		return []
+	return [x0, y0, x1 - x0 + 1, y1 - y0 + 1]
+
+
+## A copy of `level` cut down to the w × h cells starting at (x, y).
+## Anything outside is dropped; the origin moves so the rest stays put.
+static func cropped(level: Dictionary, x: int, y: int, w: int, h: int) -> Dictionary:
+	var out := copy(level)
+	var lw := int(level["width"])
+	var lh := int(level["height"])
+	out["width"] = w
+	out["height"] = h
+	for key in ["blocks", "holds", "pistons"]:
+		var m := matrix(w, h, -1)
+		var old: Array = level.get(key, matrix(lw, lh, -1))
+		for yy in h:
+			for xx in w:
+				var sx := xx + x
+				var sy := yy + y
+				if sx >= 0 and sy >= 0 and sx < lw and sy < lh:
+					m[yy][xx] = old[sy][sx]
+		out[key] = m
+	var p: Array = level["player"]
+	var px := int(p[0]) - x
+	var py := int(p[1]) - y
+	out["player"] = [px, py] if int(p[0]) >= 0 and px >= 0 and py >= 0 and px < w and py < h else [-1, -1]
+	var org: Array = level.get("origin", [0, 0])
+	out["origin"] = [int(org[0]) + x, int(org[1]) + y]
+	return out
+
+
 # ------------------------------------------------------------------- JSON
 
 ## Pretty JSON with each matrix row on one line, so saved files are readable.
@@ -143,6 +192,10 @@ static func from_json(text: String) -> Dictionary:
 	if typeof(data) != TYPE_DICTIONARY:
 		return {}
 	var roam := bool(data.get("infinite", false))
+	# A board bigger than a fixed level can be came from free roam: load it as
+	# free roam instead of cutting off everything past MAX_W × MAX_H.
+	if int(data.get("width", 0)) > MAX_W or int(data.get("height", 0)) > MAX_H:
+		roam = true
 	var w := clampi(int(data.get("width", 0)), MIN_W, MAX_ROAM if roam else MAX_W)
 	var h := clampi(int(data.get("height", 0)), MIN_H, MAX_ROAM if roam else MAX_H)
 	if not data.has("blocks") or not data.has("holds"):
