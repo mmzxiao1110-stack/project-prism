@@ -128,10 +128,13 @@ var _piston_clock := 0.0
 func _process(delta: float) -> void:
 	_game_time += delta
 	if mode == Mode.PLAY and play_state:
+		if not _autoplay_queue.is_empty():
+			_autoplay_tick(delta)
 		_piston_clock += delta
 		while _piston_clock >= PISTON_TICK:
 			_piston_clock -= PISTON_TICK
 			if play_state.step_round():
+				_last_piston_change = _game_time
 				_ticks_since += 1
 				board.on_state_changed(false)
 				_update_status()
@@ -1019,17 +1022,93 @@ func play_undo_action() -> void:
 
 
 ## Plays the level's stored solution from the start, one step at a time.
+## Solutions are either plain keys ("RRUE") or space-separated steps:
+## "R@3,2" walks to (3,2) and pushes right, "E@1,4" walks there and presses E,
+## "~3" waits 3 piston ticks.
+var _autoplay_queue: Array = []
+var _last_piston_change := -100.0  # when a piston last moved (autoplay waits for them to settle)
+var _autoplay_wait := 0.0
 func toggle_solution() -> void:
-	if _autoplay and _autoplay.is_running():
+	if not _autoplay_queue.is_empty() or (_autoplay and _autoplay.is_running()):
 		_stop_autoplay()
 		return
+	var sol := str(level.get("solution", ""))
 	_set_mode(Mode.PLAY)
 	solution_btn.text = "Stop solution"
+	if sol.contains(" ") or sol.contains("@"):
+		_autoplay_queue = Array(sol.split(" ", false))
+		_autoplay_wait = 0.4
+		return
 	_autoplay = create_tween()
-	for k in str(level.get("solution", "")):
+	for k in sol:
 		_autoplay.tween_interval(0.36 if k == "E" else 0.17)
 		_autoplay.tween_callback(_autoplay_step.bind(k))
 	_autoplay.tween_callback(func(): solution_btn.text = "Show solution")
+
+
+## One step of a space-separated solution (see toggle_solution).
+func _autoplay_tick(delta: float) -> void:
+	_autoplay_wait -= delta
+	if _autoplay_wait > 0.0 or _autoplay_queue.is_empty():
+		return
+	if _game_time - _last_piston_change < PISTON_TICK * 1.6:
+		return  # the solver's moves assume the pistons have come to rest
+	var tok: String = _autoplay_queue[0]
+	if tok.begins_with("~"):
+		_autoplay_queue.pop_front()
+		_autoplay_wait = PISTON_TICK * int(tok.substr(1))
+	elif tok.contains("@"):
+		var xy := tok.substr(tok.find("@") + 1).split(",")
+		var at := Vector2i(int(xy[0]), int(xy[1]))
+		if play_state.player != at:
+			var step := _walk_step(at)
+			if step == Vector2i.ZERO:
+				_autoplay_wait = PISTON_TICK  # blocked for now (pistons moving): try again soon
+				return
+			_play_move(step)
+			_autoplay_wait = 0.13
+			return
+		_autoplay_queue.pop_front()
+		_autoplay_step(tok.substr(0, 1))
+		_autoplay_wait = 0.5
+	else:
+		_autoplay_queue.pop_front()
+		_autoplay_step(tok)
+		_autoplay_wait = 0.36 if tok == "E" else 0.17
+	if _autoplay_queue.is_empty():
+		_finish_autoplay_walk()
+
+
+## After the last step: walk onto the prism, if it can be reached.
+func _finish_autoplay_walk() -> void:
+	var p := play_state.hold_map.find(LevelState.PRISM)
+	if p >= 0 and not won:
+		_autoplay_queue.append("W@%d,%d" % [play_state.cell(p).x, play_state.cell(p).y])
+	else:
+		solution_btn.text = "Show solution"
+
+
+## First step of a shortest walk to `to` (through empty cells; the prism
+## counts as walkable), or ZERO if it can't be reached.
+func _walk_step(to: Vector2i) -> Vector2i:
+	var s := play_state
+	var prev := {s.player: s.player}
+	var q: Array[Vector2i] = [s.player]
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		if c == to:
+			break
+		for d in LevelState.DIRS:
+			var n: Vector2i = c + d
+			if s.in_bounds(n) and not prev.has(n) and (not s.occupied(s.idx(n)) or s.hold_map[s.idx(n)] == LevelState.PRISM):
+				prev[n] = c
+				q.append(n)
+	if not prev.has(to):
+		return Vector2i.ZERO
+	var c2 := to
+	while prev[c2] != s.player:
+		c2 = prev[c2]
+	return c2 - s.player
 
 
 func _autoplay_step(k: String) -> void:
@@ -1042,6 +1121,7 @@ func _autoplay_step(k: String) -> void:
 
 
 func _stop_autoplay() -> void:
+	_autoplay_queue.clear()
 	if _autoplay:
 		_autoplay.kill()
 		_autoplay = null
@@ -1327,7 +1407,7 @@ func _fill_goal_display() -> void:
 func open_levels() -> void:
 	_clear(open_list)
 	var any_bundled := false
-	for section in [["PUZZLES", ""], ["LOGIC GATES  ·  play, then Show solution to tick the clock", "gates"]]:
+	for section in [["PUZZLES", ""], ["MECHANICS  ·  one trick each", "mechanics"], ["LAB  ·  hard levels", "lab"], ["LOGIC GATES  ·  play, then Show solution to tick the clock", "gates"]]:
 		var bundled := LevelData.list_bundled(section[1])
 		if bundled.is_empty():
 			continue

@@ -501,11 +501,13 @@ static bool tick(S &s) {
 	return changed;
 }
 
+static bool g_unstable = false;  // a settle never came to rest (a piston clock)
 static void settle(S &s) {
 	for (int r = 0; r < MAX_SETTLE; r++) {
 		if (!tick(s)) return;
 		update_locks(s);
 	}
+	g_unstable = true;
 }
 
 static bool try_push(S &s, int d) {
@@ -643,7 +645,7 @@ static void canonical(S &s, const vector<char> &reg) {
 	if (f >= 0) { s.px = f % s.w; s.py = f / s.w; }
 }
 
-struct Result { bool solvable = false; int length = -1; int count = 0; int ends = 0; bool capped = false; vector<string> path; size_t states = 0; };
+struct Result { bool solvable = false; int length = -1; int count = 0; int ends = 0; bool capped = false; bool unstable = false; vector<string> path; size_t states = 0; };
 // move: d * 100000 + cell for a push from `cell`, -1 - cell for E pressed on `cell`, START_MOVE for the start
 static const int START_MOVE = -1000000000;
 struct Node { int depth; int count; uint64_t parent; int move; uint64_t board; };
@@ -696,7 +698,17 @@ struct NodeMap {
 };
 static inline uint64_t nz(uint64_t k) { return k ? k : 1; }
 
+static Result solve_inner(const S &lv, size_t max_states, int max_depth);
 static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40) {
+	bool outer = g_unstable;
+	g_unstable = false;
+	Result r = solve_inner(lv, max_states, max_depth);
+	r.unstable = g_unstable;
+	g_unstable = outer || g_unstable;
+	return r;
+}
+
+static Result solve_inner(const S &lv, size_t max_states, int max_depth) {
 	Result res;
 	S s = make_state(lv);
 	vector<char> reg = region(s);
@@ -802,7 +814,7 @@ static int inessential(const S &lv, const Result &base, size_t max_states) {
 		S l = lv;
 		l.blk[i] = EMPTY; l.hold[i] = EMPTY; l.pis[i] = EMPTY;
 		Result r = solve(l, max_states, base.length + 2);
-		if (r.solvable && r.ends == 1 && r.path == base.path) bad++;
+		if (r.capped || (r.solvable && r.ends == 1 && r.path == base.path)) bad++;  // capped: not sure, so not proven essential
 	}
 	return bad;
 }
@@ -863,9 +875,9 @@ struct Kind {
 };
 
 static Kind kind_of(const string &k) {
-	if (k == "dream") return {{RED, BLUE, BLACK, BLACK, BLACK, LAMP, NUL}, {WILD, OFF, RED, BLUE}, false, false};
-	if (k == "farewell") return {{RED, BLUE, BLACK, BLACK, BLACK}, {WILD, OFF, RED, BLUE}, true, true};
-	return {{RED, BLUE, BLACK}, {WILD, RED, BLUE}, true, false};  // "piston"
+	// No gauges or diodes. Blocks: red, blue, grey, black, power (LAMP), null.
+	if (k == "dream") return {{RED, BLUE, RED, BLUE, OFF, BLACK, BLACK, LAMP, LAMP, NUL}, {WILD, OFF, RED, BLUE}, false, false};
+	return {{RED, BLUE, RED, BLUE, OFF, BLACK, BLACK, LAMP, LAMP, NUL}, {WILD, OFF, RED, BLUE}, true, false};  // "farewell", "mine"
 }
 
 static vector<int> empty_cells(const S &s) {
@@ -883,6 +895,35 @@ static vector<int> piece_cells_list(const S &s) {
 
 static int count_if_pis(const S &s) { int k = 0; for (int v : s.pis) if (v != EMPTY) k++; return k; }
 static int count_gauges(const S &s) { int k = 0; for (int v : s.hold) if (is_gauge(v)) k++; return k; }
+
+// A piston that E can switch: hold behind it, a red/blue block on the hold,
+// and a power block touching that block. Returns false if it doesn't fit.
+static bool add_station(S &m) {
+	vector<int> emp = empty_cells(m);
+	if (emp.size() < 4) return false;
+	for (int tries = 0; tries < 30; tries++) {
+		int c = emp[rnd(0, emp.size() - 1)], d = rnd(0, 3);
+		int bx = c % m.w - DX[d], by = c / m.w - DY[d];
+		if (!m.inb(bx, by)) continue;
+		int b = m.idx(bx, by);
+		if (m.occ(b) || m.pis[b] != EMPTY || (bx == m.px && by == m.py)) continue;
+		int sd = rnd(0, 3), kx = bx + DX[sd], ky = by + DY[sd];
+		if (!m.inb(kx, ky)) continue;
+		int k = m.idx(kx, ky);
+		if (k == c || m.occ(k) || m.pis[k] != EMPTY || (kx == m.px && ky == m.py)) continue;
+		int pd = rnd(0, 3), qx = kx + DX[pd], qy = ky + DY[pd];
+		if (!m.inb(qx, qy)) continue;
+		int q = m.idx(qx, qy);
+		if (q == b || q == c || m.occ(q) || m.pis[q] != EMPTY || (qx == m.px && qy == m.py)) continue;
+		int col = rnd(1, 2);
+		m.pis[c] = d;
+		m.hold[b] = rnd(0, 2) ? col : WILD;
+		m.blk[k] = rnd(0, 3) ? col : 3 - col;
+		m.blk[q] = LAMP;
+		return true;
+	}
+	return false;
+}
 
 static S mutate(const S &src, const Kind &kd, int max_pieces) {
 	S m = src;
@@ -909,6 +950,8 @@ static S mutate(const S &src, const Kind &kd, int max_pieces) {
 		if (t <= 2 || (!kd.pistons && !kd.gauges)) m.hold[e] = kd.holds[rnd(0, kd.holds.size() - 1)];
 		else if (t <= 4 && kd.pistons) m.pis[e] = rnd(0, 3);
 		else if (kd.gauges) m.hold[e] = GAUGE + rnd(0, 3);
+	} else if (op == 7 && kd.pistons && (int)pcs.size() + 4 <= max_pieces && rnd(0, 2) == 0) {
+		add_station(m);
 	} else if (op >= 7 && pcs.size() > 3) {   // remove a piece (not the prism)
 		int a = pcs[rnd(0, pcs.size() - 1)];
 		if (m.hold[a] != PRISM) { m.blk[a] = EMPTY; m.hold[a] = EMPTY; m.pis[a] = EMPTY; }
@@ -960,6 +1003,7 @@ static S backwards_seed(const string &kind, const Kind &kd, int max_pieces, int 
 		else s.blk[c] = kd.blocks[rnd(0, kd.blocks.size() - 1)];
 		i++;
 	}
+	if (kd.pistons) { int st = rnd(1, 2); for (int i = 0; i < st; i++) add_station(s); }
 	// Walk backwards: from the touching state, undo pushes (pull pieces back).
 	S cur = s;
 	int best_len = 0;
@@ -1002,7 +1046,7 @@ static int real_moves(const vector<string> &path) {
 	int k = 0, lx = -99, ly = -99;
 	char ld = 0;
 	for (auto &m : path) {
-		if (m == "E") { k++; ld = 'E'; continue; }
+		if (m[0] == 'E') { k++; ld = 'E'; continue; }
 		char d = m[0];
 		int x, y;
 		sscanf(m.c_str() + 2, "%d,%d", &x, &y);
@@ -1013,6 +1057,30 @@ static int real_moves(const vector<string> &path) {
 	return k;
 }
 
+// Replays a solution and counts the interesting things in it: E presses,
+// pistons firing, the player shoved by a piston, the prism moved by one.
+struct Feats { int e = 0, fires = 0, shoved = 0, prism = 0, chain = 0; };
+static Feats features(const S &lv, const vector<string> &path) {
+	Feats f;
+	S s = make_state(lv);
+	int prism0 = -1;
+	for (int i = 0; i < s.w * s.h; i++) if (s.hold[i] == PRISM) prism0 = i;
+	for (auto &m : path) {
+		int x, y;
+		sscanf(m.c_str() + 2, "%d,%d", &x, &y);
+		s.px = x; s.py = y;
+		if (m[0] == 'E') { f.e++; press_e(s); }
+		else try_push(s, (int)(strchr(DL, m[0]) - DL));
+		int rounds = 0, p0x = s.px, p0y = s.py;
+		for (int r = 0; r < MAX_SETTLE; r++) { if (!tick(s)) break; update_locks(s); rounds++; }
+		if (rounds) f.fires++;
+		if (rounds >= 3) f.chain++;
+		if (s.px != p0x || s.py != p0y) f.shoved++;
+	}
+	for (int i = 0; i < s.w * s.h; i++) if (s.hold[i] == PRISM && i != prism0) f.prism = 1;
+	return f;
+}
+
 static void search(const string &mode, const string &kind, double seconds, int min_len, int max_pieces) {
 	Kind kd = kind_of(kind);
 	auto t0 = chrono::steady_clock::now();
@@ -1021,29 +1089,44 @@ static void search(const string &mode, const string &kind, double seconds, int m
 	long kept = 0, restarts = 0;
 	while (elapsed() < seconds) {
 		restarts++;
-		S cur = mode == "back" ? backwards_seed(kind, kd, max_pieces, 40) : S();
-		if (mode != "back") {
+		S cur = (mode == "back" || mode == "mine") ? backwards_seed(kind, kd, max_pieces, 40) : S();
+		if (mode != "back" && mode != "mine") {
 			cur = backwards_seed(kind, kd, max_pieces, 0);
 		}
 		if (!kind_ok(cur, kind)) continue;
 		Result cr = solve(cur, CAP, 40);
-		if (!cr.solvable || cr.capped) continue;
+		if (!cr.solvable || cr.capped || cr.unstable) continue;
 		auto score = [&](const S &lv, const Result &r, int ine) {
 			double sc = real_moves(r.path) * 10.0 + r.length * 2.0 + min<double>(r.states, 40000) / 4000.0;
+			if (r.solvable) {
+				// steer towards solutions that use the machinery
+				Feats f = features(lv, r.path);
+				sc += min(f.e, 3) * 8 + min(f.fires, 4) * 8 + f.shoved * 12 + f.prism * 12 + f.chain * 10;
+			}
 			if (r.ends == 1) sc += 30;
 			sc -= piece_count(lv) * 1.5;
 			sc -= ine >= 0 ? ine * 10.0 : 15.0;
 			return sc;
 		};
 		double cs = score(cur, cr, -1);
-		for (int it = 0; it < 400 && elapsed() < seconds; it++) {
+		int iters = mode == "mine" ? 250 : 400;
+		for (int it = 0; it < iters && elapsed() < seconds; it++) {
 			S nx = mutate(cur, kd, max_pieces);
 			if (!kind_ok(nx, kind)) continue;
 			Result nr = solve(nx, CAP, 40);
-			if (!nr.solvable || nr.capped) continue;
+			if (!nr.solvable || nr.capped || nr.unstable) continue;
 			bool cand = nr.ends == 1 && real_moves(nr.path) >= min_len;
 			int ine = cand ? inessential(nx, nr, CAP) : -1;
 			double ns = score(nx, nr, ine);
+			if (mode == "mine" && cand && ine == 0) {
+				// Mining: keep every valid level, not just the best ones.
+				string k = board_key(make_state(nx)) + to_string(nx.px) + "," + to_string(nx.py);
+				if (printed.insert(k).second) {
+					kept++;
+					printf("%s\n", to_json(nx, nr, kind).c_str());
+					fflush(stdout);
+				}
+			}
 			if (ns >= cs) {
 				cur = nx; cr = nr; cs = ns;
 				if (cand && ine == 0) {
@@ -1091,7 +1174,7 @@ int main(int argc, char **argv) {
 		printf("\n");
 		return 0;
 	}
-	if (argc >= 7 && (string(argv[1]) == "climb" || string(argv[1]) == "back")) {
+	if (argc >= 7 && (string(argv[1]) == "climb" || string(argv[1]) == "back" || string(argv[1]) == "mine")) {
 		rng.seed(atoi(argv[3]));
 		if (argc >= 11) { W_MIN = atoi(argv[7]); W_MAX = atoi(argv[8]); H_MIN = atoi(argv[9]); H_MAX = atoi(argv[10]); }
 		if (argc >= 12) CAP = atol(argv[11]);
