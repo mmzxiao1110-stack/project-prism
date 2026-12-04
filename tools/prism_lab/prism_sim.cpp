@@ -1068,6 +1068,7 @@ int main(int argc, char **argv) {
 		printf("%d %d %d %d", r.solvable ? 1 : 0, r.length, r.count, r.ends);
 		for (auto &m : r.path) printf(" %s", m.c_str());
 		printf("\n");
+		fprintf(stderr, "states %zu%s\n", r.states, r.capped ? " (hit the search limit)" : "");
 		return 0;
 	}
 	if (argc >= 2 && string(argv[1]) == "check") {
