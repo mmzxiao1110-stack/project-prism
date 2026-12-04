@@ -1,7 +1,7 @@
 # Project Prism
 
 A dreamy, colour-cycling block puzzle game with a built-in level editor, made with **Godot 4.7.2**.
-Open the folder in Godot and press F5: the game opens on its title screen.
+Open the folder in Godot and press F5: it opens in the level editor. The title screen and maps are switched off for now (`scenes/game.tscn` still exists; set it back as the main scene to use it).
 
 ## The game
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
@@ -63,7 +63,7 @@ Maps and their layouts live in `levels/campaign/maps.json`. The maps have no lev
 | R | Restart (undoable) |
 | Esc | Back to the editor |
 
-The editor is under **Level editor** on the title screen; its **Game** button goes back.
+The editor is where the app starts. Its **Game** button is hidden while the game menu is off.
 
 **Free roam.** Turn on *Free roam (no edges)* in the Rules card and the board has no edges. Paint anywhere and the level grows to fit. In play, the board grows whenever anything gets near its edge, so you, pistons and pushed blocks can travel forever. Free-roam levels save an `"infinite": true` flag and an `"origin"`, the world position of the top-left cell.
 
