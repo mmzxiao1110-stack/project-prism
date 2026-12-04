@@ -1621,15 +1621,15 @@ func _build_right_panel(root: Control) -> void:
 	sticky_toggle.toggled.connect(_on_sticky_toggled)
 	rules_card.add_child(sticky_toggle)
 	lamp_grey_toggle = CheckButton.new()
-	lamp_grey_toggle.text = "Power/null blocks stick to grey"
-	lamp_grey_toggle.tooltip_text = "Power and null blocks always stick to a piston's front face; this also makes them stick to grey blocks"
+	lamp_grey_toggle.text = "Stick to grey"
+	lamp_grey_toggle.tooltip_text = "Power and null blocks stick to grey. They always stick to a piston's front face; this also makes them stick to grey blocks"
 	lamp_grey_toggle.button_pressed = true
 	lamp_grey_toggle.focus_mode = Control.FOCUS_NONE
 	lamp_grey_toggle.toggled.connect(_on_lamp_grey_toggled)
 	rules_card.add_child(lamp_grey_toggle)
 	player_sticky_toggle = CheckButton.new()
-	player_sticky_toggle.text = "Player obeys sticky (colours)"
-	player_sticky_toggle.tooltip_text = "When you push a red or blue block, its whole same-colour blob comes along"
+	player_sticky_toggle.text = "Player sticky"
+	player_sticky_toggle.tooltip_text = "The player obeys sticky laws for coloured blocks: when you push a red or blue block, its whole same-colour blob comes along"
 	player_sticky_toggle.focus_mode = Control.FOCUS_NONE
 	player_sticky_toggle.toggled.connect(_on_player_sticky_toggled)
 	rules_card.add_child(player_sticky_toggle)
