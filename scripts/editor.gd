@@ -63,6 +63,7 @@ var width_value: Label
 var height_value: Label
 var sticky_toggle: CheckButton
 var lamp_grey_toggle: CheckButton
+var player_sticky_toggle: CheckButton
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _diode_dir := 0           # direction of the diode brush (Q / E turn it)
@@ -152,6 +153,8 @@ func _level_changed(autosave := true) -> void:
 		sticky_toggle.set_pressed_no_signal(bool(level.get("sticky_pistons", true)))
 	if lamp_grey_toggle:
 		lamp_grey_toggle.set_pressed_no_signal(bool(level.get("lamps_stick_grey", true)))
+	if player_sticky_toggle:
+		player_sticky_toggle.set_pressed_no_signal(bool(level.get("player_sticky", false)))
 	if roam_toggle:
 		roam_toggle.set_pressed_no_signal(bool(level.get("infinite", false)))
 	_clamp_selection()
@@ -379,6 +382,17 @@ func _on_lamp_grey_toggled(on: bool) -> void:
 		level.erase("lamps_stick_grey")
 	else:
 		level["lamps_stick_grey"] = false
+	_level_changed()
+
+
+func _on_player_sticky_toggled(on: bool) -> void:
+	if bool(level.get("player_sticky", false)) == on:
+		return
+	_push_undo()
+	if on:
+		level["player_sticky"] = true
+	else:
+		level.erase("player_sticky")
 	_level_changed()
 
 
@@ -817,8 +831,10 @@ func _rebuild_tools() -> void:
 	for c in n + 1:
 		tools.append({"kind": "block", "color": c, "name": "%s block" % LevelState.COLOR_NAMES[c],
 			"key": str(c + 1), "tex": Board.BLOCK_TEX[c]})
-	tools.append({"kind": "block", "color": LevelState.LAMP, "name": "Lamp (null block)", "key": "N",
-		"tex": Board.BLOCK_TEX[LevelState.LAMP]})
+	tools.append({"kind": "block", "color": LevelState.POWER, "name": "Power block", "key": "N",
+		"tex": Board.BLOCK_TEX[LevelState.POWER]})
+	tools.append({"kind": "block", "color": LevelState.NULL_BLOCK, "name": "Null block", "key": "M",
+		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK]})
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
 		"tex": Board.BLOCK_TEX[LevelState.BLACK]})
 	for c in n + 1:
@@ -1093,7 +1109,9 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 		KEY_I:
 			_select_tool_by("piston", -1)
 		KEY_N:
-			_select_tool_by("block", LevelState.LAMP)
+			_select_tool_by("block", LevelState.POWER)
+		KEY_M:
+			_select_tool_by("block", LevelState.NULL_BLOCK)
 		KEY_B:
 			_select_tool_by("block", LevelState.BLACK)
 		KEY_D:
@@ -1603,12 +1621,18 @@ func _build_right_panel(root: Control) -> void:
 	sticky_toggle.toggled.connect(_on_sticky_toggled)
 	rules_card.add_child(sticky_toggle)
 	lamp_grey_toggle = CheckButton.new()
-	lamp_grey_toggle.text = "Lamps stick to grey"
-	lamp_grey_toggle.tooltip_text = "Lamps always stick to a piston's front face; this also makes them stick to grey blocks"
+	lamp_grey_toggle.text = "Power/null blocks stick to grey"
+	lamp_grey_toggle.tooltip_text = "Power and null blocks always stick to a piston's front face; this also makes them stick to grey blocks"
 	lamp_grey_toggle.button_pressed = true
 	lamp_grey_toggle.focus_mode = Control.FOCUS_NONE
 	lamp_grey_toggle.toggled.connect(_on_lamp_grey_toggled)
 	rules_card.add_child(lamp_grey_toggle)
+	player_sticky_toggle = CheckButton.new()
+	player_sticky_toggle.text = "Player obeys sticky (colours)"
+	player_sticky_toggle.tooltip_text = "When you push a red or blue block, its whole same-colour blob comes along"
+	player_sticky_toggle.focus_mode = Control.FOCUS_NONE
+	player_sticky_toggle.toggled.connect(_on_player_sticky_toggled)
+	rules_card.add_child(player_sticky_toggle)
 	roam_toggle = CheckButton.new()
 	roam_toggle.text = "Free roam (no edges)"
 	roam_toggle.tooltip_text = "The board has no edges: paint anywhere, and in play it grows as things move"
@@ -1635,7 +1659,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nB  black block\nD  diode\nK  gauge\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  power block\nM  null block\nB  black block\nD  diode\nK  gauge\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size.x = 200
 	keys_card.add_child(keys)
