@@ -145,17 +145,29 @@ func fit(rect: Rect2) -> void:
 	var size := pixel_size()
 	var sc := minf(rect.size.x / size.x, rect.size.y / size.y)
 	scale = Vector2(sc, sc)
-	position = (rect.position + (rect.size - size * sc) * 0.5).round()
+	var top_left := Vector2(state.origin * CELL) if state else Vector2.ZERO
+	position = (rect.position + (rect.size - size * sc) * 0.5 - top_left * sc).round()
+
+
+## Zooms by `factor` keeping the point under `canvas_pos` still.
+func zoom_at(canvas_pos: Vector2, factor: float) -> void:
+	var new_scale := clampf(scale.x * factor, 0.08, 3.0)
+	position = canvas_pos - (canvas_pos - position) * (new_scale / scale.x)
+	scale = Vector2(new_scale, new_scale)
 
 
 ## Grid cell under a canvas position (may be out of bounds).
+## World cell under a canvas position (subtract state.origin for the array
+## cell; it may be outside the board).
 func cell_at(canvas_pos: Vector2) -> Vector2i:
 	var p := (canvas_pos - position) / scale
 	return Vector2i(floori(p.x / CELL), floori(p.y / CELL))
 
 
+## Pixel position of array cell c. Positions are in world space, so they don't
+## change when a free-roam board grows and its origin moves.
 func _cell_px(c: Vector2i) -> Vector2:
-	return Vector2(c.x * CELL, c.y * CELL)
+	return Vector2((c.x + state.origin.x) * CELL, (c.y + state.origin.y) * CELL)
 
 
 func _colors_by_id() -> PackedInt32Array:
@@ -203,11 +215,13 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if state == null:
 		return
-	if show_grid:
+	if show_grid and state.infinite:
+		_draw_infinite_grid()
+	elif show_grid:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
-	if edit_mode or not show_grid:
+	if (edit_mode or not show_grid) and not state.infinite:
 		# Faint outline so the edge of the board is always visible.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
 		draw_rect(r, Color(0.95, 0.91, 0.82, 0.16 if show_grid else 0.28), false, ART_PX / scale.x)
@@ -237,6 +251,22 @@ func _draw() -> void:
 	if edit_mode:
 		_draw_selection()
 		_draw_hover()
+
+
+## Free roam has no edges, so the grid covers whatever is on screen.
+func _draw_infinite_grid() -> void:
+	var view := get_viewport_rect()
+	var a := (view.position - position) / scale
+	var b := (view.end - position) / scale
+	var x0 := floori(a.x / CELL) - 1
+	var y0 := floori(a.y / CELL) - 1
+	var x1 := ceili(b.x / CELL) + 1
+	var y1 := ceili(b.y / CELL) + 1
+	if (x1 - x0) * (y1 - y0) > 8000:
+		return  # zoomed too far out for the grid to be useful
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			draw_texture(TEX_GRID, Vector2(x * CELL, y * CELL))
 
 
 ## Fills the gap between each held block and the next tile back towards every
