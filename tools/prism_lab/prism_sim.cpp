@@ -27,7 +27,9 @@
 
 using namespace std;
 
-enum { EMPTY = -1, OFF = 0, RED = 1, BLUE = 2, LAMP = 7, BLACK = 8 };
+enum { EMPTY = -1, OFF = 0, RED = 1, BLUE = 2, LAMP = 7, BLACK = 8, NUL = 9 };  // LAMP = the power block
+static bool lamp_like(int c) { return c == LAMP || c == NUL; }
+static bool player_sticky = false;
 enum { WILD = 100, DIODE = 200, GAUGE = 210, PRISM = 300 };
 static const int PLAYER = -2;
 static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
@@ -38,7 +40,7 @@ struct S {
 	int w = 0, h = 0;
 	vector<int> blk, hold, pis, head;
 	int px = -1, py = -1;
-	vector<char> rock, neton;   // refreshed by update_locks only (like the game)
+	vector<char> rock, neton, powered;   // refreshed by update_locks only (like the game)
 	int pistons = 0;            // how many pistons (none: skip the piston and wire code)
 
 	bool inb(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
@@ -65,7 +67,7 @@ static int link_dir(int v) { return (v - DIODE) % 10; }
 static bool hold_takes(int hold, int block) {
 	if (hold >= DIODE) return false;
 	if (hold == OFF) return block == BLACK;
-	if (block == OFF || block == LAMP || block == BLACK) return false;
+	if (block == OFF || lamp_like(block) || block == BLACK) return false;
 	if (hold == WILD) return true;
 	return hold == block;
 }
@@ -90,6 +92,7 @@ static void held_counts(const S &s, vector<int> &cnt) {
 				if (!s.inb(nx, ny)) continue;
 				int i = s.idx(nx, ny);
 				if (seen[i] == h || s.blk[i] == EMPTY || !hold_takes(s.hold[h], s.blk[i])) continue;
+				if (s.blk[i] != BLACK && !s.powered[i]) continue;  // unpowered blocks are off
 				seen[i] = h;
 				c++;
 				st.push_back(i);
@@ -160,8 +163,38 @@ static Prop propagate(const S &s, const vector<int> &links, const vector<char> &
 	return p;
 }
 
+static bool coloured(int c) { return c >= 1 && c <= 6; }
+
+static void update_power(S &s) {
+	int n = s.w * s.h;
+	s.powered.assign(n, 0);
+	static vector<int> st;
+	st.clear();
+	for (int i = 0; i < n; i++) {
+		if (s.blk[i] != LAMP) continue;
+		int x = i % s.w, y = i / s.w;
+		for (int d = 0; d < 4; d++) {
+			int nx = x + DX[d], ny = y + DY[d];
+			if (!s.inb(nx, ny)) continue;
+			int j = s.idx(nx, ny);
+			if (coloured(s.blk[j]) && !s.powered[j]) { s.powered[j] = 1; st.push_back(j); }
+		}
+	}
+	while (!st.empty()) {
+		int j = st.back(); st.pop_back();
+		int x = j % s.w, y = j / s.w;
+		for (int d = 0; d < 4; d++) {
+			int nx = x + DX[d], ny = y + DY[d];
+			if (!s.inb(nx, ny)) continue;
+			int k = s.idx(nx, ny);
+			if (s.blk[k] == s.blk[j] && !s.powered[k]) { s.powered[k] = 1; st.push_back(k); }
+		}
+	}
+}
+
 static void update_locks(S &s) {
 	int n = s.w * s.h;
+	update_power(s);
 	// bedrock: black blobs touching a black or wild hold
 	s.rock.assign(n, 0);
 	vector<int> st;
@@ -238,8 +271,8 @@ static bool pieces_stick(const S &s, int a, int b) {
 	if (s.hold[a] == PRISM || s.hold[b] == PRISM) return false;
 	int ca = s.blk[a], cb = s.blk[b];
 	if (ca == BLACK || cb == BLACK) return ca == cb;
-	if (ca == LAMP || cb == LAMP) {
-		int lamp = ca == LAMP ? a : b, other = lamp == a ? b : a;
+	if (lamp_like(ca) || lamp_like(cb)) {
+		int lamp = lamp_like(ca) ? a : b, other = lamp == a ? b : a;
 		if (s.pis[other] != EMPTY) { int fx, fy; piston_front(s, other, fx, fy); return at(s, lamp, fx, fy); }
 		return s.blk[other] == OFF;  // lamps stick to grey (default rule)
 	}
@@ -283,6 +316,13 @@ static vector<int> push_group(const S &s, int start, int d, bool push_player) {
 		else {
 			if (s.rock[a]) return {};
 			if (!push_player && s.hold[a] != EMPTY) return {};  // the player can't push holds
+			if (!push_player && player_sticky && coloured(s.blk[a])) {
+				int ax = a % s.w, ay = a / s.w;
+				for (int sd = 0; sd < 4; sd++) {
+					int nx = ax + DX[sd], ny = ay + DY[sd];
+					if (s.inb(nx, ny) && s.blk[s.idx(nx, ny)] == s.blk[a] && !has(g, s.idx(nx, ny))) g.push_back(s.idx(nx, ny));
+				}
+			}
 			piece_cells(s, a, cells, n);
 			for (int i = 0; i < n; i++) { cx[i] = cells[i] % s.w; cy[i] = cells[i] / s.w; }
 		}
@@ -478,7 +518,7 @@ static bool press_e(S &s) {
 	vector<int> st;
 	auto col = [&](int i) { int c = s.blk[i]; return c >= 1 && c <= 6; };
 	for (int i = 0; i < n; i++) {
-		if (s.blk[i] != LAMP) continue;
+		if (s.blk[i] != NUL) continue;
 		int x = i % s.w, y = i / s.w;
 		for (int d = 0; d < 4; d++) {
 			int nx = x + DX[d], ny = y + DY[d];
@@ -755,6 +795,8 @@ static bool read_level(S &s) {
 	s.blk.assign(n, EMPTY); s.hold.assign(n, EMPTY); s.pis.assign(n, EMPTY); s.head.assign(n, EMPTY);
 	for (int i = 0; i < n; i++) if (scanf("%d/%d/%d", &s.blk[i], &s.hold[i], &s.pis[i]) != 3) return false;
 	if (scanf("%d %d", &s.px, &s.py) != 2) return false;
+	int ps;
+	if (scanf("%d", &ps) == 1) player_sticky = ps != 0;  // optional: player obeys sticky
 	return true;
 }
 
@@ -800,7 +842,7 @@ struct Kind {
 };
 
 static Kind kind_of(const string &k) {
-	if (k == "dream") return {{RED, BLUE, BLACK, BLACK, BLACK, LAMP}, {WILD, OFF, RED, BLUE}, false, false};
+	if (k == "dream") return {{RED, BLUE, BLACK, BLACK, BLACK, LAMP, NUL}, {WILD, OFF, RED, BLUE}, false, false};
 	if (k == "farewell") return {{RED, BLUE, BLACK, BLACK, BLACK}, {WILD, OFF, RED, BLUE}, true, true};
 	return {{RED, BLUE, BLACK}, {WILD, RED, BLUE}, true, false};  // "piston"
 }

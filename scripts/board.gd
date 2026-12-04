@@ -21,8 +21,10 @@ const BLOCK_TEX := {
 	LevelState.ORANGE: preload("res://assets/blocks/block_orange.png"),
 	LevelState.LAMP: preload("res://assets/blocks/lamp_off.png"),
 	LevelState.BLACK: preload("res://assets/blocks/block_black.png"),
+	LevelState.NULL_BLOCK: preload("res://assets/blocks/null_off.png"),
 }
-const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")
+const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
+const NULL_ON_TEX := preload("res://assets/blocks/null_on.png")
 ## Diodes, by direction (LevelState.DIRS order). Drawn in greyscale and tinted
 ## a little darker than the colour of the hold feeding them.
 const DIODE_BASE := preload("res://assets/blocks/diode_base.png")
@@ -300,10 +302,11 @@ func _draw() -> void:
 			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
 			var col := state.color_map[i]
 			var tex: Texture2D = BLOCK_TEX[col]
-			if col == LevelState.LAMP and state.lamp_lit(i):
-				tex = LAMP_ON_TEX
-			var coloured := col != LevelState.OFF and col != LevelState.LAMP and col != LevelState.BLACK
-			var shade := OFF_SHADE if coloured and not state.block_held(i) else Color.WHITE
+			if state.lamp_lit(i):
+				tex = LAMP_ON_TEX if col == LevelState.POWER else NULL_ON_TEX
+			var coloured := col != LevelState.OFF and col != LevelState.BLACK and not LevelState.is_lamp_like(col)
+			# Coloured blocks are dark (off) until a power block powers their blob.
+			var shade := OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE
 			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
 	_draw_links()
 	_draw_beams()
