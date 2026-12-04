@@ -770,10 +770,12 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				if front_o != EMPTY and not group.has(front_o):
 					group.append(front_o)
 	# Head to head: nothing moves if a piston in the group faces back against
-	# the push (whatever line it's on).
+	# the push (whatever line it's on). The player can push an idle piston from
+	# its head, though; only a powered or extended one holds its ground.
 	for a in group:
 		if a != PLAYER and piston_map[a] == (d ^ 1):
-			return []
+			if skip != NO_SKIP or piston_active(a) or is_extended(a):
+				return []
 	return group
 
 
