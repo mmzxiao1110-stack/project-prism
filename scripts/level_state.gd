@@ -608,12 +608,17 @@ func step_round() -> bool:
 
 ## One settle round. A piston that something moved onto, or that was pushed
 ## away earlier in the round, skips it. Returns true if any piston changed.
+var _extending_now := {}  # pistons extending this tick (see head to head)
 func _tick_pistons() -> bool:
 	var changed := false
 	var plans := []
+	_extending_now.clear()
 	for i in piston_map.size():
 		if piston_map[i] != EMPTY:
-			plans.append([i, piston_active(i)])
+			var on := piston_active(i)
+			plans.append([i, on])
+			if on and not is_extended(i):
+				_extending_now[i] = true
 	_moved_into.clear()
 	for plan in plans:
 		var base: int = plan[0]
@@ -650,6 +655,7 @@ func _tick_pistons() -> bool:
 					if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
 						_move_group(group, d ^ 1)  # sticky: the cluster comes back with the head
 			changed = true
+	_extending_now.clear()
 	return changed
 
 
@@ -769,13 +775,13 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 					return []
 				if front_o != EMPTY and not group.has(front_o):
 					group.append(front_o)
-	# Head to head: nothing moves if a piston in the group faces back against
-	# the push (whatever line it's on). The player can push an idle piston from
-	# its head, though; only a powered or extended one holds its ground.
+	# Head to head: two pistons firing against each other in the same tick
+	# cancel out. Nothing moves if the group holds a piston that faces back
+	# against this push and is extending right now (at any height). A piston
+	# standing still is pushed like anything else.
 	for a in group:
-		if a != PLAYER and piston_map[a] == (d ^ 1):
-			if skip != NO_SKIP or piston_active(a) or is_extended(a):
-				return []
+		if a != PLAYER and piston_map[a] == (d ^ 1) and _extending_now.has(a):
+			return []
 	return group
 
 
