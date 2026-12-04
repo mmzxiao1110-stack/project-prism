@@ -6,7 +6,7 @@ Open the folder in Godot and press F5: the game opens on its title screen.
 ## The game
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
 - **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** opens the menu (resume, restart, back to the map, title).
-- **Goal:** push the Prism against a hold that is **on**. It lights up with a rainbow, shines a beam and bursts into bubbles, then the tide carries you back to the map.
+- **Goal:** touch the Prism. It's always lit, a rainbow beacon; every puzzle is about moving it (or clearing a way) to somewhere you can walk up to. Touching it bursts into bubbles, then the tide carries you back to the map.
 - Moves between screens use a slow, wavy "tide" with bubbles and starlight, and each map has its own animated background.
 - Progress is saved in `user://progress.cfg`.
 
@@ -82,7 +82,7 @@ The editor is under **Level editor** on the title screen; its **Game** button go
 - **Pistons** face one fixed direction and have no colour. A piston is on while the hold directly behind it is on. An active piston extends its head into the cell in front and **pushes the sticky group** in front of it one cell, plus anything in the way, shoving the player along too. Locked black blocks and the board edge stop it. **Head to head:** two pistons firing against each other in the same tick cancel out. If the group a piston would push contains another piston that faces back against it and is extending at the same moment (at any height), neither moves. A piston that is standing still gets pushed like anything else, from any side, by pistons and by the player. When its wire stops holding, it retracts. **Pistons are sticky:** retracting pulls the sticky group touching the front of the head back with it (the piece right in front always comes back). Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
 - **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
-- **Goal: light the Prism.** Every level has one Prism, a square glass beacon. You win the moment it touches a hold that is **on**; it lights up (rainbow, glowing, with a beam of light going up) when you do. The prism can always be pushed (by you and by pistons) and never sticks to anything. It holds nothing and doesn't pass signals on. Diodes and gauges pointing at it don't count; it needs a hold. Levels without a prism still use the older goal chain.
+- **Goal: touch the Prism.** Every level has one Prism, a square glass beacon that is always lit (a rainbow face and a beam of light). You win the moment you stand right next to it. The prism can always be pushed (by you and by pistons) and never sticks to anything. It holds nothing and doesn't pass signals on. Levels without a prism still use the older goal chain.
 - The edge of the board is a wall.
 
 ## Level files
@@ -137,10 +137,11 @@ Two checks keep the lab honest:
 - **`godot --headless --path . --script res://tools/prism_lab/verify_solutions.gd`** replays the stored solution of every puzzle in `levels/` through the real game.
 
 ### Level design tools
-- `tools/prism_lab/solver.gd` (`LevelSolver`): breadth-first solver on the real rules. Walking is free; a move is a push or an E press; pistons tick until they settle and a win at any tick counts. Reports the shortest length, how many different end boards the shortest solutions have (`ends`, 1 = unique), and which pieces are essential.
+- `tools/prism_lab/solver.gd` (`LevelSolver`): breadth-first solver on the real rules. Walking is free; a move is a push or an E press; pistons tick until they settle, and the level is won once the player can walk up to the prism. Reports the shortest length, how many different end boards the shortest solutions have (`ends`, 1 = unique), and which pieces are essential.
 - `tools/prism_lab/check_ascii.gd`: solve and check levels drawn as text (legend in the file); saves the ones that pass as JSON.
 - `tools/prism_lab/polish.gd`: takes a hand-made idea and rearranges its pieces until it has one solution with every piece essential.
-- `tools/prism_lab/dream_lab.cpp`: a fast C++ copy of the rules for pieces without pistons (`gen`, `climb`, `polish`, `solve`); `dream_parity.gd` checks it agrees with the real rules.
+- `tools/prism_lab/prism_sim.cpp`: a fast C++ copy of all the puzzle rules (blocks, holds, lamps, black blocks, pistons, diodes, gauges) with the touch-the-prism goal. `solve < level.txt` solves a level; `back KIND SEED SECONDS MIN_LEN MAX_PIECES [WMIN WMAX HMIN HMAX [CAP]]` generates levels backwards: it starts with the player touching the prism, walks time back with pulls (a push undone) and E presses, keeping each step only if the level is still solvable, then reshapes the pieces until the level has one solution, a long one, and every piece is essential (black-block borders are allowed). `prism_parity.gd` checks it agrees with the real rules.
+- `tools/prism_lab/prism_art.py`: draws the prism sprite sheets.
 - `tools/prism_lab/verify_campaign.gd`: replays every campaign solution the way the game runs and checks each level is won (and not won at the start).
 
 ## Code

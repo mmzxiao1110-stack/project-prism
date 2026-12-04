@@ -465,19 +465,9 @@ func _plain_hold(i: int) -> bool:
 	return hold_map[i] != EMPTY and hold_map[i] < DIODE
 
 
-## Is the prism on cell i lit?
+## Is the prism on cell i lit? It always is: the goal is to reach it.
 func prism_lit(i: int) -> bool:
-	if not is_prism(i):
-		return false
-	var c := cell(i)
-	for d in 4:
-		var nb := c + DIRS[d]
-		if not in_bounds(nb):
-			continue
-		var j := idx(nb)
-		if _plain_hold(j) and _net_on[j] == 1:
-			return true
-	return false
+	return is_prism(i)
 
 
 func diode_dir(i: int) -> int:
@@ -982,16 +972,11 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 
 # --------------------------------------------------------------------- goal
 
-## The goal: the prism touches a hold that is on (it lights up when you win).
+## The goal: touch the prism (stand right next to it). The prism is always lit.
 func is_won() -> bool:
-	var prisms := 0
-	for i in hold_map.size():
-		if hold_map[i] == PRISM:
-			prisms += 1
-			if not prism_lit(i):
-				return false
-	if prisms > 0:
-		return true
+	var prism := hold_map.find(PRISM)
+	if prism >= 0:
+		return has_player() and (cell(prism) - player).abs().x + (cell(prism) - player).abs().y == 1
 	chain_cells = find_chain()
 	return not chain_cells.is_empty()
 
