@@ -39,6 +39,11 @@ const DIODE_TEX := [
 	preload("res://assets/blocks/diode_icon_down.png"),
 	preload("res://assets/blocks/diode_icon_up.png"),
 ]
+## The Prism: 12-frame glass animations, dark and lit (96 px frames).
+const PRISM_DARK := preload("res://assets/blocks/prism_dark.png")
+const PRISM_LIT := preload("res://assets/blocks/prism_lit.png")
+const PRISM_ICON := preload("res://assets/blocks/prism_icon.png")
+const PRISM_FPS := 8.0
 const GAUGE_TEX := [
 	preload("res://assets/blocks/gauge_right.png"),
 	preload("res://assets/blocks/gauge_left.png"),
@@ -274,6 +279,8 @@ func _draw() -> void:
 			continue
 		if state.piston_map[i] != LevelState.EMPTY:
 			draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
+		elif state.hold_map[i] == LevelState.PRISM:
+			_draw_prism(i, _vis[id])
 		elif state.hold_map[i] >= LevelState.GAUGE:
 			var lit := state.diode_on(i)
 			draw_texture(GAUGE_TEX[state.diode_dir(i)], _vis[id], Color(1.25, 1.25, 1.25) if lit else Color.WHITE)
@@ -383,6 +390,26 @@ func _draw_selection() -> void:
 	var pulse := 0.65 + 0.35 * sin(_time * 5.0)
 	draw_rect(r, Color(0.45, 0.85, 1.0, 0.14), true)
 	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
+
+
+## The Prism: a glass prism with a light sweep; lit, it fills with a drifting
+## rainbow and glows.
+func _draw_prism(i: int, pos: Vector2) -> void:
+	var lit := state.prism_lit(i)
+	var frame := int(_time * PRISM_FPS) % 12
+	var center := pos + Vector2(TILE, TILE) * 0.5
+	if lit:
+		# Soft light: layered discs, brightest in the middle, slowly shifting hue.
+		var pulse := 0.5 + 0.5 * sin(_time * 3.0)
+		var hue := fmod(_time * 0.12, 1.0)
+		for k in 6:
+			var r := TILE * (0.35 + 0.11 * k + 0.04 * pulse)
+			var col := Color.from_hsv(fmod(hue + k * 0.07, 1.0), 0.25, 1.0, 0.07)
+			draw_circle(center + Vector2(0, 4), r, col)
+	else:
+		draw_circle(center + Vector2(0, 6), TILE * 0.42, Color(0.75, 0.9, 1.0, 0.05 + 0.03 * sin(_time * 2.0)))
+	var sheet: Texture2D = PRISM_LIT if lit else PRISM_DARK
+	draw_texture_rect_region(sheet, Rect2(pos, Vector2(TILE, TILE)), Rect2(frame * TILE, 0, TILE, TILE))
 
 
 func _draw_hover() -> void:

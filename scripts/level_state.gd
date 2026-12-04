@@ -38,6 +38,10 @@ const DIODE := 200
 ## its two sides (B), where a wire's strength is how many blocks its holds hold
 ## in total. While A > B it turns on what's at its front, like a diode.
 const GAUGE := 210
+## The Prism (hold_map value PRISM) is the goal: it's lit while a wire touching
+## it is on, or a diode or gauge points at it. A level with prisms is won when
+## every prism is lit.
+const PRISM := 300
 const EMPTY := -1
 const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
@@ -444,11 +448,37 @@ func _update_bedrock() -> void:
 var _net_on := PackedByteArray()
 ## Diodes and gauges are both one-way links between wires.
 func is_diode(i: int) -> bool:
-	return hold_map[i] >= DIODE
+	return hold_map[i] >= DIODE and hold_map[i] < PRISM
 
 
 func is_gauge(i: int) -> bool:
-	return hold_map[i] >= GAUGE
+	return hold_map[i] >= GAUGE and hold_map[i] < PRISM
+
+
+func is_prism(i: int) -> bool:
+	return hold_map[i] == PRISM
+
+
+## A real hold (coloured, wild or black): something a wire is made of.
+func _plain_hold(i: int) -> bool:
+	return hold_map[i] != EMPTY and hold_map[i] < DIODE
+
+
+## Is the prism on cell i lit?
+func prism_lit(i: int) -> bool:
+	if not is_prism(i):
+		return false
+	var c := cell(i)
+	for d in 4:
+		var nb := c + DIRS[d]
+		if not in_bounds(nb):
+			continue
+		var j := idx(nb)
+		if _plain_hold(j) and _net_on[j] == 1:
+			return true
+		if is_diode(j) and _net_on[j] == 1 and nb + DIRS[diode_dir(j)] == c:
+			return true
+	return false
 
 
 func diode_dir(i: int) -> int:
@@ -488,7 +518,7 @@ func _update_networks() -> void:
 	var net_on: Array[bool] = []
 	_net_strength = _filled(n, 0)
 	for h in n:
-		if hold_map[h] == EMPTY or is_diode(h) or net_id[h] != EMPTY:
+		if not _plain_hold(h) or net_id[h] != EMPTY:
 			continue
 		var id := nets.size()
 		var members: Array[int] = [h]
@@ -505,7 +535,7 @@ func _update_networks() -> void:
 				var nb := cj + DIRS[d]
 				if in_bounds(nb):
 					var q := idx(nb)
-					if hold_map[q] != EMPTY and not is_diode(q) and net_id[q] == EMPTY:
+					if _plain_hold(q) and net_id[q] == EMPTY:
 						net_id[q] = id
 						members.append(q)
 		nets.append(members)
@@ -543,7 +573,7 @@ func _update_networks() -> void:
 				lit = gauge_passes(i)
 			elif in_bounds(back):
 				var b := idx(back)
-				if hold_map[b] != EMPTY and not is_diode(b):
+				if _plain_hold(b):
 					lit = net_on[net_id[b]]
 				elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
 					lit = diode_on.has(b)
@@ -554,7 +584,7 @@ func _update_networks() -> void:
 			var front := cell(i) + DIRS[diode_dir(i)]
 			if in_bounds(front):
 				var f := idx(front)
-				if hold_map[f] != EMPTY and not is_diode(f) and not net_on[net_id[f]]:
+				if _plain_hold(f) and not net_on[net_id[f]]:
 					net_on[net_id[f]] = true
 	for id in nets.size():
 		if net_on[id]:
@@ -890,6 +920,15 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 # --------------------------------------------------------------------- goal
 
 func is_won() -> bool:
+	# With prisms on the board, the goal is to light every one of them.
+	var prisms := 0
+	for i in hold_map.size():
+		if hold_map[i] == PRISM:
+			prisms += 1
+			if not prism_lit(i):
+				return false
+	if prisms > 0:
+		return true
 	chain_cells = find_chain()
 	return not chain_cells.is_empty()
 

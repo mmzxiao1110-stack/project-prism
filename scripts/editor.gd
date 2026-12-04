@@ -309,7 +309,7 @@ func rotate_object(clockwise: bool) -> void:
 			_level_changed()
 			return
 		var hv := int(level["holds"][c.y][c.x])
-		if hv >= LevelState.DIODE:
+		if hv >= LevelState.DIODE and hv < LevelState.PRISM:
 			var base := LevelState.GAUGE if hv >= LevelState.GAUGE else LevelState.DIODE
 			_push_undo()
 			level["holds"][c.y][c.x] = base + turn[hv - base]
@@ -333,7 +333,7 @@ func _rotate_selection(clockwise: bool) -> void:
 			out["blocks"][ny][nx] = region["blocks"][y][x]
 			var hv: int = region["holds"][y][x]
 			var hb := LevelState.GAUGE if hv >= LevelState.GAUGE else LevelState.DIODE
-			out["holds"][ny][nx] = (hb + turn[hv - hb]) if hv >= LevelState.DIODE else hv
+			out["holds"][ny][nx] = (hb + turn[hv - hb]) if hv >= LevelState.DIODE and hv < LevelState.PRISM else hv
 			var pv: int = region["pistons"][y][x]
 			out["pistons"][ny][nx] = turn[pv] if pv != -1 else -1
 	var pl: Vector2i = region["player"]
@@ -756,13 +756,15 @@ func _apply_tool(world: Vector2i) -> bool:
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
-		"block", "hold", "piston", "diode", "gauge":
-			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons, "diode": holds, "gauge": holds}[kind]
+		"block", "hold", "piston", "diode", "gauge", "prism":
+			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons, "diode": holds, "gauge": holds, "prism": holds}[kind]
 			var value := int(t["color"])
 			if kind == "diode":
 				value += LevelState.DIODE
 			elif kind == "gauge":
 				value += LevelState.GAUGE
+			elif kind == "prism":
+				value = LevelState.PRISM
 			if is_player or layer[c.y][c.x] == value:
 				return false
 			blocks[c.y][c.x] = -1
@@ -832,13 +834,15 @@ func _rebuild_tools() -> void:
 		"key": "K  ·  Q / E to rotate", "tex": Board.GAUGE_TEX[_gauge_dir]})
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
+	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: light every prism to win)", "key": "O",
+		"tex": Board.PRISM_ICON})
 
 	for c in tool_grid_root.get_children():
 		tool_grid_root.remove_child(c)
 		c.queue_free()
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["DIODES", "diode"], ["GAUGES", "gauge"], ["EDIT", "select"], ["ERASE", "erase"]]:
+	for sec in [["PLAYER", "player"], ["PRISM", "prism"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["DIODES", "diode"], ["GAUGES", "gauge"], ["EDIT", "select"], ["ERASE", "erase"]]:
 		tool_grid_root.add_child(_section_label(sec[0]))
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -1096,6 +1100,8 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("diode", -1)
 		KEY_K:
 			_select_tool_by("gauge", -1)
+		KEY_O:
+			_select_tool_by("prism", -1)
 		KEY_Q:
 			rotate_object(false)
 		KEY_E:
@@ -1628,7 +1634,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nB  black block\nD  diode\nK  gauge\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nB  black block\nD  diode\nK  gauge\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size.x = 200
 	keys_card.add_child(keys)
@@ -1699,7 +1705,7 @@ func _build_win_overlay(root: Control) -> void:
 	var t := _label("Solved!", 46, UITheme.TEXT)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(t)
-	var sub := _label("The goal chain is complete.", 16, UITheme.MUTED)
+	var sub := _label("The prism is lit.", 16, UITheme.MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
 	var row := HBoxContainer.new()
