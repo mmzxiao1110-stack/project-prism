@@ -1192,7 +1192,7 @@ func _refresh_goal() -> void:
 	_clear(goal_chain)
 	var goal: Array = level["goal"]
 	if goal.is_empty():
-		var empty := _label("Empty  ·  add colours below", 15, UITheme.FAINT)
+		var empty := _label("Empty", 15, UITheme.FAINT)
 		empty.custom_minimum_size.y = 46
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		goal_chain.add_child(empty)
@@ -1590,7 +1590,10 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	keys_card.add_child(_label("P  player      S  select      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      I  piston\nQ / E  rotate selection, brush or piston\nCtrl+C / Ctrl+V  copy / paste selection\nWheel  zoom      Middle-drag  pan      F  fit\n[ ]  cycle tools      Tab  play      G  grid", 14, UITheme.MUTED))
+	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	keys.custom_minimum_size.x = 200
+	keys_card.add_child(keys)
 
 
 func _build_status_bar(root: Control) -> void:
@@ -1741,7 +1744,7 @@ func _segment(text: String, left: bool) -> Button:
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(124, 46)
-	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_font_size_override("font_size", 16)
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		var on: bool = st == "pressed" or st == "hover_pressed"
 		var bg := UITheme.ACCENT if on else (UITheme.RAISED_HOVER if st == "hover" else UITheme.RAISED)
@@ -1812,7 +1815,7 @@ func _dialog_box(parent: Control, width: float) -> VBoxContainer:
 func _label(text: String, font_size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_font_size_override("font_size", UITheme.px(font_size))
 	l.add_theme_color_override("font_color", color)
 	return l
 
