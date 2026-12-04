@@ -40,6 +40,12 @@ var solution_btn: Button
 var _autoplay: Tween
 var play_state: LevelState
 var play_undo: Array[Dictionary] = []
+## Everything the player did this run, for "Copy solution": U D L R for moves
+## (walks too), E for interact, and ~N for N piston ticks that moved something
+## in between (pistons run in real time, so the timing can matter).
+var play_log: Array[String] = []
+var _log_undo: Array = []   # play_log as it was at each play_undo entry
+var _ticks_since := 0       # piston ticks that changed something since the last input
 var won := false
 
 var sky: PixelSky
@@ -126,6 +132,7 @@ func _process(delta: float) -> void:
 		while _piston_clock >= PISTON_TICK:
 			_piston_clock -= PISTON_TICK
 			if play_state.step_round():
+				_ticks_since += 1
 				board.on_state_changed(false)
 				_update_status()
 				if not won and play_state.is_won():
@@ -940,6 +947,9 @@ func _set_mode(m: int) -> void:
 		play_state.auto_settle = false
 		_piston_clock = 0.0
 		play_undo.clear()
+		play_log.clear()
+		_log_undo.clear()
+		_ticks_since = 0
 		won = false
 		board.set_state(play_state, true)
 		_fill_goal_display()
@@ -962,10 +972,19 @@ func toggle_play() -> void:
 	_set_mode(Mode.PLAY)
 
 
+func _log_input(key: String) -> void:
+	_log_undo.append(play_log.duplicate())
+	if _ticks_since > 0 and not play_log.is_empty():
+		play_log.append("~%d" % _ticks_since)
+	_ticks_since = 0
+	play_log.append(key)
+
+
 func _play_move(dir: Vector2i) -> void:
 	var snap := play_state.snapshot()
 	if play_state.try_move(dir):
 		play_undo.append(snap)
+		_log_input({Vector2i.UP: "U", Vector2i.DOWN: "D", Vector2i.LEFT: "L", Vector2i.RIGHT: "R"}[dir])
 		_after_play_action(true)
 	else:
 		board.bump()
@@ -973,6 +992,7 @@ func _play_move(dir: Vector2i) -> void:
 
 func _play_interact() -> void:
 	play_undo.append(play_state.snapshot())
+	_log_input("E")
 	play_state.interact()
 	_after_play_action(false)
 
@@ -989,6 +1009,9 @@ func play_undo_action() -> void:
 	if play_undo.is_empty():
 		return
 	play_state.restore(play_undo.pop_back())
+	if not _log_undo.is_empty():
+		play_log.assign(_log_undo.pop_back())
+	_ticks_since = 0
 	won = false
 	win_overlay.visible = false
 	board.on_state_changed(false)
@@ -1031,6 +1054,9 @@ func play_restart() -> void:
 	if play_undo.is_empty():
 		return
 	play_undo.append(play_state.snapshot())
+	_log_undo.append(play_log.duplicate())
+	play_log.clear()
+	_ticks_since = 0
 	play_state.restore(LevelState.from_level(level, false).snapshot())
 	won = false
 	win_overlay.visible = false
@@ -1739,6 +1765,31 @@ func _build_win_overlay(root: Control) -> void:
 	box.add_child(row)
 	row.add_child(_button("Back to editor", func(): _set_mode(Mode.EDIT), "[Esc]"))
 	row.add_child(_button("Play again", func(): _set_mode(Mode.PLAY)))
+	var row2 := HBoxContainer.new()
+	row2.alignment = BoxContainer.ALIGNMENT_CENTER
+	row2.add_theme_constant_override("separation", 10)
+	box.add_child(row2)
+	row2.add_child(_button("Copy solution", _copy_solution, "Copy every move you made (U D L R E, ~N = piston ticks in between)"))
+	row2.add_child(_button("Copy level + solution", _copy_level_with_solution, "Copy the level as text, with your solution in it"))
+
+
+func _solution_text() -> String:
+	var out := play_log.duplicate()
+	if _ticks_since > 0:
+		out.append("~%d" % _ticks_since)
+	return " ".join(out)
+
+
+func _copy_solution() -> void:
+	DisplayServer.clipboard_set(_solution_text())
+	_toast("Solution copied: %d inputs" % play_log.filter(func(k): return not k.begins_with("~")).size())
+
+
+func _copy_level_with_solution() -> void:
+	var l := LevelData.copy(level)
+	l["solution"] = _solution_text()
+	DisplayServer.clipboard_set(LevelData.to_json(l))
+	_toast("Level copied with your solution")
 
 
 # ------------------------------------------------------------ widget helpers
