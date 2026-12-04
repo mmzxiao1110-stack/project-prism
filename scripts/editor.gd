@@ -791,8 +791,10 @@ func _rebuild_tools() -> void:
 			"key": str(c + 1), "tex": Board.BLOCK_TEX[c]})
 	tools.append({"kind": "block", "color": LevelState.LAMP, "name": "Lamp (null block)", "key": "N",
 		"tex": Board.BLOCK_TEX[LevelState.LAMP]})
+	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
+		"tex": Board.BLOCK_TEX[LevelState.BLACK]})
 	for c in n + 1:
-		tools.append({"kind": "hold", "color": c, "name": "%s hold" % LevelState.COLOR_NAMES[c],
+		tools.append({"kind": "hold", "color": c, "name": "%s hold" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
 	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild hold", "key": "H",
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
@@ -1058,6 +1060,8 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("piston", -1)
 		KEY_N:
 			_select_tool_by("block", LevelState.LAMP)
+		KEY_B:
+			_select_tool_by("block", LevelState.BLACK)
 		KEY_Q:
 			rotate_object(false)
 		KEY_E:
@@ -1502,7 +1506,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Colours
 	var colors_card := _card(col, "COLOURS")
-	colors_card.add_child(_hint("How many colours coloured blocks cycle through. Grey blocks never change."))
+	colors_card.add_child(_hint("How many colours coloured blocks cycle through. Grey and black blocks never change."))
 	var stepper := _stepper(func(): set_colors(int(level["colors"]) - 1), func(): set_colors(int(level["colors"]) + 1))
 	colors_value = stepper[1]
 	colors_card.add_child(stepper[0])
@@ -1590,7 +1594,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nB  black block\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size.x = 200
 	keys_card.add_child(keys)

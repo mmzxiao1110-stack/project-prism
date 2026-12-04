@@ -20,6 +20,7 @@ const BLOCK_TEX := {
 	LevelState.PURPLE: preload("res://assets/blocks/block_purple.png"),
 	LevelState.ORANGE: preload("res://assets/blocks/block_orange.png"),
 	LevelState.LAMP: preload("res://assets/blocks/lamp_off.png"),
+	LevelState.BLACK: preload("res://assets/blocks/block_black.png"),
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")
 const HOLD_TEX := {
@@ -56,6 +57,7 @@ const GROUT_COLOR := {
 	LevelState.GREEN: Color8(121, 154, 101),
 	LevelState.PURPLE: Color8(133, 116, 171),
 	LevelState.ORANGE: Color8(179, 131, 92),
+	LevelState.BLACK: Color8(18, 17, 22),
 }
 const BLOCK_EDGE := 12   # blocks' straight edges run from 12px to 84px along each side
 const HOLD_INSET := 8    # holds are drawn 8px smaller on every side

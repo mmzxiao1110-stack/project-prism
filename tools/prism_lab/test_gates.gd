@@ -19,6 +19,8 @@ func _init() -> void:
 			continue
 		var text := FileAccess.get_file_as_string(FOLDER.path_join(f))
 		var raw: Dictionary = JSON.parse_string(text)
+		if not raw.has("cases"):
+			continue  # not a gate (e.g. the flip-flop and counter levels)
 		var s := LevelState.from_level(LevelData.from_json(text))
 		var history := []  # per tick, per case: output extended?
 		for tick in range(0, TICKS + 1):
