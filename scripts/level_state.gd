@@ -256,9 +256,9 @@ func try_move(dir: Vector2i) -> bool:
 	_stage = 0
 	var pushed := occupied(idx(target))
 	if pushed:
-		# The player pushes like an extending piston: the whole sticky group,
-		# plus anything in its way. A piston facing back at the push wins.
-		var group := _push_cluster(idx(target), d, NO_SKIP)
+		# The player ignores stickiness: it pushes the piece in front of it,
+		# plus any pieces lined up straight ahead of that one.
+		var group := _push_group(idx(target), d, false)
 		if group.is_empty():
 			return false
 		_move_group(group, d)
