@@ -331,7 +331,7 @@ static vector<int> push_group(const S &s, int start, int d, bool push_player) {
 					int nx = ax + DX[sd], ny = ay + DY[sd];
 					if (!s.inb(nx, ny)) continue;
 					int o = s.anchor(s.idx(nx, ny));
-					if (o != EMPTY && !has(g, o) && pieces_stick(s, a, o)) g.push_back(o);
+					if (o != EMPTY && !has(g, o) && s.hold[o] == EMPTY && pieces_stick(s, a, o)) g.push_back(o);  // holds stay put
 				}
 			}
 			piece_cells(s, a, cells, n);
