@@ -20,6 +20,7 @@ extends RefCounted
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
 ## Colour numbers: 0 grey, 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange.
+## In the holds matrix, 200-203 are diodes facing right, left, down, up.
 ## Block 7 is a lamp (null block): it never changes colour, and stops the
 ## same-colour blobs touching it from changing (see LevelState).
 

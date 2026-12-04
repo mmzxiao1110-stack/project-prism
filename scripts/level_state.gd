@@ -29,6 +29,10 @@ const MAX_COLORS := 6
 const LAMP := 7   # the null block (lamp), stored in color_map
 const BLACK := 8  # black block: sticks only to black, locked by black and wild holds
 const HOLD_WILD := 100
+## Diodes live in hold_map as DIODE + direction (DIRS index): 200 right,
+## 201 left, 202 down, 203 up. They hold nothing; they pass a hold wire's
+## signal one way, from the piece at their back to the piece at their front.
+const DIODE := 200
 const EMPTY := -1
 const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
@@ -426,21 +430,34 @@ func _update_bedrock() -> void:
 
 
 ## Hold wires: holds touching each other (any colours, any shape) form one
-## network. A network is on while any hold in it is holding a block, and then
-## every piston whose back touches it is active.
+## network. A network is on while any hold in it is holding a block.
+## Diodes join networks one way: a diode is on while the piece at its back is
+## on (a hold in an on network, or a diode pointing into it), and an on diode
+## turns on whatever is at its front (a network, or a diode pointing onwards).
+## This all settles instantly. A piston is active when the piece at its back
+## is on: a hold in an on network, or an on diode pointing straight at it.
 var _net_on := PackedByteArray()
+func is_diode(i: int) -> bool:
+	return hold_map[i] >= DIODE
+
+
+func diode_dir(i: int) -> int:
+	return hold_map[i] - DIODE
+
+
 func _update_networks() -> void:
 	var n := hold_map.size()
 	_net_on.resize(n)
 	_net_on.fill(0)
-	var seen := PackedByteArray()
-	seen.resize(n)
-	seen.fill(0)
+	var net_id := _filled(n)
+	var nets: Array = []  # per network: [members]
+	var net_on: Array[bool] = []
 	for h in n:
-		if hold_map[h] == EMPTY or seen[h] == 1:
+		if hold_map[h] == EMPTY or is_diode(h) or net_id[h] != EMPTY:
 			continue
+		var id := nets.size()
 		var members: Array[int] = [h]
-		seen[h] = 1
+		net_id[h] = id
 		var on := false
 		var k := 0
 		while k < members.size():
@@ -451,12 +468,72 @@ func _update_networks() -> void:
 			var cj := cell(j)
 			for d in 4:
 				var nb := cj + DIRS[d]
-				if in_bounds(nb) and hold_map[idx(nb)] != EMPTY and seen[idx(nb)] == 0:
-					seen[idx(nb)] = 1
-					members.append(idx(nb))
-		if on:
-			for j in members:
+				if in_bounds(nb):
+					var q := idx(nb)
+					if hold_map[q] != EMPTY and not is_diode(q) and net_id[q] == EMPTY:
+						net_id[q] = id
+						members.append(q)
+		nets.append(members)
+		net_on.append(on)
+	# Push the signal through diodes until nothing new turns on.
+	var diodes: Array[int] = []
+	for i in n:
+		if hold_map[i] != EMPTY and is_diode(i):
+			diodes.append(i)
+	var diode_on := {}
+	var changed := not diodes.is_empty()
+	while changed:
+		changed = false
+		for i in diodes:
+			if diode_on.has(i):
+				continue
+			var back := cell(i) - DIRS[diode_dir(i)]
+			if not in_bounds(back):
+				continue
+			var b := idx(back)
+			var lit := false
+			if hold_map[b] != EMPTY and not is_diode(b):
+				lit = net_on[net_id[b]]
+			elif hold_map[b] != EMPTY and is_diode(b) and back + DIRS[diode_dir(b)] == cell(i):
+				lit = diode_on.has(b)
+			if not lit:
+				continue
+			diode_on[i] = true
+			changed = true
+			var front := cell(i) + DIRS[diode_dir(i)]
+			if in_bounds(front):
+				var f := idx(front)
+				if hold_map[f] != EMPTY and not is_diode(f) and not net_on[net_id[f]]:
+					net_on[net_id[f]] = true
+	for id in nets.size():
+		if net_on[id]:
+			for j in nets[id]:
 				_net_on[j] = 1
+	for i in diode_on:
+		_net_on[i] = 1
+
+
+## The colour a diode shows: the colour of the hold feeding it (following a
+## chain of diodes back), or EMPTY if no hold feeds it.
+func diode_color(i: int) -> int:
+	var c := i
+	for step in 64:
+		var back := cell(c) - DIRS[diode_dir(c)]
+		if not in_bounds(back):
+			return EMPTY
+		var b := idx(back)
+		if hold_map[b] == EMPTY:
+			return EMPTY
+		if not is_diode(b):
+			return hold_map[b]
+		if back + DIRS[diode_dir(b)] != cell(c):
+			return EMPTY
+		c = b
+	return EMPTY
+
+
+func diode_on(i: int) -> bool:
+	return i < _net_on.size() and _net_on[i] == 1
 
 
 ## Black blocks locked by a black or wild hold (see _update_bedrock) can't move.
@@ -468,6 +545,8 @@ func is_immovable(a: int) -> bool:
 ## take their own colour, wild holds take any colour, and the black hold (hold
 ## colour OFF) takes only black blocks. Nothing holds grey blocks or lamps.
 static func hold_takes(hold: int, block: int) -> bool:
+	if hold >= DIODE:
+		return false  # diodes hold nothing
 	if hold == OFF:
 		return block == BLACK
 	if block == OFF or block == LAMP or block == BLACK:
@@ -480,7 +559,7 @@ static func hold_takes(hold: int, block: int) -> bool:
 ## Is the hold on cell h holding at least one block? A held line always
 ## starts right next to its hold, so checking the 4 neighbours is enough.
 func hold_is_holding(h: int) -> bool:
-	if hold_map[h] == EMPTY:
+	if hold_map[h] == EMPTY or hold_map[h] >= DIODE:
 		return false
 	for d in 4:
 		var c := cell(h) + DIRS[d]
@@ -495,7 +574,10 @@ func piston_active(base: int) -> bool:
 	if not in_bounds(back):
 		return false
 	var b := idx(back)
-	return hold_map[b] != EMPTY and b < _net_on.size() and _net_on[b] == 1
+	if hold_map[b] == EMPTY or b >= _net_on.size() or _net_on[b] == 0:
+		return false
+	# A diode only powers the piston straight in front of it.
+	return not is_diode(b) or back + DIRS[diode_dir(b)] == cell(base)
 
 
 ## Settles the pistons straight away, within the current action: round after

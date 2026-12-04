@@ -18,7 +18,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 ### Shortcuts
 | Editor | |
 | --- | --- |
-| P / X / H / N / B | Player, eraser, wild hold, lamp, black block |
+| P / X / H / N / B / D | Player, eraser, wild hold, lamp, black block, diode |
 | Q / E | Rotate the selection, the piston brush, or the piston under the mouse (anticlockwise / clockwise) |
 | Mouse wheel / middle-drag | Zoom / pan (edit and play) |
 | F | Fit the view to the board |
@@ -47,6 +47,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - **You push like a piston**: the whole sticky group of the piece in front of you, plus anything in its way. You never pull anything.
 - **Holds don't change block colours.** They only switch pistons on. A hold reaches out in straight lines, **like a rook in chess**: in each of the 4 directions, the unbroken row of blocks it takes, starting right next to it, is held. Coloured holds take their own colour, **wild holds** take any colour, and the **black hold** takes only black blocks. Nothing holds grey blocks or lamps. Blocks keep cycling colour, and a hold **lets go as soon as the block stops matching**.
 - **Hold wires:** holds that touch (up, down, left or right), of any colours and in any shape, form one wire. While any hold in a wire is holding a block, **every piston whose back touches the wire** is on. Stack a red and a blue hold behind a piston and either colour switches it on; run a wire round corners to reach further; drive several pistons from one wire.
+- **Diodes** pass a hold wire's signal **one way**, in the same tick. A diode's back is its input and its front is its output: while the piece at its back is on (a hold in an on wire, or a diode pointing into it), the wire at its front turns on too, and so does a piston straight in front of it. Nothing flows backwards, and its two sides connect to nothing, so wires can run past it. Diodes chain (→→→) and hold nothing. They're tinted a little darker than the colour of the hold feeding them, brighter while on. Push them like holds; rotate with Q / E.
 - **Stickiness:** grey sticks to almost everything, black only to black, coloured blocks to the same colour. Holds stick to nothing except grey, and a wild hold also sticks to a piston's front face. A piston's sticky side is its **front face** (in front of the head when it's extended): a coloured block, lamp or another piston there sticks to it. That makes arm pistons. Two pistons facing each other head to head never stick.
 - **Lamps (null blocks)** never change colour, and stop the blocks touching them from changing too. When you press E, every same-colour blob touching a lamp keeps its colour: the blob is everything joined to that block through blocks of the **same** colour (up, down, left or right). A different colour, grey, black, holds and pistons all stop the blob, so a red blob touching a frozen blue blob still changes. A lamp glows bright cream while it's freezing something and is dark cream otherwise. The player and pistons can push lamps. Lamps stick only to a piston's front face, and to grey blocks while the level's **Lamps stick to grey** rule is on. Holds never hold lamps.
 - **Pistons** face one fixed direction and have no colour. A piston is on while the hold wire touching its back is holding something. An active piston extends its head into the cell in front and **pushes the sticky group** in front of it one cell, plus anything in the way, shoving the player along too. Locked black blocks and the board edge stop it. **Head to head:** if the group it would push contains a piston facing back against the push (at any height), nothing moves; with a gap, the push works normally. When its wire stops holding, it retracts. **Pistons are sticky:** retracting pulls the sticky group touching the front of the head back with it (the piece right in front always comes back). Pistons can be pushed around, including by their extended head, and the head moves with them.
@@ -56,7 +57,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - The edge of the board is a wall.
 
 ## Level files
-Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp, `8` black. Holds use the same numbers, with `0` the black hold and `100` the wild hold.
+Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp, `8` black. Holds use the same numbers, with `0` the black hold, `100` the wild hold and `200`–`203` diodes facing right, left, down and up.
 
 ```json
 {

@@ -65,6 +65,7 @@ var sticky_toggle: CheckButton
 var lamp_grey_toggle: CheckButton
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
+var _diode_dir := 0           # direction of the diode brush (Q / E turn it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
@@ -288,6 +289,11 @@ func rotate_object(clockwise: bool) -> void:
 		_rebuild_tools()
 		_select_tool_by("piston", -1)
 		return
+	if kind == "diode":
+		_diode_dir = turn[_diode_dir]
+		_rebuild_tools()
+		_select_tool_by("diode", -1)
+		return
 	var c := board.hover_cell
 	if edit_state.in_bounds(c):
 		var pistons: Array = _ensure_pistons(level)
@@ -296,7 +302,13 @@ func rotate_object(clockwise: bool) -> void:
 			pistons[c.y][c.x] = turn[pistons[c.y][c.x]]
 			_level_changed()
 			return
-	_toast("Q / E rotate a selection (S), the piston brush, or the piston under the mouse")
+		var hv := int(level["holds"][c.y][c.x])
+		if hv >= LevelState.DIODE:
+			_push_undo()
+			level["holds"][c.y][c.x] = LevelState.DIODE + turn[hv - LevelState.DIODE]
+			_level_changed()
+			return
+	_toast("Q / E rotate a selection (S), the piston or diode brush, or the piston or diode under the mouse")
 
 
 func _rotate_selection(clockwise: bool) -> void:
@@ -312,7 +324,8 @@ func _rotate_selection(clockwise: bool) -> void:
 			var nx := (h - 1 - y) if clockwise else y
 			var ny := x if clockwise else (w - 1 - x)
 			out["blocks"][ny][nx] = region["blocks"][y][x]
-			out["holds"][ny][nx] = region["holds"][y][x]
+			var hv: int = region["holds"][y][x]
+			out["holds"][ny][nx] = (LevelState.DIODE + turn[hv - LevelState.DIODE]) if hv >= LevelState.DIODE else hv
 			var pv: int = region["pistons"][y][x]
 			out["pistons"][ny][nx] = turn[pv] if pv != -1 else -1
 	var pl: Vector2i = region["player"]
@@ -735,14 +748,15 @@ func _apply_tool(world: Vector2i) -> bool:
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
-		"block", "hold", "piston":
-			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons}[kind]
-			if is_player or layer[c.y][c.x] == t["color"]:
+		"block", "hold", "piston", "diode":
+			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons, "diode": holds}[kind]
+			var value: int = LevelState.DIODE + int(t["color"]) if kind == "diode" else int(t["color"])
+			if is_player or layer[c.y][c.x] == value:
 				return false
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
-			layer[c.y][c.x] = t["color"]
+			layer[c.y][c.x] = value
 	return true
 
 
@@ -800,6 +814,8 @@ func _rebuild_tools() -> void:
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
 	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate",
 		"tex": Board.PISTON_TEX[_piston_dir]})
+	tools.append({"kind": "diode", "color": _diode_dir, "name": "Diode", "key": "D  ·  Q / E to rotate",
+		"tex": Board.DIODE_TEX[_diode_dir]})
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
 
@@ -808,7 +824,7 @@ func _rebuild_tools() -> void:
 		c.queue_free()
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["EDIT", "select"], ["ERASE", "erase"]]:
+	for sec in [["PLAYER", "player"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["DIODES", "diode"], ["EDIT", "select"], ["ERASE", "erase"]]:
 		tool_grid_root.add_child(_section_label(sec[0]))
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -1062,6 +1078,8 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("block", LevelState.LAMP)
 		KEY_B:
 			_select_tool_by("block", LevelState.BLACK)
+		KEY_D:
+			_select_tool_by("diode", -1)
 		KEY_Q:
 			rotate_object(false)
 		KEY_E:
@@ -1594,7 +1612,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nB  black block\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  lamp\nB  black block\nD  diode\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size.x = 200
 	keys_card.add_child(keys)
