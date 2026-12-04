@@ -34,8 +34,8 @@ const HOLD_WILD := 100
 ## signal one way, from the piece at their back to the piece at their front.
 const DIODE := 200
 ## Gauges live in hold_map as GAUGE + direction (210-213). A gauge compares
-## the strength of the wire at its back (A) with the stronger of the wires at
-## its two sides (B), where a wire's strength is how many blocks its holds hold
+## the strength of the wire at its back (A) with the wires at its two sides
+## added together (B), where a wire's strength is how many blocks its holds hold
 ## in total. While A > B it turns on what's at its front, like a diode, and
 ## passes A forward: the wire at its front is at least that strong.
 const GAUGE := 210
@@ -579,7 +579,7 @@ func _update_networks() -> void:
 
 
 ## [A, B] for the gauge on cell g: A = strength at its back (a wire, or a lit
-## gauge pointing into it), B = the stronger wire at its sides.
+## gauge pointing into it), B = the wires at its two sides added together.
 func _gauge_inputs(g: int, net_id: PackedInt32Array, strs: Array, link_str: Dictionary) -> Array:
 	var d := diode_dir(g)
 	var c := cell(g)
@@ -591,12 +591,17 @@ func _gauge_inputs(g: int, net_id: PackedInt32Array, strs: Array, link_str: Dict
 			a = strs[net_id[b]]
 		elif is_gauge(b) and back + DIRS[diode_dir(b)] == c and link_str.has(b):
 			a = link_str[b]
-	var side_max := 0
+	# B adds up both sides; a wire touching both sides counts once.
+	var side_total := 0
+	var seen_nets := {}
 	for sd in [2, 3] if d < 2 else [0, 1]:
 		var side: Vector2i = c + DIRS[sd]
 		if in_bounds(side) and _plain_hold(idx(side)):
-			side_max = maxi(side_max, strs[net_id[idx(side)]])
-	return [a, side_max]
+			var nid := net_id[idx(side)]
+			if not seen_nets.has(nid):
+				seen_nets[nid] = true
+				side_total += strs[nid]
+	return [a, side_total]
 
 
 ## One propagation pass from the wires' own state. Returns
