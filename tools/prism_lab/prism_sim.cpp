@@ -632,7 +632,8 @@ static void canonical(S &s, const vector<char> &reg) {
 }
 
 struct Result { bool solvable = false; int length = -1; int count = 0; int ends = 0; bool capped = false; vector<string> path; size_t states = 0; };
-// move: d * 100000 + cell for a push from `cell`, -1 for E, -2 for the start
+// move: d * 100000 + cell for a push from `cell`, -1 - cell for E pressed on `cell`, START_MOVE for the start
+static const int START_MOVE = -1000000000;
 struct Node { int depth; int count; uint64_t parent; int move; uint64_t board; };
 
 static S make_state(const S &lv) {
@@ -692,7 +693,7 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 	uint64_t sb = board_hash(s), sk = nz(mix(sb, first_cell(reg)));
 	NodeMap info;
 	info.init(min<size_t>(max_states, 1 << 20) + 1024);
-	info.put(sk, {0, 1, 0, -2, sb});
+	info.put(sk, {0, 1, 0, START_MOVE, sb});
 	vector<Item> frontier;
 	frontier.push_back({sk, s, reg});
 	vector<uint64_t> winners;
@@ -738,11 +739,17 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 					consider(c, d * 100000 + i);
 				}
 			}
-			S c = cur;
-			press_e(c);
-			settle(c);
-			region(c, r2);
-			if (c.blk != cur.blk || r2 != rg) consider(c, -1);
+			// E from every cell the player can reach: where they stand matters
+			// (a piston can push them, or be blocked by them).
+			for (int i = 0; i < n; i++) {
+				if (!rg[i] || cur.hold[i] == PRISM) continue;
+				S c = cur;
+				c.px = i % cur.w; c.py = i / cur.w;
+				press_e(c);
+				settle(c);
+				region(c, r2);
+				if (c.blk != cur.blk || r2 != rg) consider(c, -1 - i);
+			}
 			if (info.size() > max_states) { res.capped = true; break; }
 		}
 		if (res.capped) break;
@@ -759,10 +766,10 @@ static Result solve(const S &lv, size_t max_states = 300000, int max_depth = 40)
 	res.ends = (int)ends.size();
 	uint64_t k = winners[0];
 	int w = lv.w;
-	while (info.find(k)->move != -2) {
+	while (info.find(k)->move != START_MOVE) {
 		int m = info.find(k)->move;
 		char lab[32];
-		if (m == -1) snprintf(lab, sizeof lab, "E");
+		if (m < 0) snprintf(lab, sizeof lab, "E@%d,%d", (-1 - m) % w, (-1 - m) / w);
 		else snprintf(lab, sizeof lab, "%c@%d,%d", DL[m / 100000], (m % 100000) % w, (m % 100000) / w);
 		res.path.insert(res.path.begin(), lab);
 		k = info.find(k)->parent;
