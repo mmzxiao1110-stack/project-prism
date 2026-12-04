@@ -19,7 +19,10 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 | Editor | |
 | --- | --- |
 | P / X / H | Player, eraser, wild hold |
-| I | Piston (press again to turn it) |
+| Q / E | Rotate the selection, the piston brush, or the piston under the mouse (anticlockwise / clockwise) |
+| Mouse wheel / middle-drag | Zoom / pan (edit and play) |
+| F | Fit the view to the board |
+| I | Piston tool |
 | 1–7 / Shift+1–7 | Blocks / holds (1 = OFF) |
 | [ ] | Previous / next brush |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
@@ -34,6 +37,8 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 | Z | Undo |
 | R | Restart (undoable) |
 | Esc | Back to the editor |
+
+**Free roam.** Turn on *Free roam (no edges)* in the Rules card and the board has no edges. Paint anywhere and the level grows to fit. In play, the board grows whenever anything gets near its edge, so you, pistons and pushed blocks can travel forever. Free-roam levels save an `"infinite": true` flag and an `"origin"`, the world position of the top-left cell.
 
 ## Rules
 - Coloured blocks cycle **colour 1 → … → colour N → colour 1** each time you press E (N = 1 to 6, set per level). Colours come in this order: **red, blue, yellow, green, purple, orange**.

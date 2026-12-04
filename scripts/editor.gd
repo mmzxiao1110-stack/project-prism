@@ -24,7 +24,8 @@ var tools: Array[Dictionary] = []
 var tool_index := 1
 var _stroke_before := {}               # level before the current paint stroke
 var _stroke_erase := false
-var _stroke_last := Vector2i(-1, -1)
+var _stroke_last := Vector2i.ZERO      # last painted world cell in this stroke
+var _stroke_has_last := false
 var _autosave_timer := 0.0
 
 var _sel_rect := Rect2i()              # active selection box on the grid
@@ -61,6 +62,14 @@ var goal_add: HFlowContainer
 var width_value: Label
 var height_value: Label
 var sticky_toggle: CheckButton
+var roam_toggle: CheckButton
+var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
+var _view_custom := false     # true once the view has been panned or zoomed (F resets)
+var _panning := false
+## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
+## right, left, down, up) to the next one round.
+const ROT_CW := [2, 3, 1, 0]
+const ROT_CCW := [3, 2, 0, 1]
 var grid_toggle: CheckButton
 var bg_option: OptionButton
 var status_left: Label
@@ -138,6 +147,8 @@ func _level_changed(autosave := true) -> void:
 	height_value.text = str(int(level["height"]))
 	if sticky_toggle:
 		sticky_toggle.set_pressed_no_signal(bool(level.get("sticky_pistons", true)))
+	if roam_toggle:
+		roam_toggle.set_pressed_no_signal(bool(level.get("infinite", false)))
 	_clamp_selection()
 	_refresh_cycle_preview()
 	_refresh_goal()
@@ -185,6 +196,7 @@ func _after_history_jump(colors_before: int) -> void:
 func new_level() -> void:
 	_push_undo()
 	_clear_selection()
+	_view_custom = false
 	level = LevelData.create(int(level["width"]), int(level["height"]), int(level["colors"]))
 	_level_changed()
 	_toast("New level  ·  Ctrl+Z brings the old one back")
@@ -223,6 +235,90 @@ func resize_board(w: int, h: int) -> void:
 		return
 	_push_undo()
 	level = LevelData.resized(level, w, h)
+	_level_changed()
+
+
+## Fits the whole board in view again (undoes panning and zooming).
+func fit_view() -> void:
+	_view_custom = false
+	_layout()
+
+
+func _on_roam_toggled(on: bool) -> void:
+	if bool(level.get("infinite", false)) == on:
+		return
+	_push_undo()
+	level["infinite"] = on
+	if not on:
+		level.erase("origin")
+	_level_changed()
+	_toast("Free roam on: paint anywhere, the board has no edges" if on else "Free roam off")
+
+
+## Q / E: rotates the selection (Select tool), the piston brush, or the piston
+## under the mouse, 90 degrees anticlockwise / clockwise.
+func rotate_object(clockwise: bool) -> void:
+	var turn: Array = ROT_CW if clockwise else ROT_CCW
+	var kind: String = tools[tool_index]["kind"]
+	if kind == "select" and _has_selection():
+		_rotate_selection(clockwise)
+		return
+	if kind == "piston":
+		_piston_dir = turn[_piston_dir]
+		_rebuild_tools()
+		_select_tool_by("piston", -1)
+		return
+	var c := board.hover_cell
+	if edit_state.in_bounds(c):
+		var pistons: Array = _ensure_pistons(level)
+		if pistons[c.y][c.x] != -1:
+			_push_undo()
+			pistons[c.y][c.x] = turn[pistons[c.y][c.x]]
+			_level_changed()
+			return
+	_toast("Q / E rotate a selection (S), the piston brush, or the piston under the mouse")
+
+
+func _rotate_selection(clockwise: bool) -> void:
+	var r := _sel_rect
+	var w := r.size.x
+	var h := r.size.y
+	var region := _extract_region(level, r)
+	var turn: Array = ROT_CW if clockwise else ROT_CCW
+	var out := {"w": h, "h": w, "blocks": LevelData.matrix(h, w, -1), "holds": LevelData.matrix(h, w, -1),
+		"pistons": LevelData.matrix(h, w, -1), "player": Vector2i(-1, -1)}
+	for y in h:
+		for x in w:
+			var nx := (h - 1 - y) if clockwise else y
+			var ny := x if clockwise else (w - 1 - x)
+			out["blocks"][ny][nx] = region["blocks"][y][x]
+			out["holds"][ny][nx] = region["holds"][y][x]
+			var pv: int = region["pistons"][y][x]
+			out["pistons"][ny][nx] = turn[pv] if pv != -1 else -1
+	var pl: Vector2i = region["player"]
+	if pl.x >= 0:
+		out["player"] = Vector2i((h - 1 - pl.y) if clockwise else pl.y, pl.x if clockwise else (w - 1 - pl.x))
+	var before := LevelData.copy(level)
+	var pos := r.position
+	var size := Vector2i(h, w)
+	if bool(level.get("infinite", false)):
+		if not _reach(pos + _origin()) or not _reach(pos + size - Vector2i.ONE + _origin()):
+			level = before
+			return
+		pos = _sel_rect.position  # _reach may have shifted everything
+	else:
+		var lw := int(level["width"])
+		var lh := int(level["height"])
+		if size.x > lw or size.y > lh:
+			_toast("The rotated selection doesn't fit on the board")
+			return
+		pos = Vector2i(clampi(pos.x, 0, lw - size.x), clampi(pos.y, 0, lh - size.y))
+	_clear_region(level, Rect2i(pos, r.size))
+	_stamp_region(level, out, pos)
+	edit_undo.append(before)
+	edit_redo.clear()
+	level.erase("solution")
+	_set_selection(Rect2i(pos, size))
 	_level_changed()
 
 
@@ -416,6 +512,21 @@ func delete_selection() -> void:
 # -------------------------------------------------------------- painting
 
 func _on_board_input(event: InputEvent) -> void:
+	# Pan and zoom work in both modes: wheel zooms around the cursor,
+	# middle-drag pans, F fits the view again.
+	if event is InputEventMouseButton:
+		var wb := event as InputEventMouseButton
+		if wb.pressed and (wb.button_index == MOUSE_BUTTON_WHEEL_UP or wb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			board.zoom_at(wb.position + board_area.position, 1.12 if wb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)
+			_view_custom = true
+			return
+		if wb.button_index == MOUSE_BUTTON_MIDDLE:
+			_panning = wb.pressed
+			return
+	elif event is InputEventMouseMotion and _panning:
+		board.position += (event as InputEventMouseMotion).relative
+		_view_custom = true
+		return
 	if mode != Mode.EDIT:
 		return
 	var is_select: bool = tools[tool_index]["kind"] == "select"
@@ -425,23 +536,23 @@ func _on_board_input(event: InputEvent) -> void:
 			return
 		var c := _cell_at(mb.position)
 		if is_select:
-			_handle_select_mouse_button(mb, c)
+			_handle_select_mouse_button(mb, c - _origin())
 			return
 		if mb.pressed:
 			get_viewport().gui_release_focus()
 			_stroke_before = LevelData.copy(level)
 			_stroke_erase = mb.button_index == MOUSE_BUTTON_RIGHT
-			_stroke_last = Vector2i(-1, -1)
+			_stroke_has_last = false
 			_paint_to(c)
 		elif not _stroke_before.is_empty():
 			_end_stroke()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		var c := _cell_at(mm.position)
-		board.hover_cell = c
+		board.hover_cell = c - _origin()
 		_update_status()
 		if is_select:
-			_handle_select_mouse_motion(mm, c)
+			_handle_select_mouse_motion(mm, c - _origin())
 			return
 		if not _stroke_before.is_empty() and mm.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT):
 			_paint_to(c)
@@ -501,20 +612,53 @@ func _handle_select_mouse_motion(mm: InputEventMouseMotion, c: Vector2i) -> void
 		_set_selection(_rect_from_cells(_sel_anchor, c))
 
 
+## World cell under the mouse. Level matrices use array cells: subtract the
+## level's origin (non-zero only in free roam).
 func _cell_at(local_pos: Vector2) -> Vector2i:
 	return board.cell_at(local_pos + board_area.position)
+
+
+func _origin() -> Vector2i:
+	var o: Array = level.get("origin", [0, 0])
+	return Vector2i(int(o[0]), int(o[1]))
+
+
+## Free roam: grows the level so world cell `w` is on it (with a margin).
+## Returns false on a normal board if the cell is off it.
+func _reach(w: Vector2i) -> bool:
+	var c := w - _origin()
+	var lw := int(level["width"])
+	var lh := int(level["height"])
+	if c.x >= 0 and c.y >= 0 and c.x < lw and c.y < lh:
+		return true
+	if not bool(level.get("infinite", false)):
+		return false
+	var m := LevelState.ROAM_GROW
+	var left := (m - c.x) if c.x < 0 else 0
+	var top := (m - c.y) if c.y < 0 else 0
+	var right := (c.x - lw + 1 + m) if c.x >= lw else 0
+	var bottom := (c.y - lh + 1 + m) if c.y >= lh else 0
+	if lw + left + right > LevelData.MAX_ROAM or lh + top + bottom > LevelData.MAX_ROAM:
+		_toast("Free-roam levels can be up to %d × %d cells" % [LevelData.MAX_ROAM, LevelData.MAX_ROAM])
+		return false
+	level = LevelData.grown(level, left, top, right, bottom)
+	if _has_selection():
+		_sel_rect.position += Vector2i(left, top)
+	_view_custom = true  # world positions don't change, so keep the view where it is
+	return true
 
 
 ## Paints every cell on the line from the last painted cell to `c`, so fast
 ## drags don't leave gaps.
 func _paint_to(c: Vector2i) -> void:
 	var cells: Array[Vector2i] = [c]
-	if _stroke_last.x >= 0 and tools[tool_index]["kind"] != "player":
+	if _stroke_has_last and tools[tool_index]["kind"] != "player":
 		cells = _line(_stroke_last, c)
 	var changed := false
 	for cell in cells:
 		changed = _apply_tool(cell) or changed
 	_stroke_last = c
+	_stroke_has_last = true
 	if changed:
 		edit_state = LevelState.from_level(level, false)
 		board.set_state(edit_state, true)
@@ -529,9 +673,15 @@ func _end_stroke() -> void:
 	_stroke_before = {}
 
 
-func _apply_tool(c: Vector2i) -> bool:
-	if c.x < 0 or c.y < 0 or c.x >= int(level["width"]) or c.y >= int(level["height"]):
+func _apply_tool(world: Vector2i) -> bool:
+	var kind0: String = "erase" if _stroke_erase else tools[tool_index]["kind"]
+	if kind0 == "erase":
+		var e := world - _origin()
+		if e.x < 0 or e.y < 0 or e.x >= int(level["width"]) or e.y >= int(level["height"]):
+			return false  # nothing to erase off the board
+	elif not _reach(world):
 		return false
+	var c := world - _origin()
 	var blocks: Array = level["blocks"]
 	var holds: Array = level["holds"]
 	if not level.has("pistons"):
@@ -613,9 +763,8 @@ func _rebuild_tools() -> void:
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
 	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild hold", "key": "H",
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
-	for d in 4:
-		tools.append({"kind": "piston", "color": d, "name": "Piston facing %s" % LevelState.DIR_NAMES[d],
-			"key": "I, again to turn", "tex": Board.PISTON_TEX[d]})
+	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate",
+		"tex": Board.PISTON_TEX[_piston_dir]})
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
 
@@ -830,6 +979,8 @@ func _handle_common_key(k: InputEventKey) -> bool:
 			toggle_play()
 		KEY_G:
 			grid_toggle.button_pressed = not grid_toggle.button_pressed
+		KEY_F:
+			fit_view()
 		_:
 			return false
 	return true
@@ -871,8 +1022,11 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 		KEY_H:
 			_select_tool_by("hold", LevelState.HOLD_WILD)
 		KEY_I:
-			var t := tools[tool_index]
-			_select_tool_by("piston", (t["color"] + 1) % 4 if t["kind"] == "piston" else 0)
+			_select_tool_by("piston", -1)
+		KEY_Q:
+			rotate_object(false)
+		KEY_E:
+			rotate_object(true)
 		KEY_S:
 			_select_tool_by("select", -1)
 		KEY_ESCAPE:
@@ -944,7 +1098,8 @@ func _layout() -> void:
 		area = Rect2(GAP, TOP_H + GAP * 0.5, vp.x - GAP * 2, vp.y - TOP_H - STATUS_H - GAP)
 	board_area.position = area.position
 	board_area.size = area.size
-	board.fit(area.grow(-8))
+	if not _view_custom:
+		board.fit(area.grow(-8))
 
 
 func _update_status() -> void:
@@ -953,7 +1108,7 @@ func _update_status() -> void:
 	var info := "%d × %d   ·   %d colour%s" % [int(level["width"]), int(level["height"]),
 		int(level["colors"]), "" if int(level["colors"]) == 1 else "s"]
 	if mode == Mode.PLAY:
-		status_left.text = "WASD / Arrows  move     E / Space  shift colours     Z  undo     R  restart     Esc  back to editor     G  grid"
+		status_left.text = "WASD / Arrows  move     E / Space  shift colours     Z  undo     R  restart     Esc  back to editor     Wheel / Middle-drag  zoom / pan     F  fit"
 		status_right.text = "Moves %d   ·   %s" % [play_undo.size(), info]
 		return
 	var tool_kind: String = tools[tool_index]["kind"] if tool_index < tools.size() else ""
@@ -962,7 +1117,7 @@ func _update_status() -> void:
 		var sel_txt := " (%d × %d)" % [_sel_rect.size.x, _sel_rect.size.y] if _has_selection() else ""
 		status_left.text = "Select%s   ·   Drag box or move   ·   Ctrl+C / Ctrl+V  copy / paste   ·   Del  clear   ·   Esc  deselect" % sel_txt
 	else:
-		status_left.text = "%s   ·   Left-click paint   ·   Right-click erase   ·   Tab  play   ·   Ctrl+Z / Ctrl+Y  undo / redo" % tool_name
+		status_left.text = "%s   ·   Left-click paint   ·   Right-click erase   ·   Q / E  rotate   ·   Wheel / Middle-drag  zoom / pan   ·   F  fit" % tool_name
 	var c := board.hover_cell
 	var where := ""
 	if edit_state and edit_state.in_bounds(c):
@@ -1114,6 +1269,7 @@ func _open_file(path: String) -> void:
 func _load_level(new_level: Dictionary) -> void:
 	_push_undo()
 	_clear_selection()
+	_view_custom = false
 	level = new_level
 	open_dialog.visible = false
 	_rebuild_tools()
@@ -1366,6 +1522,12 @@ func _build_right_panel(root: Control) -> void:
 	sticky_toggle.focus_mode = Control.FOCUS_NONE
 	sticky_toggle.toggled.connect(_on_sticky_toggled)
 	rules_card.add_child(sticky_toggle)
+	roam_toggle = CheckButton.new()
+	roam_toggle.text = "Free roam (no edges)"
+	roam_toggle.tooltip_text = "The board has no edges: paint anywhere, and in play it grows as things move"
+	roam_toggle.focus_mode = Control.FOCUS_NONE
+	roam_toggle.toggled.connect(_on_roam_toggled)
+	rules_card.add_child(roam_toggle)
 
 	# View
 	var view_card := _card(col, "VIEW")
@@ -1386,7 +1548,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	keys_card.add_child(_label("P  player      S  select      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      I  piston (again: turn)\nCtrl+C / Ctrl+V  copy / paste selection\n[ ]  cycle tools      Tab  play      G  grid", 14, UITheme.MUTED))
+	keys_card.add_child(_label("P  player      S  select      X  eraser\n1–7  blocks      Shift+1–7  holds\nH  wild hold      I  piston\nQ / E  rotate selection, brush or piston\nCtrl+C / Ctrl+V  copy / paste selection\nWheel  zoom      Middle-drag  pan      F  fit\n[ ]  cycle tools      Tab  play      G  grid", 14, UITheme.MUTED))
 
 
 func _build_status_bar(root: Control) -> void:

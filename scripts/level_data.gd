@@ -14,9 +14,11 @@ extends RefCounted
 ##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
 ##                                          # 0 right, 1 left, 2 down, 3 up
 ##     "sticky_pistons": true,              # optional, defaults to true
+##     "infinite": true,                    # optional: free roam, the board has no edges
+##     "origin": [-3, 2],                   # optional: world cell of matrix cell [0][0]
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
-## Colour numbers: 0 off, 1 yellow, 2 green, 3 blue, 4 purple, 5 pink, 6 orange.
+## Colour numbers: 0 grey, 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange.
 
 const LEVEL_DIR := "user://levels"
 const BUNDLED_DIR := "res://levels"   # puzzles that ship with the game
@@ -27,6 +29,7 @@ const MAX_W := 24
 const MIN_H := 3
 const MAX_H := 14
 const MAX_GOAL := 10
+const MAX_ROAM := 256   # largest free-roam level that can be saved or loaded
 
 
 static func create(w := 16, h := 10, colors := 3) -> Dictionary:
@@ -76,6 +79,31 @@ static func resized(level: Dictionary, w: int, h: int) -> Dictionary:
 	return out
 
 
+## A copy of `level` with empty cells added on each side. In free roam the
+## origin moves too, so everything keeps its world position.
+static func grown(level: Dictionary, left: int, top: int, right: int, bottom: int) -> Dictionary:
+	var out := copy(level)
+	var w := int(level["width"])
+	var h := int(level["height"])
+	var nw := w + left + right
+	var nh := h + top + bottom
+	out["width"] = nw
+	out["height"] = nh
+	for key in ["blocks", "holds", "pistons"]:
+		var m := matrix(nw, nh, -1)
+		var old: Array = level.get(key, matrix(w, h, -1))
+		for y in h:
+			for x in w:
+				m[y + top][x + left] = old[y][x]
+		out[key] = m
+	var p: Array = level["player"]
+	if int(p[0]) >= 0 and int(p[1]) >= 0:
+		out["player"] = [int(p[0]) + left, int(p[1]) + top]
+	var org: Array = level.get("origin", [0, 0])
+	out["origin"] = [int(org[0]) - left, int(org[1]) - top]
+	return out
+
+
 # ------------------------------------------------------------------- JSON
 
 ## Pretty JSON with each matrix row on one line, so saved files are readable.
@@ -86,6 +114,11 @@ static func to_json(level: Dictionary) -> String:
 		lines.append('\t"%s": %d,' % [key, int(level[key])])
 	if not bool(level.get("sticky_pistons", true)):
 		lines.append('\t"sticky_pistons": false,')
+	if bool(level.get("infinite", false)):
+		lines.append('\t"infinite": true,')
+	var org: Array = level.get("origin", [0, 0])
+	if int(org[0]) != 0 or int(org[1]) != 0:
+		lines.append('\t"origin": [%d, %d],' % [int(org[0]), int(org[1])])
 	lines.append('\t"player": %s,' % JSON.stringify(level["player"]))
 	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
 	if level.has("solution"):
@@ -109,13 +142,19 @@ static func from_json(text: String) -> Dictionary:
 	var data = JSON.parse_string(text)
 	if typeof(data) != TYPE_DICTIONARY:
 		return {}
-	var w := clampi(int(data.get("width", 0)), MIN_W, MAX_W)
-	var h := clampi(int(data.get("height", 0)), MIN_H, MAX_H)
+	var roam := bool(data.get("infinite", false))
+	var w := clampi(int(data.get("width", 0)), MIN_W, MAX_ROAM if roam else MAX_W)
+	var h := clampi(int(data.get("height", 0)), MIN_H, MAX_ROAM if roam else MAX_H)
 	if not data.has("blocks") or not data.has("holds"):
 		return {}
 	var level := create(w, h, clampi(int(data.get("colors", 3)), 1, LevelState.MAX_COLORS))
 	level["name"] = str(data.get("name", "Untitled"))
 	level["sticky_pistons"] = bool(data.get("sticky_pistons", true))
+	if roam:
+		level["infinite"] = true
+	var org = data.get("origin", [0, 0])
+	if typeof(org) == TYPE_ARRAY and org.size() == 2:
+		level["origin"] = [int(org[0]), int(org[1])]
 	for key in ["blocks", "holds", "pistons"]:
 		if key == "pistons" and not data.has(key):
 			continue  # levels from before pistons existed

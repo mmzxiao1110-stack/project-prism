@@ -36,6 +36,14 @@ var width := 0
 var height := 0
 var num_colors := 3
 var sticky_pistons := true
+## Free roam: the board has no edges. The arrays only cover a window of the
+## world, and that window grows (see ensure_margin) whenever anything gets
+## close to its edge. `origin` is the world cell of array cell (0, 0), so
+## world positions never change when the window grows.
+var infinite := false
+var origin := Vector2i.ZERO
+const ROAM_MARGIN := 2   # keep at least this many empty cells around everything
+const ROAM_GROW := 8     # grow by this many cells at a time
 ## When true (tools, tests, puzzle checks), pistons settle instantly after every
 ## action. Play mode sets it to false and runs pistons on a clock instead, one
 ## round per tick (see step_round), so loops and machines keep running.
@@ -71,6 +79,9 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	s.height = int(level["height"])
 	s.num_colors = clampi(int(level.get("colors", 3)), 1, MAX_COLORS)
 	s.sticky_pistons = bool(level.get("sticky_pistons", true))
+	s.infinite = bool(level.get("infinite", false))
+	var org: Array = level.get("origin", [0, 0])
+	s.origin = Vector2i(int(org[0]), int(org[1]))
 	var n := s.width * s.height
 	s.color_map = _filled(n)
 	s.hold_map = _filled(n)
@@ -164,6 +175,7 @@ func next_color(c: int) -> int:
 
 ## Tries to move (and push) one step. Returns true if anything moved.
 func try_move(dir: Vector2i) -> bool:
+	ensure_margin()
 	facing = dir
 	var target := player + dir
 	if not in_bounds(target):
@@ -351,6 +363,7 @@ func piston_active(base: int) -> bool:
 ## Rounds only exist to stagger the animation, like falling dominoes.
 func settle() -> void:
 	for round in MAX_SETTLE_ROUNDS:
+		ensure_margin()
 		_stage = round + 1
 		var changed := _tick_pistons()
 		if not changed:
@@ -361,6 +374,7 @@ func settle() -> void:
 ## One clock tick of piston time: a single settle round. Returns true if any
 ## piston extended or retracted. Play mode calls this 10 times a second.
 func step_round() -> bool:
+	ensure_margin()
 	anim_stage.clear()
 	_stage = 0
 	var changed := _tick_pistons()
@@ -619,10 +633,75 @@ func find_chain() -> Array[Vector2i]:
 	return []
 
 
+# ----------------------------------------------------------------- free roam
+
+## In free roam, grows the board window so there are at least ROAM_MARGIN
+## empty cells between everything (pieces, piston heads, the player) and the
+## edge. Nothing moves more than one cell per step, so nothing ever reaches
+## an edge. Does nothing on a normal board.
+func ensure_margin() -> void:
+	if not infinite:
+		return
+	var lo := Vector2i(width, height)
+	var hi := Vector2i(-1, -1)
+	for i in color_map.size():
+		if occupied(i):
+			var c := cell(i)
+			lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+			hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	if in_bounds(player):
+		lo = Vector2i(mini(lo.x, player.x), mini(lo.y, player.y))
+		hi = Vector2i(maxi(hi.x, player.x), maxi(hi.y, player.y))
+	if hi.x < 0:
+		return
+	var left := ROAM_GROW if lo.x < ROAM_MARGIN else 0
+	var top := ROAM_GROW if lo.y < ROAM_MARGIN else 0
+	var right := ROAM_GROW if hi.x > width - 1 - ROAM_MARGIN else 0
+	var bottom := ROAM_GROW if hi.y > height - 1 - ROAM_MARGIN else 0
+	if left or top or right or bottom:
+		grow(left, top, right, bottom)
+
+
+## Adds empty cells on each side of the board window. Everything keeps its
+## world position: array cells shift by (left, top) and origin shifts back.
+func grow(left: int, top: int, right: int, bottom: int) -> void:
+	var nw := width + left + right
+	var nh := height + top + bottom
+	var layers := [color_map, hold_map, piston_map, head_map, id_map, lock_dir]
+	var grown := []
+	for layer in layers:
+		var arr := _filled(nw * nh)
+		for y in height:
+			for x in width:
+				arr[(y + top) * nw + x + left] = layer[y * width + x]
+		grown.append(arr)
+	color_map = grown[0]
+	hold_map = grown[1]
+	piston_map = grown[2]
+	head_map = grown[3]
+	id_map = grown[4]
+	lock_dir = grown[5]
+	lock_map = _filled(nw * nh)
+	lock_from = _filled(nw * nh)
+	lock_mask = _filled(nw * nh, 0)
+	var shift := Vector2i(left, top)
+	if in_bounds(player):
+		player += shift
+	for k in chain_cells.size():
+		chain_cells[k] += shift
+	width = nw
+	height = nh
+	origin -= shift
+	update_locks()
+
+
 # ---------------------------------------------------------------------- undo
 
 func snapshot() -> Dictionary:
 	return {
+		"width": width,
+		"height": height,
+		"origin": origin,
 		"player": player,
 		"facing": facing,
 		"color": color_map.duplicate(),
@@ -636,6 +715,11 @@ func snapshot() -> Dictionary:
 
 
 func restore(snap: Dictionary) -> void:
+	width = snap.get("width", width)
+	height = snap.get("height", height)
+	origin = snap.get("origin", origin)
+	lock_map = _filled(width * height)
+	lock_from = _filled(width * height)
 	player = snap["player"]
 	facing = snap["facing"]
 	color_map = snap["color"].duplicate()
