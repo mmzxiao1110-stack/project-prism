@@ -19,7 +19,9 @@ const BLOCK_TEX := {
 	LevelState.GREEN: preload("res://assets/blocks/block_green.png"),
 	LevelState.PURPLE: preload("res://assets/blocks/block_purple.png"),
 	LevelState.ORANGE: preload("res://assets/blocks/block_orange.png"),
+	LevelState.LAMP: preload("res://assets/blocks/lamp_off.png"),
 }
+const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")
 const HOLD_TEX := {
 	LevelState.OFF: preload("res://assets/blocks/hold_off.png"),
 	LevelState.RED: preload("res://assets/blocks/hold_red.png"),
@@ -243,7 +245,10 @@ func _draw() -> void:
 			var s := 1.0 + 0.14 * sin(_pop[id] * PI)
 			var size := Vector2(TILE, TILE) * s
 			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
-			draw_texture_rect(BLOCK_TEX[state.color_map[i]], Rect2(center - size * 0.5, size), false)
+			var tex: Texture2D = BLOCK_TEX[state.color_map[i]]
+			if state.color_map[i] == LevelState.LAMP and state.lamp_lit(i):
+				tex = LAMP_ON_TEX
+			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false)
 	_draw_links()
 	_draw_chain_glow()
 	if state.has_player():

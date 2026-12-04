@@ -18,7 +18,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 ### Shortcuts
 | Editor | |
 | --- | --- |
-| P / X / H | Player, eraser, wild hold |
+| P / X / H / N | Player, eraser, wild hold, lamp |
 | Q / E | Rotate the selection, the piston brush, or the piston under the mouse (anticlockwise / clockwise) |
 | Mouse wheel / middle-drag | Zoom / pan (edit and play) |
 | F | Fit the view to the board |
@@ -47,6 +47,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - **Holds don't change block colours.** They only switch pistons on. A hold reaches out in straight lines, **like a rook in chess**, and grabs blocks of **its own colour**. In each of the 4 directions, the unbroken row of matching blocks starting right next to it is held. A block of another colour isn't held and ends the line. A **wild hold** holds any colour. Blocks keep cycling colour, and a hold **lets go as soon as the block stops matching**, which switches its piston off.
 - **Holding is sticky.** A held block stays with its hold for as long as it's in an unbroken line with it. Another hold touching it changes nothing: it can't take the block over, and its line stops there. Only free blocks can be claimed. If two holds reach the same free block at once, the closer one wins.
 - A **wild hold** freezes the blocks in its lines at whatever colour they had when they arrived.
+- **Lamps (null blocks)** never change colour, and stop the blocks touching them from changing too. When you press E, every same-colour blob touching a lamp keeps its colour: the blob is everything joined to that block through blocks of the **same** colour (up, down, left or right). A different colour, grey, holds and pistons all stop the blob, so a red blob touching a frozen blue blob still changes. A lamp **touching a grey block does nothing** on any side. A lamp glows bright cream while it's freezing something and is dark cream otherwise. The player and pistons can push lamps. Lamps stick only to a piston's front face, and to grey blocks while the level's **Lamps stick to grey** rule is on. Holds never hold lamps.
 - **Pistons** face one fixed direction and have no colour. A piston is active while the hold **directly behind it** is holding at least one block (wild holds work for any colour). An active piston extends its head into the cell in front and **pushes everything connected** to what's there (touching up, down, left or right) one cell, shoving the player along too. Chained grey blocks and the board edge stop it. When its hold stops holding, because the block was moved out of its line, it retracts. **Pistons are sticky:** retracting pulls the connected cluster touching the head back with it. Anything you've pushed away isn't touching the head any more, so it stays. Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
 - **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
@@ -54,7 +55,7 @@ Open the folder in Godot and press F5. The game opens straight into the editor.
 - The edge of the board is a wall.
 
 ## Level files
-Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange; `100` is the wild hold.
+Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp; `100` is the wild hold.
 
 ```json
 {

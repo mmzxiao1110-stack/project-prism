@@ -18,9 +18,15 @@ extends RefCounted
 ##               holding this block (0 = unlocked). Multiple holds can hold the
 ##               same block simultaneously from different directions.
 ##   lock_dir    first set direction in lock_mask (DIRS index), or NO_LOCK.
+##
+## LAMP (null block) is stored in color_map but never changes colour. While it
+## isn't touching a grey block, every same-colour blob of blocks touching it
+## skips the colour change on E (the blob is everything connected to it
+## through blocks of the same colour). It is "lit" while it's doing that.
 
 enum { OFF, RED, BLUE, YELLOW, GREEN, PURPLE, ORANGE }  # OFF = the grey block
 const MAX_COLORS := 6
+const LAMP := 7  # the null block (lamp), stored in color_map
 const HOLD_WILD := 100
 const EMPTY := -1
 const NO_LOCK := -1
@@ -36,6 +42,7 @@ var width := 0
 var height := 0
 var num_colors := 3
 var sticky_pistons := true
+var lamps_stick_grey := true  # do lamps stick to grey blocks? (level toggle)
 ## Free roam: the board has no edges. The arrays only cover a window of the
 ## world, and that window grows (see ensure_margin) whenever anything gets
 ## close to its edge. `origin` is the world cell of array cell (0, 0), so
@@ -79,6 +86,7 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	s.height = int(level["height"])
 	s.num_colors = clampi(int(level.get("colors", 3)), 1, MAX_COLORS)
 	s.sticky_pistons = bool(level.get("sticky_pistons", true))
+	s.lamps_stick_grey = bool(level.get("lamps_stick_grey", true))
 	s.infinite = bool(level.get("infinite", false))
 	var org: Array = level.get("origin", [0, 0])
 	s.origin = Vector2i(int(org[0]), int(org[1]))
@@ -120,6 +128,68 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 		s.settle()
 	s.anim_stage.clear()
 	return s
+
+
+# -------------------------------------------------------------------- lamps
+
+## Is a coloured (not grey, not lamp) block on cell i?
+func _coloured(i: int) -> bool:
+	var c := color_map[i]
+	return c != EMPTY and c != OFF and c != LAMP
+
+
+## A lamp works unless a grey block touches it (on any side).
+func lamp_works(i: int) -> bool:
+	if color_map[i] != LAMP:
+		return false
+	var c := cell(i)
+	for d in 4:
+		var nb := c + DIRS[d]
+		if in_bounds(nb) and color_map[idx(nb)] == OFF:
+			return false
+	return true
+
+
+## Is the lamp on cell i lit: working, and touching at least one coloured block?
+func lamp_lit(i: int) -> bool:
+	if not lamp_works(i):
+		return false
+	var c := cell(i)
+	for d in 4:
+		var nb := c + DIRS[d]
+		if in_bounds(nb) and _coloured(idx(nb)):
+			return true
+	return false
+
+
+## Cells of every block that skips the next colour change: each same-colour
+## blob touching a working lamp. Grey, lamps, holds, pistons and other colours
+## all stop a blob from spreading.
+func frozen_cells() -> Dictionary:
+	var frozen := {}
+	var stack: Array[int] = []
+	for i in color_map.size():
+		if color_map[i] != LAMP or not lamp_works(i):
+			continue
+		var c := cell(i)
+		for d in 4:
+			var nb := c + DIRS[d]
+			if in_bounds(nb) and _coloured(idx(nb)) and not frozen.has(idx(nb)):
+				frozen[idx(nb)] = true
+				stack.append(idx(nb))
+	while not stack.is_empty():
+		var j: int = stack.pop_back()
+		var col := color_map[j]
+		var cj := cell(j)
+		for d in 4:
+			var nb := cj + DIRS[d]
+			if not in_bounds(nb):
+				continue
+			var k := idx(nb)
+			if color_map[k] == col and not frozen.has(k):
+				frozen[k] = true
+				stack.append(k)
+	return frozen
 
 
 # ------------------------------------------------------------------ queries
@@ -168,7 +238,9 @@ func is_extended(base: int) -> bool:
 
 ## The colour after `c` in the cycle (OFF -> 1 -> ... -> num_colors -> OFF).
 func next_color(c: int) -> int:
-	return OFF if c == OFF else (c % num_colors) + 1  # grey blocks never change
+	if c == OFF or c == LAMP:
+		return c  # grey blocks and lamps never change
+	return (c % num_colors) + 1
 
 
 # ------------------------------------------------------------------ actions
@@ -203,8 +275,9 @@ func try_move(dir: Vector2i) -> bool:
 func interact() -> void:
 	anim_stage.clear()
 	_stage = 0
+	var frozen := frozen_cells()
 	for i in color_map.size():
-		if color_map[i] != EMPTY:
+		if color_map[i] != EMPTY and not frozen.has(i):
 			color_map[i] = next_color(color_map[i])
 	update_locks()
 	if auto_settle:
@@ -334,6 +407,8 @@ func is_immovable(a: int) -> bool:
 ## Can a hold of colour `hold` hold a block of colour `block`? Wild holds take
 ## any colour but never grey; grey holds only take grey blocks.
 static func hold_takes(hold: int, block: int) -> bool:
+	if block == LAMP:
+		return false  # nothing holds a lamp
 	if hold == HOLD_WILD:
 		return block != OFF
 	return hold == block
@@ -459,7 +534,9 @@ func _piston_front(base: int) -> Vector2i:
 
 
 ## Two pieces stick together under these rules:
-## - Grey blocks (OFF) stick to everything (blocks, holds, pistons).
+## - Lamps stick only to a piston's front face, and to grey blocks when the
+##   level's lamps_stick_grey toggle is on.
+## - Grey blocks (OFF) stick to everything else (blocks, holds, pistons).
 ## - Wild holds (HOLD_WILD) stick ONLY to grey blocks (OFF), never to coloured
 ##   blocks, other holds, or pistons.
 ## - Holds and pistons never stick to each other.
@@ -467,6 +544,14 @@ func _piston_front(base: int) -> Vector2i:
 ##   the piston's front face (see _piston_front).
 ## - Otherwise, matching colours stick (and non-wild holds match their colour).
 func _pieces_stick(a: int, b: int) -> bool:
+	# Lamps stick only to a piston's front face and (if the level's toggle is
+	# on) to grey blocks.
+	if color_map[a] == LAMP or color_map[b] == LAMP:
+		var lamp := a if color_map[a] == LAMP else b
+		var other := b if lamp == a else a
+		if piston_map[other] != EMPTY:
+			return cell(lamp) == _piston_front(other)
+		return lamps_stick_grey and color_map[other] == OFF
 	if color_map[a] == OFF or color_map[b] == OFF:
 		return true
 

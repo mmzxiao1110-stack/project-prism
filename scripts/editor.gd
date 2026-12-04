@@ -62,6 +62,7 @@ var goal_add: HFlowContainer
 var width_value: Label
 var height_value: Label
 var sticky_toggle: CheckButton
+var lamp_grey_toggle: CheckButton
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
@@ -147,6 +148,8 @@ func _level_changed(autosave := true) -> void:
 	height_value.text = str(int(level["height"]))
 	if sticky_toggle:
 		sticky_toggle.set_pressed_no_signal(bool(level.get("sticky_pistons", true)))
+	if lamp_grey_toggle:
+		lamp_grey_toggle.set_pressed_no_signal(bool(level.get("lamps_stick_grey", true)))
 	if roam_toggle:
 		roam_toggle.set_pressed_no_signal(bool(level.get("infinite", false)))
 	_clamp_selection()
@@ -344,6 +347,17 @@ func _on_sticky_toggled(on: bool) -> void:
 		return
 	_push_undo()
 	level["sticky_pistons"] = on
+	_level_changed()
+
+
+func _on_lamp_grey_toggled(on: bool) -> void:
+	if bool(level.get("lamps_stick_grey", true)) == on:
+		return
+	_push_undo()
+	if on:
+		level.erase("lamps_stick_grey")
+	else:
+		level["lamps_stick_grey"] = false
 	_level_changed()
 
 
@@ -775,6 +789,8 @@ func _rebuild_tools() -> void:
 	for c in n + 1:
 		tools.append({"kind": "block", "color": c, "name": "%s block" % LevelState.COLOR_NAMES[c],
 			"key": str(c + 1), "tex": Board.BLOCK_TEX[c]})
+	tools.append({"kind": "block", "color": LevelState.LAMP, "name": "Lamp (null block)", "key": "N",
+		"tex": Board.BLOCK_TEX[LevelState.LAMP]})
 	for c in n + 1:
 		tools.append({"kind": "hold", "color": c, "name": "%s hold" % LevelState.COLOR_NAMES[c],
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
@@ -1040,6 +1056,8 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("hold", LevelState.HOLD_WILD)
 		KEY_I:
 			_select_tool_by("piston", -1)
+		KEY_N:
+			_select_tool_by("block", LevelState.LAMP)
 		KEY_Q:
 			rotate_object(false)
 		KEY_E:
@@ -1539,6 +1557,13 @@ func _build_right_panel(root: Control) -> void:
 	sticky_toggle.focus_mode = Control.FOCUS_NONE
 	sticky_toggle.toggled.connect(_on_sticky_toggled)
 	rules_card.add_child(sticky_toggle)
+	lamp_grey_toggle = CheckButton.new()
+	lamp_grey_toggle.text = "Lamps stick to grey"
+	lamp_grey_toggle.tooltip_text = "Lamps always stick to a piston's front face; this also makes them stick to grey blocks"
+	lamp_grey_toggle.button_pressed = true
+	lamp_grey_toggle.focus_mode = Control.FOCUS_NONE
+	lamp_grey_toggle.toggled.connect(_on_lamp_grey_toggled)
+	rules_card.add_child(lamp_grey_toggle)
 	roam_toggle = CheckButton.new()
 	roam_toggle.text = "Free roam (no edges)"
 	roam_toggle.tooltip_text = "The board has no edges: paint anywhere, and in play it grows as things move"
