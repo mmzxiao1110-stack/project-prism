@@ -345,7 +345,9 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 					if not in_bounds(nb):
 						continue
 					var o := anchor(idx(nb))
-					if o != EMPTY and not group.has(o) and _pieces_stick(a, o):
+					# Holds stay put: the player can't move them, so grey just
+					# comes away from them instead of locking up.
+					if o != EMPTY and not group.has(o) and hold_map[o] == EMPTY and _pieces_stick(a, o):
 						group.append(o)
 			cells.append(cell(a))
 			if piston_map[a] != EMPTY and is_extended(a):
