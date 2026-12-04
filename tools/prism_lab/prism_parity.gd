@@ -50,6 +50,9 @@ func _init() -> void:
 		var sticky := rng.randi() % 2 == 1
 		if sticky:
 			lvl["player_sticky"] = true
+		var sticky_p := rng.randi() % 3 != 0
+		if not sticky_p:
+			lvl["sticky_pistons"] = false
 		lvl["player"] = [p % w, p / w]
 		var r := LevelSolver.solve(lvl, 60000, 25)
 		var txt := "%d %d\n" % [w, h]
@@ -57,7 +60,7 @@ func _init() -> void:
 			for x in w:
 				txt += "%d/%d/%d " % [int(lvl["blocks"][y][x]), int(lvl["holds"][y][x]), int(lvl["pistons"][y][x])]
 			txt += "\n"
-		txt += "%d %d %d\n" % [p % w, p / w, 1 if sticky else 0]
+		txt += "%d %d %d %d\n" % [p % w, p / w, 1 if sticky else 0, 1 if sticky_p else 0]
 		var f := FileAccess.open("user://parity_level.txt", FileAccess.WRITE)
 		f.store_string(txt)
 		f.close()

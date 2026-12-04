@@ -31,6 +31,7 @@ using namespace std;
 enum { EMPTY = -1, OFF = 0, RED = 1, BLUE = 2, LAMP = 7, BLACK = 8, NUL = 9 };  // LAMP = the power block
 static bool lamp_like(int c) { return c == LAMP || c == NUL; }
 static bool player_sticky = false;
+static bool sticky_pistons = true;  // level toggle: retracting pistons pull the piece in front back
 enum { WILD = 100, DIODE = 200, GAUGE = 210, PRISM = 300 };
 static const int PLAYER = -2;
 static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
@@ -489,7 +490,7 @@ static bool tick(S &s) {
 			int hx = x + DX[d], hy = y + DY[d];
 			s.head[s.idx(hx, hy)] = EMPTY;
 			int sx = hx + DX[d], sy = hy + DY[d];
-			if (s.inb(sx, sy) && s.occ(s.idx(sx, sy))) {
+			if (sticky_pistons && s.inb(sx, sy) && s.occ(s.idx(sx, sy))) {
 				vector<int> g = cluster(s, s.idx(sx, sy), base);
 				if (!g.empty() && cluster_can_move(s, g, d ^ 1, base, hx, hy, false)) move_group(s, g, d ^ 1);
 			}
@@ -816,6 +817,7 @@ static bool read_level(S &s) {
 	if (scanf("%d %d", &s.px, &s.py) != 2) return false;
 	int ps;
 	if (scanf("%d", &ps) == 1) player_sticky = ps != 0;  // optional: player obeys sticky
+	if (scanf("%d", &ps) == 1) sticky_pistons = ps != 0;  // optional: sticky pistons (default on)
 	return true;
 }
 
