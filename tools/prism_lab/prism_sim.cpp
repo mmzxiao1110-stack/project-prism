@@ -9,6 +9,7 @@
 // player can't push holds (only pistons can). A move is a push or an E press.
 //
 //   prism_sim solve < level.txt
+//   prism_sim check < level.txt      (solve + states + pieces you can remove)
 //   prism_sim climb KIND SEED SECONDS MIN_LEN MAX_PIECES      (JSON lines)
 //   prism_sim back  KIND SEED SECONDS MIN_LEN MAX_PIECES [WMIN WMAX HMIN HMAX [CAP]]
 //
@@ -1046,6 +1047,26 @@ int main(int argc, char **argv) {
 		Result r = solve(lv);
 		printf("%d %d %d %d", r.solvable ? 1 : 0, r.length, r.count, r.ends);
 		for (auto &m : r.path) printf(" %s", m.c_str());
+		printf("\n");
+		return 0;
+	}
+	if (argc >= 2 && string(argv[1]) == "check") {
+		// Like solve, plus the states searched and every piece you could
+		// remove without changing the puzzle (same single solution).
+		S lv;
+		if (!read_level(lv)) return 1;
+		Result r = solve(lv);
+		printf("solvable %d  length %d  count %d  ends %d  states %zu%s\n", r.solvable ? 1 : 0, r.length, r.count, r.ends, r.states, r.capped ? " (capped)" : "");
+		printf("path:");
+		for (auto &m : r.path) printf(" %s", m.c_str());
+		printf("\nunneeded (removing it leaves the puzzle the same, or still solvable with the same moves):");
+		for (int i = 0; i < lv.w * lv.h; i++) {
+			if (lv.blk[i] == EMPTY && lv.hold[i] == EMPTY && lv.pis[i] == EMPTY) continue;
+			S l = lv;
+			l.blk[i] = EMPTY; l.hold[i] = EMPTY; l.pis[i] = EMPTY;
+			Result q = solve(l, 300000, r.length + 2);
+			if (q.solvable && q.length <= r.length) printf(" %d,%d", i % lv.w, i / lv.w);
+		}
 		printf("\n");
 		return 0;
 	}
