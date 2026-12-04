@@ -1059,13 +1059,13 @@ int main(int argc, char **argv) {
 		printf("solvable %d  length %d  count %d  ends %d  states %zu%s\n", r.solvable ? 1 : 0, r.length, r.count, r.ends, r.states, r.capped ? " (capped)" : "");
 		printf("path:");
 		for (auto &m : r.path) printf(" %s", m.c_str());
-		printf("\nunneeded (removing it leaves the puzzle the same, or still solvable with the same moves):");
+		printf("\nunneeded (without it the level still has the same single solution):");
 		for (int i = 0; i < lv.w * lv.h; i++) {
 			if (lv.blk[i] == EMPTY && lv.hold[i] == EMPTY && lv.pis[i] == EMPTY) continue;
 			S l = lv;
 			l.blk[i] = EMPTY; l.hold[i] = EMPTY; l.pis[i] = EMPTY;
 			Result q = solve(l, 300000, r.length + 2);
-			if (q.solvable && q.length <= r.length) printf(" %d,%d", i % lv.w, i / lv.w);
+			if (q.solvable && q.ends == 1 && q.path == r.path) printf(" %d,%d", i % lv.w, i / lv.w);
 		}
 		printf("\n");
 		return 0;
