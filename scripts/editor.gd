@@ -107,7 +107,6 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
-	Board.load_round_corners()
 	RenderingServer.set_default_clear_color(UITheme.BG)
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = -10
@@ -776,16 +775,6 @@ func _apply_tool(world: Vector2i) -> bool:
 	return true
 
 
-## Is this tool a square block (its corners get rounded)?
-static func _rounds(t: Dictionary) -> bool:
-	var c := int(t["color"])
-	if t["kind"] == "floor":
-		return c == LevelState.FLOOR_TOGGLE
-	if t["kind"] != "block":
-		return false
-	return c != LevelState.KILL
-
-
 static func _is_item_code(v: int) -> bool:
 	return v == LevelState.SMALL
 
@@ -875,10 +864,6 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
 
-	# Square blocks' icons follow the Rounded corners setting, like the board.
-	for t in tools:
-		if _rounds(t):
-			t["tex"] = Board.corners(t["tex"], 1 if int(t["color"]) == LevelState.SMALL and t["kind"] == "block" else 0)
 	_clear(tool_grid_root)
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
@@ -1903,15 +1888,6 @@ func _build_right_panel(root: Control) -> void:
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
-	var round_toggle := CheckButton.new()
-	round_toggle.text = "Rounded corners"
-	round_toggle.button_pressed = Board.round_corners
-	round_toggle.focus_mode = Control.FOCUS_NONE
-	round_toggle.toggled.connect(func(on: bool):
-		Board.save_round_corners(on)
-		_rebuild_tools()
-		board.queue_redraw())
-	view_card.add_child(round_toggle)
 	view_card.add_child(_label("Background", 14, UITheme.MUTED))
 	bg_option = OptionButton.new()
 	bg_option.focus_mode = Control.FOCUS_NONE
@@ -2003,7 +1979,7 @@ func _build_win_overlay(root: Control) -> void:
 	row2.add_child(_button("Copy solution", _copy_solution, "Copy every move you made (U D L R E, ~N = piston ticks in between)"))
 	row2.add_child(_button("Copy level + solution", _copy_level_with_solution, "Copy the level as text, with your solution in it"))
 	# Like Geometry Dash: you can only publish a level you've just beaten.
-	var pub := _button("Publish to Community", _show_publish, "Share this level in Community levels (you just beat it, so it's solvable)")
+	var pub := _button("Publish Online", _show_publish, "Share this level in Online levels (you just beat it, so it's solvable)")
 	pub.add_theme_color_override("font_color", UITheme.SPECIAL)
 	pub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(pub)
@@ -2043,13 +2019,13 @@ func _publish() -> void:
 	var path := Community.publish(level, author, _solution_text())
 	_publish_box.visible = false
 	get_viewport().gui_release_focus()
-	_toast("Published \"%s\" to Community levels" % str(level["name"]) if path != "" else "Couldn't publish the level")
+	_toast("Published \"%s\" to Online levels" % str(level["name"]) if path != "" else "Couldn't publish the level")
 
 
 ## Back to the main menu (the level is autosaved).
 func go_to_menu() -> void:
 	LevelData.autosave(level)
-	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	WaveTransition.play(get_tree(), func(): get_tree().change_scene_to_file("res://scenes/game.tscn"))
 
 
 func _solution_text() -> String:

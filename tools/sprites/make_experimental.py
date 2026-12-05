@@ -1000,6 +1000,23 @@ if __name__ == "__main__":
     save(toggle_off_v2(), "toggle_off")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):
         save(n_block(kind), name)
+    # Rounded corners, always: the square blocks' 4 corner grid pixels are cut
+    # (the small block's sit 1 grid pixel in, as it's junction-sized).
+    rounded_names = ["block_off", "block_black", "block_red", "block_blue", "lamp_off", "lamp_on",
+                     "power_linked_off", "power_linked_on", "null_off", "null_on", "teleport",
+                     "toggle_on", "toggle_off", "sensor_idle"]
+    for nm in ["right", "left", "down", "up"]:
+        rounded_names += ["sensor_" + nm, "sensor_%s_lit" % nm]
+    for nm in rounded_names + ["small_block"]:
+        path = os.path.join(OUT, nm + ".png")
+        im = Image.open(path).convert("RGBA")
+        o = 8 if nm == "small_block" else 0
+        for cx in (o, 88 - o):
+            for cy in (o, 88 - o):
+                for y in range(cy, cy + 8):
+                    for x in range(cx, cx + 8):
+                        im.putpixel((x, y), (0, 0, 0, 0))
+        im.save(path)
     # The player: assets/player_cat.png (12 x 13, your drawing), at 8x.
     cat = Image.open(os.path.join(OUT, "..", "player_cat.png")).convert("RGBA")
     cat.resize((96, 104), Image.NEAREST).save(os.path.join(OUT, "..", "player_body.png"))
