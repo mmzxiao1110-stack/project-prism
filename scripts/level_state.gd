@@ -40,8 +40,11 @@ const BLACK := 8  # black block: sticks only to black, locked by black and wild 
 ## list says so, otherwise it just pushes / gets pushed as usual.
 const KILL := 10
 const BURN_KINDS := ["red", "blue", "grey", "black", "power", "null", "kill", "piston", "hold", "prism"]
-const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": false, "power": true,
-	"null": true, "kill": true, "piston": true, "hold": true, "prism": false}
+## What a live kill block burns (fixed for every level).
+const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": true, "power": true,
+	"null": true, "kill": false, "piston": true, "hold": false, "prism": true}
+## Burning these also burns the kill block that did it (just that one block).
+const KILL_DIES := {"power": true, "null": true, "piston": true, "prism": true}
 const HOLD_WILD := 100
 ## The Prism (hold_map value PRISM) is the goal: step onto it to win.
 const PRISM := 300
@@ -71,8 +74,8 @@ const ROAM_GROW := 8     # grow by this many cells at a time
 ## action. Play mode sets it to false and runs pistons on a clock instead, one
 ## round per tick (see step_round), so loops and machines keep running.
 var auto_settle := true
-var burns: Dictionary = BURN_DEFAULT.duplicate()  # which pieces a live kill block burns
-var kill_dies: Dictionary = {}  # kind -> true: burning that piece also burns the kill block that did it
+var burns: Dictionary = BURN_DEFAULT
+var kill_dies: Dictionary = KILL_DIES
 var dead := false                    # the player popped on a kill block
 var burned_cells: Array[Vector2i] = []  # pieces burned by the last action / round (for the board)
 var _kill_on := PackedByteArray()
@@ -110,14 +113,6 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	s.height = int(level["height"])
 	s.num_colors = clampi(int(level.get("colors", 3)), 1, MAX_COLORS)
 	s.infinite = bool(level.get("infinite", false))
-	var burn_list: Dictionary = level.get("kill_burns", {})
-	for k in burn_list:
-		if s.burns.has(k):
-			s.burns[k] = bool(burn_list[k])
-	var dies: Dictionary = level.get("kill_dies", {})
-	for k in dies:
-		if bool(dies[k]):
-			s.kill_dies[k] = true
 	var org: Array = level.get("origin", [0, 0])
 	s.origin = Vector2i(int(org[0]), int(org[1]))
 	var n := s.width * s.height
