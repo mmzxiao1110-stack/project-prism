@@ -62,8 +62,8 @@ Z2  Kill blocks: still only the player can overlap them (only while off).
     (see the end of this file).
 
 
-CONVEYOR BELT  - a dark rubber track between two riveted steel rails, with
-                 amber arrows (dim when off) that slide along on each E
+CONVEYOR BELT  - a 24 x 24 metallic purple plate like the piston body, with
+                 an engraved arrow (light when on) that slides on each E
 ------------------------------------------------------------------------
 B1  A belt is a floor tile with a direction (Q / E in the editor turns it).
     Belts never move (pistons can't push them).

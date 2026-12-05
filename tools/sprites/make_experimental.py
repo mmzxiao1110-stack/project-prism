@@ -941,6 +941,39 @@ def belt_v4(frame, on):
     return up12(img)
 
 
+def belt_v5(frame, on):
+    """The conveyor belt, 24 grid, in the piston's metallic purple: a plate
+    like the piston body (lit top-left edge, shaded bottom-right, rivets)
+    with an engraved arrow that slides 2 art pixels per frame on each E."""
+    P = PISTON_PAL
+    if on:
+        edge, light, body, shadow, rivet, arrow = P["b"], P["e"], P["f"], P["g"], P["b"], (236, 230, 255)
+    else:
+        edge, light, body, shadow, rivet, arrow = P["a"], P["c"], P["g"], P["d"], P["a"], P["b"]
+    img = new()
+    for y in range(N):
+        for x in range(N):
+            if (x in (0, 23)) and (y in (0, 23)):
+                continue
+            if x in (0, 23) or y in (0, 23):
+                col = edge
+            elif (y == 1 or x == 1) and not (x == 22 or y == 22):
+                col = light
+            elif x == 22 or y == 22:
+                col = shadow
+            else:
+                col = body
+            img.putpixel((x, y), col + (255,))
+    for (x, y) in ((3, 3), (20, 3), (3, 20), (20, 20)):
+        img.putpixel((x, y), rivet + (255,))
+    for y in range(6, 18):
+        off = int(abs(y - 11.5))
+        for x in range(4, 20):
+            if (x - 2 * frame + off) % 12 in (0, 1):
+                img.putpixel((x, y), arrow + (255,))
+    return img
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -953,8 +986,8 @@ if __name__ == "__main__":
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
     for f in range(6):
-        save(belt_v4(f, False), "belt_off_%d" % f)
-        save(belt_v4(f, True), "belt_on_%d" % f)
+        save(belt_v5(f, False), "belt_off_%d" % f)
+        save(belt_v5(f, True), "belt_on_%d" % f)
     save(small_block(), "small_block")
     # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
     # junction() / junction24() above were tries.
