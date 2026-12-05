@@ -378,83 +378,95 @@ def teleport_v2():
 
 
 def sensor_v2(d, lit, idle=False):
-    """Dark blue, a thick outline, a square in the middle and (when it's
-    working) a red dot on the side of the square facing the watched cell.
-    Drawn looking right (DIRS 0), turned for the others."""
-    img = new()
-    outline = (14, 20, 48)
-    body = (34, 50, 104)
-    light = (64, 86, 156)
-    sq = (110, 140, 214)
-    for y in range(N):
-        for x in range(N):
-            if rounded(x, y, 0, 0, 23, 23, 3):
-                edge = not all(rounded(x + dx, y + dy, 2, 2, 21, 21, 2) for dx, dy in ((0, 0),))
-                img.putpixel((x, y), outline if edge else body)
-    for x in range(3, 8):
-        img.putpixel((x, 3), light)
-    for y in range(3, 8):
-        img.putpixel((3, y), light)
-    for y in range(8, 16):
-        for x in range(8, 16):
-            if x in (8, 15) or y in (8, 15):
-                img.putpixel((x, y), sq)
+    """The null block's tile and ring in dark blue (no slash), with a 3 x 2
+    red indicator on the watched side: a 2 x 2 red block and a lighter 1 x 2
+    strip nearer the watched cell. Drawn looking right (DIRS 0)."""
+    img = tile12((12, 18, 52), (40, 62, 140), (24, 38, 96), (84, 108, 186), (132, 156, 222))
+    ring = (104, 132, 214)
+    for (x, y) in ((4, 3), (5, 3), (6, 3), (7, 3), (3, 4), (8, 4), (3, 5), (8, 5), (3, 6), (8, 6), (3, 7), (8, 7),
+                   (4, 8), (5, 8), (6, 8), (7, 8)):
+        img.putpixel((x, y), ring + (255,))
     if not idle:
-        dot = new()
-        red = (255, 64, 64) if lit else (170, 28, 40)
-        for y in (11, 12):
-            for x in (15, 16):
-                dot.putpixel((x, y), red + (255,))
-        if lit:
-            for (x, y) in ((17, 11), (17, 12), (15, 10), (16, 10), (15, 13), (16, 13), (14, 11), (14, 12)):
-                dot.putpixel((x, y), (255, 170, 160, 255))
+        dot = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+        red, light = ((255, 56, 56), (255, 160, 150)) if lit else ((176, 26, 36), (226, 84, 88))
+        for y in (5, 6):
+            dot.putpixel((8, y), red + (255,))
+            dot.putpixel((9, y), red + (255,))
+            dot.putpixel((10, y), light + (255,))
         img.alpha_composite(rot(dot, d))
+    return up12(img)
+
+
+def power_block(lit):
+    """The power block, made even on every side: its top-left quarter
+    mirrored into the other three."""
+    outline, body = ((214, 200, 164), (244, 234, 206)) if lit else ((124, 113, 90), (150, 138, 112))
+    quarter = [
+        "...aaaaaaaaa",
+        ".aaabbbbbbbb",
+        ".abbbbbbbbbb",
+        "aabbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+        "abbbbbbbbbbb",
+    ]
+    img = new()
+    for y in range(12):
+        for x in range(12):
+            ch = quarter[y][x]
+            if ch == ".":
+                continue
+            c = (outline if ch == "a" else body) + (255,)
+            for (px, py) in ((x, y), (23 - x, y), (x, 23 - y), (23 - x, 23 - y)):
+                img.putpixel((px, py), c)
     return img
 
 
 def power_linked_v2(lit):
-    """The power block's look, with a ring where the old null X was."""
-    base = Image.open(os.path.join(OUT, "lamp_on.png" if lit else "lamp_off.png")).convert("RGBA")
-    img = base.resize((N, N), Image.NEAREST)
-    ring = (98, 82, 66)
+    """A sensor's power block: the power block with a filled circle."""
+    img = power_block(lit)
+    dot = (98, 82, 66)
     for y in range(N):
         for x in range(N):
-            d = math.hypot(x - 11.5, y - 11.5)
-            if 3.6 <= d <= 5.3:
-                img.putpixel((x, y), ring + (255,))
+            if math.hypot(x - 11.5, y - 11.5) <= 5.3:
+                img.putpixel((x, y), dot + (255,))
     return img
 
 
 def spike_v2():
-    """Red, chunky (12 x 12 grid), grainy, with sharp uneven spikes."""
+    """Red, chunky (12 x 12 grid), grainy, square, with sharp spikes that are
+    only a little uneven."""
     import random
     rnd = random.Random(11)
     img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
     shades = [(170, 30, 40), (198, 46, 54), (224, 70, 74), (140, 20, 30)]
-    dark = (88, 10, 18)
+    dark = (92, 12, 20)
     tip = (255, 150, 146)
     for y in range(2, 10):
         for x in range(2, 10):
             edge = x in (2, 9) or y in (2, 9)
-            img.putpixel((x, y), (dark if edge and rnd.random() < 0.55 else rnd.choice(shades)) + (255,))
-    # Spikes: a 2-wide base and a 1-pixel tip, at uneven spots, plus a few
-    # single stubs, so every side is different.
-    spikes = {"top": [(3, 2), (7, 1)], "bottom": [(2, 1), (5, 2)], "left": [(4, 2), (8, 1)], "right": [(2, 2), (6, 1)]}
+            img.putpixel((x, y), (dark if edge else rnd.choice(shades)) + (255,))
+    # Three spikes a side, in nearly the same spots, one of them longer.
+    spikes = {"top": [3, 5, 8], "bottom": [3, 6, 8], "left": [3, 6, 8], "right": [3, 5, 8]}
+    longest = {"top": 5, "bottom": 3, "left": 8, "right": 5}
     for side, lst in spikes.items():
-        for pos, length in lst:
-            base = [(pos, 0), (pos + 1, 0)] if length == 2 else [(pos, 0)]
-            cells = base + ([(pos + (0 if rnd.random() < 0.5 else 1), 1)] if length == 2 else [])
-            for (u, t) in cells:
+        for pos in lst:
+            length = 2 if pos == longest[side] else 1
+            for t in range(1, length + 1):
                 if side == "top":
-                    xy = (u, 1 - t)
+                    xy = (pos, 2 - t)
                 elif side == "bottom":
-                    xy = (u, 10 + t)
+                    xy = (pos, 9 + t)
                 elif side == "left":
-                    xy = (1 - t, u)
+                    xy = (2 - t, pos)
                 else:
-                    xy = (10 + t, u)
-                is_tip = (t == 1) or length == 1
-                img.putpixel(xy, (tip if is_tip else shades[1]) + (255,))
+                    xy = (9 + t, pos)
+                img.putpixel(xy, (tip if t == length else shades[1]) + (255,))
     return up12(img)
 
 
@@ -497,6 +509,8 @@ def belt_v2(frame, on):
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
+    save(power_block(False), "lamp_off")
+    save(power_block(True), "lamp_on")
     save(power_linked_v2(False), "power_linked_off")
     save(power_linked_v2(True), "power_linked_on")
     save(sensor_v2(0, False, idle=True), "sensor_idle")

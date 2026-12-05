@@ -18,16 +18,16 @@ Words used below:
   "item"       ball, key, coin and the prism.
 
 
-SENSOR (the observer)  - dark blue, thick outline, a square in the middle
+SENSOR (the observer)  - the null tile in dark blue: a ring, and a red indicator
 ------------------------------------------------------------------------
 S1  A sensor works only while it touches exactly ONE power block. That power
     block is its output. Touching none, or two or more, it's idle: it does
     nothing and shows its symmetric "off" face.
 S2  It watches the ONE cell on the opposite side from its power block (power
     on its left, it watches the cell on its right). A red dot sits on the
-    side of its square facing the watched cell; it lights up on a pulse.
+    side of its ring facing the watched cell; it lights up on a pulse.
 S3  Any power block touching a sensor becomes that sensor's output block:
-    it takes the power block look with a ring on it, and is OFF at all
+    it takes the power block look with a filled circle, and is OFF at all
     times. It powers nothing (red/blue blobs, conveyor belts) except
     during a pulse.
 S4  A pulse turns the output power block on for exactly one piston round
