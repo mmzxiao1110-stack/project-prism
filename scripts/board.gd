@@ -7,6 +7,7 @@ extends Node2D
 const TILE := 96          # sprite size in pixels
 const CELL := 102         # grid pitch (tile + 6px gap), matches the grid art
 const ART_PX := 4         # one art pixel = 4 screen pixels
+const GRID_PX := 8        # blocks are drawn on a 12 x 12 grid: one grid pixel = 8 screen pixels
 const SLIDE_SPEED := 22.0 # higher = snappier movement
 
 const TEX_GRID := preload("res://assets/ui/grid_cell_dark.png")
@@ -147,14 +148,14 @@ const EXTEND_SPEED := 14.0
 ## "Grout" filling the gap between a hold and the blocks it holds: a darker
 ## shade of the block's own colour (the colour of each sprite's outline).
 const GROUT_COLOR := {
-	LevelState.OFF: Color8(70, 70, 82),
-	LevelState.RED: Color8(178, 87, 90),
-	LevelState.BLUE: Color8(92, 141, 138),
+	LevelState.OFF: Color8(95, 95, 95),
+	LevelState.RED: Color8(162, 56, 79),
+	LevelState.BLUE: Color8(68, 117, 142),
 	LevelState.YELLOW: Color8(173, 152, 118),
 	LevelState.GREEN: Color8(121, 154, 101),
 	LevelState.PURPLE: Color8(133, 116, 171),
 	LevelState.ORANGE: Color8(179, 131, 92),
-	LevelState.BLACK: Color8(18, 17, 22),
+	LevelState.BLACK: Color8(22, 22, 26),
 }
 const BLOCK_EDGE := 12   # blocks' straight edges run from 12px to 84px along each side
 const HOLD_INSET := 8    # holds are drawn 8px smaller on every side
@@ -644,25 +645,20 @@ func _draw_pop() -> void:
 
 
 func _draw_player() -> void:
+	# Pixel perfect: the cat is drawn on the 12 x 12 grid at its own size
+	# (no squash), and only ever moved, never stretched.
 	var hop_y := -10.0 * sin(_hop * PI)
 	var bump_off := Vector2(state.facing) * 10.0 * sin(_bump * PI)
-	var squash := 1.0 + 0.06 * sin(_time * 3.0)
-	var pos := _vis_player + bump_off + Vector2(0, hop_y)
-	# Gentle breathing: stretch vertically around the feet.
-	var h := TILE * squash
-	var w := TILE / squash
-	var body := Rect2(pos + Vector2((TILE - w) * 0.5, TILE - h), Vector2(w, h))
-	draw_texture_rect(TEX_PLAYER, body, false)
-	# Eyes look in the facing direction.
-	var look := Vector2(state.facing) * ART_PX
-	var eye_h := ART_PX if _blink > 0.0 else 3 * ART_PX
-	var eye_top := body.position.y + (11 * ART_PX) * squash + (3 * ART_PX - eye_h) * 0.5
-	for ex in [7, 14]:
-		var x: float = body.position.x + ex * ART_PX / squash
-		var r := Rect2(Vector2(x, eye_top) + look, Vector2(2 * ART_PX, eye_h))
+	var pos := (_vis_player + bump_off + Vector2(0, hop_y)).round()
+	draw_texture_rect(TEX_PLAYER, Rect2(pos, Vector2(TILE, TILE)), false)
+	# Eyes: 1 x 2 grid pixels each (grid columns 3 and 8, rows 5-6), looking
+	# one grid pixel the way you face; a blink is 1 grid pixel tall.
+	var g := float(GRID_PX)
+	var look := Vector2(state.facing) * g
+	var blink := _blink > 0.0
+	for ex in [3, 8]:
+		var r := Rect2(pos + Vector2(ex * g, (6 if blink else 5) * g) + look, Vector2(g, g if blink else g * 2))
 		draw_rect(r, EYE_COLOR)
-		if _blink <= 0.0:
-			draw_rect(Rect2(r.position, Vector2(ART_PX, ART_PX)), Color.WHITE)
 
 # ------------------------------------------------------- experimental pieces
 
@@ -709,24 +705,10 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		return
 	var phase := float(id) * 1.7
 	if col == LevelState.BALL or LevelState.is_key(col) or LevelState.is_coin(col):
-		var bob := sin(_time * 3.0 + phase) * ART_PX
-		var r := rect
-		r.position.y += bob - ART_PX
-		if LevelState.is_coin(col):
-			# Spins: squash sideways and back.
-			var w := absf(cos(_time * 2.6 + phase))
-			r = Rect2(Vector2(center.x - size.x * 0.5 * maxf(w, 0.2), r.position.y), Vector2(size.x * maxf(w, 0.2), size.y))
-		# A soft shadow on the floor under it.
-		var sh := Rect2(center + Vector2(-TILE * 0.22, TILE * 0.26), Vector2(TILE * 0.44, ART_PX * 2))
-		draw_rect(sh, Color(0, 0, 0, 0.22))
-		draw_texture_rect(piece_tex(col), r, false)
-		# A glint now and then.
-		var g := fmod(_time * 0.7 + phase * 0.13, 1.0)
-		if g < 0.12:
-			var a := sin(g / 0.12 * PI)
-			var gp := r.position + Vector2(TILE * 0.62, TILE * 0.3)
-			draw_rect(Rect2(gp - Vector2(ART_PX, ART_PX * 3) * 0.5, Vector2(ART_PX, ART_PX * 3)), Color(1, 1, 1, a))
-			draw_rect(Rect2(gp - Vector2(ART_PX * 3, ART_PX) * 0.5, Vector2(ART_PX * 3, ART_PX)), Color(1, 1, 1, a))
+		# Items hop one grid pixel up and down, so they look collectible
+		# (whole grid pixels only: they stay pixel perfect).
+		var up := GRID_PX if sin(_time * 3.0 + phase) > 0.0 else 0
+		draw_texture_rect(piece_tex(col), Rect2(center - size * 0.5 - Vector2(0, up), size), false)
 		return
 	draw_texture_rect(piece_tex(col), rect, false)
 

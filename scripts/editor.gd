@@ -869,7 +869,7 @@ func _rebuild_tools() -> void:
 	# EXPERIMENTAL (rules: docs/EXPERIMENTAL_RULES.txt)
 	var ic := _item_color
 	var cname: String = LevelState.ITEM_COLOR_NAMES[ic]
-	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "experimental",
+	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "z",
 		"tex": Board.PISTON_TEX[_piston_dir]})
 	tools.append({"kind": "block", "color": LevelState.SPIKE, "section": "experimental",
 		"name": "Spike block (pops you on touch)", "key": "", "tex": Board.SPIKE_TEX})

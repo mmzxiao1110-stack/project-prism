@@ -180,10 +180,10 @@ EDITOR CATEGORIES
 LEVEL BLOCKS     player, prism
 N-BLOCKS         grey, black, red, blue
 FUNCTION BLOCKS  power, null, sensor, teleport
-Z-BLOCKS         green, purple, kill, conveyor belt
+Z-BLOCKS         green, purple, kill, conveyor belt, piston
 JUNCTIONS        black, red, blue, wild
 EDIT             select, eraser
-EXPERIMENTAL     piston, spike, key door, coin door, ball, key, coin
+EXPERIMENTAL     spike, key door, coin door, ball, key, coin
 
 
 NOT YET

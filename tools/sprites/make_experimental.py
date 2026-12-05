@@ -524,37 +524,269 @@ def player_cat():
     return img
 
 
+# ======================================================= 12 x 12 grid (v3)
+# Every block is drawn on a 12 x 12 grid only (each grid pixel = 8 screen
+# pixels), from rows of letters. Junctions and the prism are the exception.
+
+def grid12(rows, pal):
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in pal:
+                img.putpixel((x, y), pal[ch] + (255,))
+    return up12(img)
+
+
+def n_block(kind):
+    """The four N-blocks in the reference tile pattern."""
+    pal = {
+        "red": ((162, 56, 79), (251, 94, 114), (219, 79, 109), (248, 146, 165), (250, 178, 194)),
+        "blue": ((68, 117, 142), (115, 197, 239), (94, 160, 193), (158, 208, 233), (187, 221, 237)),
+        "grey": ((95, 95, 95), (187, 187, 187), (160, 160, 160), (210, 210, 210), (232, 232, 232)),
+        "black": ((22, 22, 26), (76, 76, 84), (50, 50, 56), (104, 104, 112), (132, 132, 140)),
+    }[kind]
+    return up12(tile12(*pal))
+
+
+def teleport_v3():
+    img = tile12((26, 10, 44), (92, 42, 146), (50, 22, 82), (140, 82, 200), (196, 150, 240))
+    ring = (178, 92, 240)
+    for (x, y) in ((5, 2), (6, 2), (2, 5), (2, 6), (9, 5), (9, 6), (5, 9), (6, 9)):
+        img.putpixel((x, y), ring + (255,))
+    # The white middle is just an X.
+    for (x, y) in ((4, 4), (7, 4), (5, 5), (6, 5), (5, 6), (6, 6), (4, 7), (7, 7)):
+        img.putpixel((x, y), (255, 255, 255, 255))
+    return up12(img)
+
+
+def power_linked_v3(lit):
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    base = power_block(lit).resize((12, 12), Image.NEAREST)
+    img.paste(base)
+    dot = (98, 82, 66, 255)
+    for y in range(3, 9):
+        for x in range(3, 9):
+            if not ((x in (3, 8)) and (y in (3, 8))) and not ((x in (3, 8)) and (y in (4, 7))) \
+                    and not ((y in (3, 8)) and (x in (4, 7))):
+                img.putpixel((x, y), dot)
+    return up12(img)
+
+
+def belt_v3(frame, on):
+    """The conveyor belt on the 12 grid: a steel plate (old piston style) with
+    rivets and a chevron that slides 1 grid pixel per frame."""
+    o, l, b, sh = (44, 56, 82), (176, 200, 226), (118, 142, 176), (86, 106, 140)
+    rows = [
+        ".oooooooooo.",
+        "ollllllllllo",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "olbbbbbbbbso",
+        "osssssssssso",
+        ".oooooooooo.",
+    ]
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    pal = {"o": o, "l": l, "b": b, "s": sh}
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch in pal:
+                img.putpixel((x, y), pal[ch] + (255,))
+    for (x, y) in ((2, 2), (9, 2), (2, 9), (9, 9)):
+        img.putpixel((x, y), o + (255,))
+    chev = (150, 240, 255) if on else (72, 90, 120)
+    for y in range(3, 9):
+        off = int(abs(y - 5.5))
+        for x in range(2, 10):
+            if (x - frame - (2 - off)) % 6 == 0:
+                img.putpixel((x, y), chev + (255,))
+    return up12(img)
+
+
+def ball_v3():
+    return grid12([
+        "............",
+        "............",
+        "....gggg....",
+        "...gwwwwg...",
+        "..gwhwwwwg..",
+        "..gwwwwwwg..",
+        "..gwwwwwwg..",
+        "..gwwwwwwg..",
+        "...gwwwwg...",
+        "....gggg....",
+        "............",
+        "............",
+    ], {"g": (176, 178, 196), "w": (244, 244, 250), "h": (255, 255, 255)})
+
+
+def key_v3(col):
+    c = ITEM[col]
+    return grid12([
+        "............",
+        "............",
+        "............",
+        "............",
+        ".ddd........",
+        "dcccd.......",
+        "dc.ccccccc..",
+        "dcccd.dcdcd.",
+        ".ddd...d.d..",
+        "............",
+        "............",
+        "............",
+    ], {"c": c, "d": tuple(int(v * 0.62) for v in c)})
+
+
+def coin_v3(col):
+    c = ITEM[col]
+    return grid12([
+        "............",
+        "............",
+        "............",
+        "....dddd....",
+        "...dhccdd...",
+        "...dccdcd...",
+        "...dccdcd...",
+        "...dccccd...",
+        "....dddd....",
+        "............",
+        "............",
+        "............",
+    ], {"c": c, "d": tuple(int(v * 0.6) for v in c), "h": tuple(min(255, int(v + (255 - v) * 0.6)) for v in c)})
+
+
+def door_v3(col, kind):
+    c = ITEM[col]
+    dk = tuple(int(v * 0.6) for v in c)
+    hole = (20, 20, 26)
+    rows = [
+        "oooooooooooo",
+        "occcccccccco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "ocmmmmmmmmco",
+        "occcccccccco",
+        "oooooooooooo",
+    ]
+    if kind == "key":
+        mark = [(5, 3), (6, 3), (4, 4), (5, 4), (6, 4), (7, 4), (5, 5), (6, 5), (5, 6), (6, 6), (5, 7), (6, 7)]
+        inner = [(5, 4), (6, 4)]
+    else:
+        mark = [(5, 3), (6, 3), (4, 4), (7, 4), (4, 5), (7, 5), (4, 6), (7, 6), (4, 7), (7, 7), (5, 8), (6, 8)]
+        inner = [(5, 5), (5, 6), (6, 5), (6, 6)]
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    pal = {"o": dk, "c": c, "m": (46, 44, 56)}
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            img.putpixel((x, y), pal[ch] + (255,))
+    for xy in mark:
+        img.putpixel(xy, c + (255,))
+    for xy in inner:
+        img.putpixel(xy, hole + (255,))
+    return up12(img)
+
+
+PISTON_PAL = {"a": (30, 26, 48), "b": (42, 36, 67), "c": (96, 83, 147), "d": (61, 53, 94),
+              "e": (216, 212, 234), "f": (113, 100, 159), "g": (87, 76, 132)}
+
+
+def piston_v3():
+    """The piston facing right, on the 12 grid."""
+    return grid12([
+        ".bbbbbb..aa.",
+        "beeeeeeb.cda",
+        "beffffgb.cda",
+        "bebfffgb.cda",
+        "befbffgb.cda",
+        "beffbfgb.cda",
+        "beffbfgb.cda",
+        "befbffgb.cda",
+        "bebfffgb.cda",
+        "beffffgb.cda",
+        "bggggggb.cda",
+        ".bbbbbb..aa.",
+    ], PISTON_PAL)
+
+
+def piston_head_v3():
+    return grid12([
+        ".........aa.",
+        ".........cda",
+        ".........cda",
+        ".........cda",
+        ".........cda",
+        "eeeeeeeeecda",
+        "ccccccccccda",
+        ".........cda",
+        ".........cda",
+        ".........cda",
+        ".........cda",
+        ".........aa.",
+    ], PISTON_PAL)
+
+
+CAT12 = [
+    "gg........gg",
+    "gwg......gwg",
+    "gwwg....gwwg",
+    "gwwwggggwwwg",
+    "gwwwwwwwwwwg",
+    "gwwwwwwwwwwg",
+    "gwwwwwwwwwwg",
+    "gwwwwwwwwwwg",
+    "gwwwwwwwwwwg",
+    "gwwwwwwwwwwg",
+    "gwwwwwwwwwwg",
+    "gggggggggggg",
+]
+CAT_PAL = {"g": (150, 150, 150), "w": (255, 255, 255)}
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
     save(power_block(False), "lamp_off")
     save(power_block(True), "lamp_on")
-    save(power_linked_v2(False), "power_linked_off")
-    save(power_linked_v2(True), "power_linked_on")
+    save(power_linked_v3(False), "power_linked_off")
+    save(power_linked_v3(True), "power_linked_on")
     save(sensor_v2(0, False, idle=True), "sensor_idle")
     for d, name in enumerate(["right", "left", "down", "up"]):
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
+        save(rot(piston_v3(), d), "piston_" + name)
+        save(rot(piston_head_v3(), d), "piston_head_" + name)
     for f in range(6):
-        save(belt_v2(f, False), "belt_off_%d" % f)
-        save(belt_v2(f, True), "belt_on_%d" % f)
-    save(ball(), "ball")
+        save(belt_v3(f, False), "belt_off_%d" % f)
+        save(belt_v3(f, True), "belt_on_%d" % f)
+    save(ball_v3(), "ball")
     for col in ITEM_ORDER:
-        save(key(col), "key_" + col)
-        save(coin(col), "coin_" + col)
-        save(door(col, "key"), "keydoor_" + col)
-        save(door(col, "coin"), "coindoor_" + col)
-    save(teleport_v2(), "teleport")
+        save(key_v3(col), "key_" + col)
+        save(coin_v3(col), "coin_" + col)
+        save(door_v3(col, "key"), "keydoor_" + col)
+        save(door_v3(col, "coin"), "coindoor_" + col)
+    save(teleport_v3(), "teleport")
     save(spike_v2(), "spike")
     save(toggle_on_v2(), "toggle_on")
     save(toggle_off_v2(), "toggle_off")
-    cat = player_cat()
+    for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):
+        save(n_block(kind), name)
+    cat = grid12(CAT12, CAT_PAL)
     cat.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(OUT, "..", "player_body.png"))
     icon = cat.copy()
-    for ex in (7, 14):
-        for y in (11, 12, 13):
-            icon.putpixel((ex, y), (29, 27, 38, 255))
-            icon.putpixel((ex + 1, y), (29, 27, 38, 255))
-        icon.putpixel((ex, 11), (255, 255, 255, 255))
+    for ex in (3, 8):
+        for y in (5, 6):
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    icon.putpixel((ex * 2 + dx, y * 2 + dy), (29, 27, 38, 255))
     icon.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(OUT, "..", "ui", "icon_player.png"))
     print("done")
