@@ -575,7 +575,10 @@ def power_linked_v3(lit):
 def belt_v3(frame, on):
     """The conveyor belt on the 12 grid: a steel plate (old piston style) with
     rivets and a chevron that slides 1 grid pixel per frame."""
-    o, l, b, sh = (196, 218, 244), (220, 236, 252), (158, 184, 220), (122, 146, 186)
+    if on:   # bright steel, a deep blue arrow
+        o, l, b, sh = (206, 226, 250), (240, 248, 255), (176, 202, 236), (140, 168, 210)
+    else:    # the same plate, much darker
+        o, l, b, sh = (98, 112, 140), (122, 138, 168), (78, 92, 120), (62, 74, 100)
     rows = [
         ".oooooooooo.",
         "ollllllllllo",
@@ -598,7 +601,7 @@ def belt_v3(frame, on):
                 img.putpixel((x, y), pal[ch] + (255,))
     for (x, y) in ((2, 2), (9, 2), (2, 9), (9, 9)):
         img.putpixel((x, y), o + (255,))
-    chev = (170, 250, 255) if on else (98, 120, 160)
+    chev = (34, 104, 220) if on else (52, 62, 86)
     for y in range(3, 9):
         off = int(abs(y - 5.5))
         for x in range(2, 10):
