@@ -754,6 +754,24 @@ CAT12 = [
 CAT_PAL = {"g": (150, 150, 150), "w": (255, 255, 255)}
 
 
+def small_block():
+    """The small block: the tile pattern, junction-sized (10 x 10 inside a
+    1-pixel empty border on the 12 grid), pale silver."""
+    t = tile12((110, 112, 130), (236, 236, 244), (206, 208, 222), (250, 250, 255), (255, 255, 255))
+    t10 = t.resize((10, 10), Image.NEAREST)
+    # rebuild at 10 x 10 so the frame is exactly 1 pixel
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    o, f, i, l1, l2 = (110, 112, 130), (236, 236, 244), (206, 208, 222), (250, 250, 255), (255, 255, 255)
+    for y in range(10):
+        for x in range(10):
+            c = o if x in (0, 9) or y in (0, 9) else (f if x in (1, 8) or y in (1, 8) else i)
+            img.putpixel((x + 1, y + 1), c + (255,))
+    img.putpixel((2, 2), l2 + (255,))
+    img.putpixel((3, 2), l1 + (255,))
+    img.putpixel((2, 3), l1 + (255,))
+    return up12(img)
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -768,14 +786,8 @@ if __name__ == "__main__":
     for f in range(6):
         save(belt_v2(f, False), "belt_off_%d" % f)
         save(belt_v2(f, True), "belt_on_%d" % f)
-    save(ball_v3(), "ball")
-    for col in ITEM_ORDER:
-        save(key_v3(col), "key_" + col)
-        save(coin_v3(col), "coin_" + col)
-        save(door_v3(col, "key"), "keydoor_" + col)
-        save(door_v3(col, "coin"), "coindoor_" + col)
+    save(small_block(), "small_block")
     save(teleport_v3(), "teleport")
-    save(spike_v2(), "spike")
     save(toggle_on_v2(), "toggle_on")
     save(toggle_off_v2(), "toggle_off")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):

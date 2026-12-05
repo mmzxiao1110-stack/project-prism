@@ -7,9 +7,8 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
 	L["player"] = [player.x, player.y]
-	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.BALL,
-		"T": LevelState.TELEPORT, "X": LevelState.SPIKE, "G": LevelState.TOGGLE, "y": LevelState.KEY, "Y": LevelState.KEY_DOOR, "c": LevelState.COIN, "C": LevelState.COIN_DOOR,
-		"z": LevelState.KEY + 1, "Z": LevelState.KEY_DOOR + 1}
+	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
+		"T": LevelState.TELEPORT, "G": LevelState.TOGGLE}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
 		for x in w:
@@ -47,35 +46,35 @@ const U := Vector2i.UP
 const D := Vector2i.DOWN
 func _init():
 	var s: LevelState
-	# ---- ball
+	# ---- small block
 	s = mk(["..o.."], [], Vector2i(0, 0))
 	s.try_move(R); s.try_move(R)
-	check("player pushes a ball", at(s, 3, 0) == LevelState.BALL and s.player == Vector2i(2, 0), s)
+	check("player pushes a small block", at(s, 3, 0) == LevelState.SMALL and s.player == Vector2i(2, 0), s)
 	s = mk([".go.."], [], Vector2i(0, 0))
 	s.try_move(R)
-	check("grey pushes the ball but doesn't stick to it", at(s, 2, 0) == 0 and at(s, 3, 0) == LevelState.BALL, s)
+	check("grey pushes the small block but doesn't stick to it", at(s, 2, 0) == 0 and at(s, 3, 0) == LevelState.SMALL, s)
 	# ---- belts
 	s = mk([".o...", "....."], ["..>>.", "....."], Vector2i(0, 0))
 	s.try_move(R)
-	check("ball pushed onto a belt", at(s, 2, 0) == LevelState.BALL, s)
+	check("small block pushed onto a belt", at(s, 2, 0) == LevelState.SMALL, s)
 	s.interact()
-	check("unpowered belt does nothing on E", at(s, 2, 0) == LevelState.BALL, s)
+	check("unpowered belt does nothing on E", at(s, 2, 0) == LevelState.SMALL, s)
 	s = mk([".r...", "....."], ["..>>.", "....."], Vector2i(0, 0))
 	check("red can't be pushed onto a belt", not s.try_move(R) and at(s, 1, 0) == 1, s)
 	s = mk(["..o..", "..P.."], ["..>>.", "....."], Vector2i(0, 0))
 	s.interact()
-	check("powered belt (power on its side) carries the ball on E", at(s, 3, 0) == LevelState.BALL, s)
+	check("powered belt (power on its side) carries the small block on E", at(s, 3, 0) == LevelState.SMALL, s)
 	s.interact()
-	check("ball rides off the end of the chain", at(s, 4, 0) == LevelState.BALL, s)
+	check("small block rides off the end of the chain", at(s, 4, 0) == LevelState.SMALL, s)
 	s = mk([".Po..", "....."], ["..>>.", "....."], Vector2i(0, 4))
 	s = mk(["o....", "P...."], [">>>..", "....."], Vector2i(4, 1))
 	s.interact()
-	check("power at a belt's end... (here at its side: (0,1) below (0,0))", at(s, 1, 0) == LevelState.BALL, s)
+	check("power at a belt's end... (here at its side: (0,1) below (0,0))", at(s, 1, 0) == LevelState.SMALL, s)
 	s = mk([".o>..", "....."], [".>...", "....."], Vector2i(4, 1))
 	var L2 := lvl([".o...", "....."], [".>...", "....."], Vector2i(4, 1)); L2["blocks"][0][2] = 7
 	s = LevelState.from_level(L2)
 	s.interact()
-	check("power at the output end doesn't power the belt", at(s, 1, 0) == LevelState.BALL, s)
+	check("power at the output end doesn't power the belt", at(s, 1, 0) == LevelState.SMALL, s)
 	s = mk(["......", "..P..."], [">>>>..", "......"], Vector2i(0, 0))
 	s.try_move(R)
 	check("riding a powered belt: 2 cells per press", s.player == Vector2i(2, 0), s)
@@ -85,22 +84,6 @@ func _init():
 	check("can't walk against a powered belt you're on", not s.try_move(R), s)
 	s.interact()
 	check("E carries the player along the belt", s.player == Vector2i(1, 0), s)
-	# ---- coins and doors
-	s = mk([".c.cC.", "......"], [], Vector2i(0, 0))
-	s.try_move(R)
-	check("coin collected on touch", at(s, 1, 0) == -1 and s.player == Vector2i(1, 0), s)
-	check("door stays while a coin of its colour is left", at(s, 4, 0) == LevelState.COIN_DOOR, s)
-	s.try_move(R); s.try_move(R)
-	check("last coin opens the coin door", at(s, 4, 0) == -1 and at(s, 3, 0) == -1, s)
-	s = mk(["..Y..", "....."], [], Vector2i(1, 0))
-	check("player can't push a door", not s.try_move(R), s)
-	s = mk([".yY.Y", "....."], [], Vector2i(0, 0))
-	s.try_move(R)
-	check("key pushed into its door: key and every door of that colour vanish", at(s, 1, 0) == -1 and at(s, 2, 0) == -1 and at(s, 4, 0) == -1 and s.player == Vector2i(1, 0), s)
-	s = mk([".zY..", "....."], [], Vector2i(0, 0))
-	check("red key can't open a gold door", not s.try_move(R) and at(s, 2, 0) == LevelState.KEY_DOOR, s)
-	s = mk(["hrP..", "v....", "Y....", "....."], [], Vector2i(4, 3))
-	check("a piston pushes a door", at(s, 0, 3) == LevelState.KEY_DOOR, s)
 	# ---- teleport
 	s = mk([".T....k", "......."], [], Vector2i(0, 0))
 	s.try_move(R)
@@ -109,17 +92,6 @@ func _init():
 	s = mk([".T....", "......"], [], Vector2i(0, 0))
 	s.try_move(R)
 	check("teleport stops at the board edge", at(s, 5, 0) == LevelState.TELEPORT, s)
-	# ---- spike
-	s = mk([".X...", "....."], [], Vector2i(0, 0))
-	s.try_move(R)
-	check("touching a spike pops you where you stand", s.dead and s.player == Vector2i(0, 0), s)
-	s = mk([".gX..", "....."], [], Vector2i(0, 0))
-	s.try_move(R)
-	check("grey pushes a spike (only touching it hurts)", not s.dead and at(s, 3, 0) == LevelState.SPIKE, s)
-	s = mk([".XX..", "....."], [], Vector2i(0, 0))
-	check("spikes stick to each other", s._pieces_stick(1, 2), s)
-	s = mk(["hrP..", "v....", "X....", "....."], [], Vector2i(0, 3))
-	check("piston pushes a spike onto the player: pop", s.dead, s)
 	# ---- toggle
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	check("green toggle is solid (pushable)", s.try_move(R) and at(s, 2, 0) == LevelState.TOGGLE, s)
@@ -133,7 +105,7 @@ func _init():
 	check("turns on once the cell is free", at(s, 2, 0) == LevelState.TOGGLE, s)
 	s = mk([".o...", "....."], [".a...", "....."], Vector2i(4, 1))
 	s.interact()
-	check("an item on an off toggle keeps it off", s.floor_map[1] == LevelState.FLOOR_TOGGLE and at(s, 1, 0) == LevelState.BALL, s)
+	check("an item on an off toggle keeps it off", s.floor_map[1] == LevelState.FLOOR_TOGGLE and at(s, 1, 0) == LevelState.SMALL, s)
 	s = mk(["..GG", "...."], [], Vector2i(0, 1))
 	check("green sticks to green", s._pieces_stick(2, 3), s)
 	# ---- sensor
@@ -152,7 +124,7 @@ func _init():
 	s.try_move(U)
 	check("pulse armed", s.power_pulsing(2), s)
 	s.step_round()
-	check("piston fires on the pulse", at(s, 0, 3) == LevelState.BALL and s.is_extended(s.idx(Vector2i(0, 1))), s)
+	check("piston fires on the pulse", at(s, 0, 3) == LevelState.SMALL and s.is_extended(s.idx(Vector2i(0, 1))), s)
 	s.step_round()
 	check("and retracts after it", not s.is_extended(s.idx(Vector2i(0, 1))), s)
 	s = mk([".PO...", "......"], [], Vector2i(0, 0), false)
@@ -175,23 +147,18 @@ func _init():
 	check("setup: kill live", s.kill_live(s.idx(Vector2i(0, 1))), s)
 	s = mk(["hrP...", "Ko....", "......"], [], Vector2i(2, 1))
 	s.try_move(L)
-	check("ball pushed into a live kill block burns", at(s, 1, 1) == -1 and at(s, 0, 1) == LevelState.KILL, s)
-	s = mk(["hrP...C", "Kc.....", "......."], [], Vector2i(2, 1))
-	s.try_move(L)
-	check("last coin burned by a kill block: its coin doors open", at(s, 6, 0) == -1 and at(s, 1, 1) == -1, s)
+	check("small block pushed into a live kill block burns", at(s, 1, 1) == -1 and at(s, 0, 1) == LevelState.KILL, s)
 	s = mk(["......", "..P...", "......"], ["......", ">>>...", "......"], Vector2i(4, 0))
 	s.floor_map[s.idx(Vector2i(2, 1))] = 0
 	var L4 := lvl(["..*...", "......"], [">>>...", "......"], Vector2i(5, 1)); L4["blocks"][1][1] = 7
 	s = LevelState.from_level(L4)
 	s.interact()
 	check("the prism rides a belt", s.hold_map[s.idx(Vector2i(3, 0))] == LevelState.PRISM, s)
-	s = mk(["hrP..", "v....", ".....", "c...."], [], Vector2i(0, 2))
-	check("piston shoves the player into a coin: collected", at(s, 0, 3) == -1 and s.player == Vector2i(0, 3), s)
 	# ---- Z-floor: belts and off toggle blocks take only the player, items and junctions
 	s = mk([".r...", "....."], ["..a..", "....."], Vector2i(0, 0))
 	check("a block can't be pushed onto an off toggle block", not s.try_move(R), s)
 	s = mk([".o...", "....."], ["..a..", "....."], Vector2i(0, 0))
-	check("an item can", s.try_move(R) and at(s, 2, 0) == LevelState.BALL, s)
+	check("an item can", s.try_move(R) and at(s, 2, 0) == LevelState.SMALL, s)
 	var L5 := lvl([".....", "..P..", "....."], [".>>>.", ".....", "....."], Vector2i(4, 2))
 	L5["holds"][0][1] = 100
 	s = LevelState.from_level(L5)

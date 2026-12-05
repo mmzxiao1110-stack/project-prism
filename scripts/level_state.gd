@@ -43,26 +43,20 @@ const KILL := 10
 # SENSOR up is "special": it never changes colour, holds never take it, and it
 # doesn't power or get powered like red / blue blocks do.
 const SENSOR := 11    # the observer: watches one cell, pulses its power block
-const BALL := 12      # item: a white ball
+const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
 const TELEPORT := 13  # zooms on until it touches something when pushed
-const SPIKE := 14     # pops the player on touch; sticks only to spikes
 const TOGGLE := 15    # green toggle block (on). Off it's the amethyst floor tile.
-const KEY := 20       # item: 20..23, one per item colour
-const COIN := 24      # item: 24..27
-const KEY_DOOR := 28  # 28..31: opened by a key of its colour
-const COIN_DOOR := 32 # 32..35: opened once every coin of its colour is collected
-const ITEM_COLORS := 4
-const ITEM_COLOR_NAMES := ["Gold", "Red", "Blue", "Green"]
+## Removed pieces: 14 (spike) and 20..35 (keys, coins, doors). Old levels
+## load with them gone (LevelData.from_json).
 ## Floor layer (floor_map): things you can stand on. Conveyor belts are their
 ## direction (DIRS index 0..3); FLOOR_TOGGLE is a toggle block that's off.
 const FLOOR_TOGGLE := 4
 const BURN_KINDS := ["red", "blue", "grey", "black", "power", "null", "kill", "piston", "hold", "prism",
-	"sensor", "ball", "key", "coin", "door", "teleport", "spike", "green"]
+	"sensor", "small", "teleport", "green"]
 ## What a live kill block burns (fixed for every level).
 const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": true, "power": true,
 	"null": true, "kill": false, "piston": true, "hold": false, "prism": true,
-	"sensor": true, "ball": true, "key": true, "coin": true, "door": false, "teleport": true,
-	"spike": true, "green": true}
+	"sensor": true, "small": true, "teleport": true, "green": true}
 ## Burning these also burns the kill block that did it (just that one block).
 const KILL_DIES := {"power": true, "null": true, "piston": true, "prism": true, "sensor": true}
 const HOLD_WILD := 100
@@ -126,11 +120,8 @@ var _sensor_dir := PackedInt32Array() # per sensor cell: the side it watches (DI
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _watch := {}                      # sensor id -> [cell, watched side, what it saw]
 var _passed := {}                     # cells a zooming teleport block went through this step
-var _unlock_colors := {}              # key-door colours opened during this move
-var _coin_grab := {}                  # coins the player is shoved into (collected, not pushed)
 ## For the board: effects from the last action or round.
 var zoom_trails: Array = []           # [from cell, to cell] of each teleport zoom
-var unlocked_cells: Array[Vector2i] = []  # doors that opened, keys used and coins collected
 var belt_ticks := 0                   # counts E presses that ran the belts (for their animation)
 
 
@@ -367,15 +358,6 @@ func _step(dir: Vector2i, second: bool) -> bool:
 		player = target  # step onto the prism: that's the goal
 		anim_stage["player"] = _stage
 		return true
-	if color_map[ti] == SPIKE:
-		dead = true  # touching a spike pops you where you stand
-		return true
-	if is_coin(color_map[ti]):
-		_collect_coin(ti)
-		player = target
-		anim_stage["player"] = _stage
-		update_locks()
-		return true
 	if color_map[ti] == KILL:
 		# You walk over a kill block that's off; one that's on pops you.
 		player = target
@@ -442,8 +424,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 		else:
 			if is_immovable(a):
 				return []  # black blocks locked by a black or wild hold can't move
-			if not push_player and ((hold_map[a] != EMPTY and hold_map[a] != PRISM) or is_door(color_map[a])):
-				return []  # the player can't push holds or doors: only pistons can
+			if not push_player and hold_map[a] != EMPTY and hold_map[a] != PRISM:
+				return []  # the player can't push holds: only pistons can
 			# The prism can be pushed with another block (walking straight into
 			# it is the win, handled in try_move, so it's never first in line).
 			if not push_player and color_map[a] == OFF:
@@ -471,8 +453,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 				return []  # a stuck-together group can't fold back onto the player
 			if push_player and nxt == player:
 				if a != PLAYER and _passes_player(a):
-					# A kill block or spike never shoves the player: an off kill
-					# block slides under them, a live one or a spike pops them.
+					# A kill block never shoves the player: an off one slides
+					# under them, a live one pops them.
 					if _pops_player(a):
 						_kill_player = true
 				elif not group.has(PLAYER):
@@ -485,9 +467,6 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 					if _pops_player(other):
 						_kill_player = true
 					continue  # the player can be on a kill block
-				if is_coin(color_map[other]):
-					_coin_grab[other] = true  # shoved into a coin: it's collected
-					continue
 				group.append(other)
 				continue
 			if not _resolve_contest(a, other):
@@ -508,9 +487,6 @@ func _move_group(group: Array[int], d: int) -> void:
 	for o in _burn_targets:
 		if not group.has(o):
 			_burn(o)  # a live kill block is moving into it
-	for o in _coin_grab:
-		if is_coin(color_map[o]):
-			_collect_coin(o)
 	var saved := []
 	for a in group:
 		if a == PLAYER:
@@ -531,10 +507,7 @@ func _move_group(group: Array[int], d: int) -> void:
 	for item in saved:
 		var to := idx(cell(item[0]) + DIRS[d])
 		if item[7]:
-			if is_key(item[1]) and _unlock_colors.has(item_color(item[1])):
-				unlocked_cells.append(cell(to))  # the key went into its door
-			else:
-				burned_cells.append(cell(to))  # it moved into a live kill block and burned
+			burned_cells.append(cell(to))  # it moved into a live kill block and burned
 			continue
 		if item[1] == TELEPORT:
 			zoomers.append(to)
@@ -551,8 +524,6 @@ func _move_group(group: Array[int], d: int) -> void:
 	if group.has(PLAYER):
 		player += DIRS[d]
 		anim_stage["player"] = _stage
-	for col in _unlock_colors:
-		_open_key_doors(col)
 	for z in zoomers:
 		if color_map[z] == TELEPORT:
 			_zoom(z, d)
@@ -564,38 +535,13 @@ func _move_group(group: Array[int], d: int) -> void:
 # ------------------------------------------------------- experimental pieces
 # Full rules for every piece here: docs/EXPERIMENTAL_RULES.txt.
 
-static func is_key(c: int) -> bool:
-	return c >= KEY and c < KEY + ITEM_COLORS
-
-
-static func is_coin(c: int) -> bool:
-	return c >= COIN and c < COIN + ITEM_COLORS
-
-
-static func is_key_door(c: int) -> bool:
-	return c >= KEY_DOOR and c < KEY_DOOR + ITEM_COLORS
-
-
-static func is_coin_door(c: int) -> bool:
-	return c >= COIN_DOOR and c < COIN_DOOR + ITEM_COLORS
-
-
-static func is_door(c: int) -> bool:
-	return is_key_door(c) or is_coin_door(c)
-
-
-## The item colour (0..3) of a key, coin or door.
-static func item_color(c: int) -> int:
-	return (c - KEY) % ITEM_COLORS
-
-
-## Items: the ball, keys, coins and the prism. Items stick to nothing. Items,
+## Items: the small block and the prism. Items stick to nothing. Items,
 ## holds and the player are the only things that go onto Z-floor tiles.
 func is_item(a: int) -> bool:
 	if a < 0:
 		return false
 	var c := color_map[a]
-	return c == BALL or is_key(c) or is_coin(c) or hold_map[a] == PRISM
+	return c == SMALL or hold_map[a] == PRISM
 
 
 ## Can piece `a` share a cell with a Z-floor tile (a conveyor belt or an off
@@ -624,13 +570,13 @@ func _floor_lets(a: int, to: Vector2i) -> bool:
 
 
 ## Pieces the player can share a cell with: an off kill block slides under them,
-## and a live kill block or a spike moved onto them pops them.
+## and a live kill block moved onto them pops them.
 func _passes_player(a: int) -> bool:
-	return color_map[a] == KILL or color_map[a] == SPIKE
+	return color_map[a] == KILL
 
 
 func _pops_player(a: int) -> bool:
-	return color_map[a] == SPIKE or kill_live(a)
+	return kill_live(a)
 
 
 ## Is the power block on cell i touching a sensor (so it's off unless pulsing)?
@@ -719,7 +665,6 @@ func _begin_step(clear_fx := true) -> void:
 	_passed.clear()
 	if clear_fx:
 		zoom_trails.clear()
-		unlocked_cells.clear()
 	for i in color_map.size():
 		if color_map[i] == SENSOR and sensor_dir(i) != EMPTY:
 			_watch[id_map[i]] = [cell(i), sensor_dir(i), _sig(cell(i) + DIRS[sensor_dir(i)])]
@@ -783,8 +728,7 @@ func _flip_toggles() -> void:
 
 ## Powered conveyor belts carry the items and the player on them one cell in
 ## their direction. Nothing gets pushed: a rider only moves into a free cell
-## (or one a rider ahead just left). A key carried into its door opens it, and
-## the player carried into a coin collects it.
+## (or one a rider ahead just left).
 func _run_belts() -> void:
 	var riders: Array[int] = []
 	var any := false
@@ -812,28 +756,14 @@ func _run_belts() -> void:
 			if is_player:
 				if hold_map[t] == PRISM or not occupied(t):
 					player = to
-				elif is_coin(color_map[t]):
-					_collect_coin(t)
-					player = to
 				elif color_map[t] == KILL:
 					player = to
 					if kill_live(t):
 						dead = true
-				elif color_map[t] == SPIKE:
-					dead = true
-					moved[i] = true
-					continue
 				else:
 					continue
 				anim_stage["player"] = _stage
 			else:
-				if is_key(color_map[i]) and color_map[t] == KEY_DOOR + item_color(color_map[i]):
-					unlocked_cells.append(cell(i))
-					_remove(i)
-					_open_key_doors(item_color(color_map[t]))
-					moved[i] = true
-					progress = true
-					continue
 				if occupied(t):
 					continue
 				_move_piece(i, t)
@@ -865,33 +795,6 @@ func _remove(a: int) -> void:
 	lock_dir[a] = NO_LOCK
 
 
-## The player picks up the coin on cell a. Once every coin of that colour is
-## gone, the coin doors of that colour open.
-func _collect_coin(a: int) -> void:
-	var col := item_color(color_map[a])
-	unlocked_cells.append(cell(a))
-	_remove(a)
-	_open_coin_doors_if_done(col)
-
-
-## Once no coin of colour `col` is left (collected or burned), its coin doors open.
-func _open_coin_doors_if_done(col: int) -> void:
-	if color_map.find(COIN + col) != -1:
-		return
-	for i in color_map.size():
-		if color_map[i] == COIN_DOOR + col:
-			unlocked_cells.append(cell(i))
-			_remove(i)
-
-
-## A key went into a door of its colour: every key door of that colour opens.
-func _open_key_doors(col: int) -> void:
-	for i in color_map.size():
-		if color_map[i] == KEY_DOOR + col:
-			unlocked_cells.append(cell(i))
-			_remove(i)
-
-
 ## A teleport block that was just pushed onto cell `at` zooms on in direction
 ## d until the next cell holds anything (or the board ends). It never pushes.
 func _zoom(at: int, d: int) -> void:
@@ -921,8 +824,6 @@ const CONTEST_BURN_TARGET := 2
 func _reset_contest() -> void:
 	_burn_movers.clear()
 	_burn_targets.clear()
-	_unlock_colors.clear()
-	_coin_grab.clear()
 	_kill_player = false
 
 
@@ -944,10 +845,6 @@ func _contest(a: int, o: int) -> int:
 ## ordinary push. With the level's "kill dies" setting for the burned piece,
 ## the kill block involved burns too.
 func _resolve_contest(a: int, o: int) -> bool:
-	if is_key(color_map[a]) and color_map[o] == KEY_DOOR + item_color(color_map[a]):
-		_burn_movers[a] = true   # the key goes into its door: both vanish
-		_unlock_colors[item_color(color_map[a])] = true
-		return true
 	match _contest(a, o):
 		CONTEST_BURN_MOVER:   # a moved into a live kill block (o)
 			_burn_movers[a] = true
@@ -983,17 +880,9 @@ func burn_kind(a: int) -> String:
 		NULL_BLOCK: return "null"
 		KILL: return "kill"
 		SENSOR: return "sensor"
-		BALL: return "ball"
+		SMALL: return "small"
 		TELEPORT: return "teleport"
-		SPIKE: return "spike"
 		TOGGLE: return "green"
-	var c := color_map[a]
-	if is_key(c):
-		return "key"
-	if is_coin(c):
-		return "coin"
-	if is_door(c):
-		return "door"
 	return "red"  # other colours burn like red
 
 
@@ -1004,8 +893,6 @@ func burns_piece(a: int) -> bool:
 ## Removes the piece on cell a (it burned).
 func _burn(a: int) -> void:
 	burned_cells.append(cell(a))
-	var coin := is_coin(color_map[a])
-	var coin_col := item_color(color_map[a])
 	if piston_map[a] != EMPTY and is_extended(a):
 		head_map[idx(cell(a) + DIRS[piston_map[a]])] = EMPTY
 	color_map[a] = EMPTY
@@ -1014,8 +901,6 @@ func _burn(a: int) -> void:
 	id_map[a] = EMPTY
 	lock_mask[a] = 0
 	lock_dir[a] = NO_LOCK
-	if coin:
-		_open_coin_doors_if_done(coin_col)
 
 
 ## A kill chain is on while any of its blocks touches an on hold. The player
@@ -1049,7 +934,7 @@ func _update_kill() -> void:
 		if on:
 			for j in chain:
 				_kill_on[j] = 1
-	if in_bounds(player) and (kill_live(idx(player)) or color_map[idx(player)] == SPIKE):
+	if in_bounds(player) and kill_live(idx(player)):
 		dead = true
 
 
@@ -1284,7 +1169,6 @@ func step_round() -> bool:
 	anim_stage.clear()
 	_stage = 0
 	zoom_trails.clear()
-	unlocked_cells.clear()
 	return _round()
 
 
@@ -1431,8 +1315,7 @@ func _pieces_stick(a: int, b: int) -> bool:
 
 
 ## Stickiness for the experimental pieces (at least one of a, b is one):
-## - Items, doors and teleport blocks stick to nothing.
-## - Spikes stick only to spikes.
+## - Small blocks and teleport blocks stick to nothing.
 ## - Sensors stick like power blocks: to a piston's front face and to grey.
 ## - Green toggle blocks stick like red / blue: to green, grey and a piston's
 ##   front face.
@@ -1440,10 +1323,8 @@ func _special_sticks(a: int, b: int) -> bool:
 	var ca := color_map[a]
 	var cb := color_map[b]
 	for c in [ca, cb]:
-		if c == BALL or c == TELEPORT or is_key(c) or is_coin(c) or is_door(c):
+		if c == SMALL or c == TELEPORT:
 			return false
-	if ca == SPIKE or cb == SPIKE:
-		return ca == cb
 	var mine := a if ca >= SENSOR else b
 	var other := b if mine == a else a
 	if color_map[mine] == SENSOR:
@@ -1483,9 +1364,6 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				if _pops_player(po):
 					_kill_player = true
 				continue  # the player can be on a kill block
-			if po != EMPTY and is_coin(color_map[po]):
-				_coin_grab[po] = true  # shoved into a coin: it's collected
-				continue
 			if po != EMPTY and not group.has(po):
 				group.append(po)
 			continue
@@ -1566,7 +1444,7 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 				return false  # only items and the player go onto conveyor belts
 			if to == player and a != PLAYER and _passes_player(a):
 				if _pops_player(a):
-					_kill_player = true  # a live kill block or spike pulled onto the player pops them
+					_kill_player = true  # a live kill block pulled onto the player pops them
 			elif to == player:
 				if not push_player:
 					return false
@@ -1736,7 +1614,6 @@ func restore(snap: Dictionary) -> void:
 	_pulsing = snap.get("pulsing", {}).duplicate()
 	burned_cells.clear()
 	zoom_trails.clear()
-	unlocked_cells.clear()
 	chain_cells = []
 	anim_stage.clear()
 	update_locks()

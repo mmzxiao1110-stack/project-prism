@@ -1,8 +1,8 @@
 PROJECT PRISM - EXPERIMENTAL PIECES: THE RULES
 ==============================================
 
-Everything here is experimental: it lives in the editor's EXPERIMENTAL and
-ITEMS sections, and every rule is a first draft to tweak together. Each rule
+The newer pieces, still being tried out. Every rule is a first draft to
+tweak together. Each rule
 is numbered (S1, B2, ...) so we can talk about them: "change T3", "drop C2".
 
 Code: scripts/level_state.gd (rules), scripts/board.gd (drawing),
@@ -15,7 +15,7 @@ Words used below:
   "sticks to"  moves together when a piston pulls or pushes, or when the
                player pushes grey.
   "burns"      a live kill block destroys it (see the kill block rules).
-  "item"       ball, key, coin and the prism.
+  "item"       the small block and the prism.
 
 
 SENSOR (the observer)  - the null tile in dark blue: a ring, and a red indicator
@@ -52,8 +52,8 @@ S8  Same physical rules as a power block: pushable; sticks only to a
 
 Z-BLOCKS  - green / purple toggle blocks, kill blocks, conveyor belts
 ------------------------------------------------------------------------
-Z1  Nothing can overlap a Z-block except the player, items (ball, keys,
-    coins, the prism) and junctions. For the floor kind (belts and purple,
+Z1  Nothing can overlap a Z-block except the player, items (the small
+    block, the prism) and junctions. For the floor kind (belts and purple,
     off toggle blocks) every other piece treats them as a wall: blocks can't
     be pushed onto them, piston heads can't extend onto them, a teleport
     block stops before them.
@@ -79,48 +79,21 @@ B6  Each E press: every item, junction and the player on an ON belt moves one ce
     in that belt's direction. Riders don't push anything: a rider only moves
     into a free cell (or a cell a rider ahead of it just left). Every belt
     plays its slide animation.
-B7  Carried into things: a key carried into its door opens it (K2), the
-    player carried into a coin collects it, carried onto the prism wins,
-    onto a spike or live kill block pops.
+B7  Carried into things: the player carried onto the prism wins, onto a
+    live kill block pops.
 B8  Walking on an ON belt in its direction moves you 2 cells per key press.
 B9  You can't walk against an ON belt: not while standing on it, not
     stepping onto it. One-way path.
 B10 (Only the player is one-way; items can be pushed against a belt.)
 
 
-BALL  (item)  - white circle
+SMALL BLOCK  (item)  - junction-sized, pale silver tile
 ------------------------------------------------------------------------
-I1  Pushable, rides conveyor belts.
-I2  Sticks to nothing (not even grey, not pistons, not other balls).
-I3  Burns on a live kill block (only the ball burns).
-
-
-KEY  (item)  - one per colour: gold, red, blue, green
-------------------------------------------------------------------------
-K1  Pushable, rides belts, sticks to nothing, burns on a live kill block.
-K2  When a key moves into a key door of its colour (pushed, by a piston, or
-    carried by a belt), the key is used up and EVERY key door of that colour
-    opens (disappears).
-K3  Only one key per colour in a level (the editor removes the old one).
-K4  A key of another colour just bumps against the door (blocked).
-
-
-COIN  (item)  - small, gold / red / blue / green, spins
-------------------------------------------------------------------------
-C1  The player collects a coin by touching it: walking into it, being
-    carried into it by a belt, or being shoved into it by a piston.
-C2  Collect EVERY coin of a colour and every coin door of that colour opens.
-    You can have many coins of a colour; the door waits for all of them.
-C3  Anything else (a block, a piston) just pushes coins around; coins
-    ride belts; a coin burned by a kill block is gone for good (so that
-    colour's doors open once the rest are collected).
-
-
-KEY DOOR / COIN DOOR  - dark metal, coloured frame
-------------------------------------------------------------------------
-D1  Bedrock: only pistons can push them, never the player.
-D2  Stick to nothing. Kill blocks don't burn them.
-D3  Open as in K2 (key door) and C2 (coin door).
+M1  Pushable by you and by pistons, and it pushes whatever is in front of it.
+M2  Sticks to nothing (not grey, not pistons, not other small blocks).
+M3  Inert: no powers; power, null blocks and junctions ignore it.
+M4  It's an item: it can go onto belts and purple blocks, and rides belts.
+M5  Burns on a live kill block (only the small block burns).
 
 
 PRISM  (item)
@@ -141,17 +114,6 @@ T4  Sensors whose watched cell it zooms through fire (S5).
 T5  Sticks to nothing (so pistons can push it, never pull it).
 T6  Burns on a live kill block.
 T7  In free roam it stops at the edge of the current play area.
-
-
-SPIKE BLOCK  - red, chunky and grainy, sharp uneven spikes
-------------------------------------------------------------------------
-X1  Inert: no powers.
-X2  The player pops when they touch it: walking into it (you stay where you
-    were), or a spike being pushed / pulled onto you.
-X3  Pushable by pistons and by other blocks (the player can push a block
-    into it, but never touch it directly).
-X4  Sticks only to other spikes.
-X5  Burns on a live kill block.
 
 
 TOGGLE BLOCKS  - green (on) / purple (off): the tile pattern, 4 pins each
@@ -178,12 +140,17 @@ N1  New look only: dark red tile with the null sign. Rules unchanged.
 EDITOR CATEGORIES
 ------------------------------------------------------------------------
 LEVEL BLOCKS     player, prism
-N-BLOCKS         grey, black, red, blue
+N-BLOCKS         grey, black, red, blue, small block
 FUNCTION BLOCKS  power, null, sensor, teleport
 Z-BLOCKS         green, purple, kill, conveyor belt, piston
 JUNCTIONS        black, red, blue, wild
 EDIT             select, eraser
-EXPERIMENTAL     spike, key door, coin door, ball, key, coin
+
+
+REMOVED
+------------------------------------------------------------------------
+The ball (replaced by the small block), keys, coins, key doors, coin doors
+and spikes. Old levels load with them gone.
 
 
 NOT YET

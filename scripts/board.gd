@@ -68,28 +68,10 @@ const BELT_OFF_TEX := [
 	preload("res://assets/blocks/belt_off_2.png"), preload("res://assets/blocks/belt_off_3.png"),
 	preload("res://assets/blocks/belt_off_4.png"), preload("res://assets/blocks/belt_off_5.png"),
 ]
-const BALL_TEX := preload("res://assets/blocks/ball.png")
+const SMALL_TEX := preload("res://assets/blocks/small_block.png")
 const TELEPORT_TEX := preload("res://assets/blocks/teleport.png")
-const SPIKE_TEX := preload("res://assets/blocks/spike.png")
 const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
-const KEY_TEX := [
-	preload("res://assets/blocks/key_gold.png"), preload("res://assets/blocks/key_red.png"),
-	preload("res://assets/blocks/key_blue.png"), preload("res://assets/blocks/key_green.png"),
-]
-const COIN_TEX := [
-	preload("res://assets/blocks/coin_gold.png"), preload("res://assets/blocks/coin_red.png"),
-	preload("res://assets/blocks/coin_blue.png"), preload("res://assets/blocks/coin_green.png"),
-]
-const KEY_DOOR_TEX := [
-	preload("res://assets/blocks/keydoor_gold.png"), preload("res://assets/blocks/keydoor_red.png"),
-	preload("res://assets/blocks/keydoor_blue.png"), preload("res://assets/blocks/keydoor_green.png"),
-]
-const COIN_DOOR_TEX := [
-	preload("res://assets/blocks/coindoor_gold.png"), preload("res://assets/blocks/coindoor_red.png"),
-	preload("res://assets/blocks/coindoor_blue.png"), preload("res://assets/blocks/coindoor_green.png"),
-]
-const ITEM_COLOR := [Color("f2c14e"), Color("e8565b"), Color("4f8fe8"), Color("5cc46a")]
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.35       # the teleport block's flash trail
 
@@ -117,7 +99,7 @@ static func save_round_corners(on: bool) -> void:
 
 ## A square block's sprite, with its corners cut off when rounded corners
 ## are on.
-static func corners(tex: Texture2D) -> Texture2D:
+static func corners(tex: Texture2D, inset := 0) -> Texture2D:
 	if not round_corners or tex == null:
 		return tex
 	if not _round_cache.has(tex):
@@ -127,8 +109,9 @@ static func corners(tex: Texture2D) -> Texture2D:
 		img.convert(Image.FORMAT_RGBA8)
 		var w := img.get_width()
 		var c := w / 12  # one grid pixel
-		for cx in [0, w - c]:
-			for cy in [0, w - c]:
+		var o := inset * c
+		for cx in [o, w - c - o]:
+			for cy in [o, w - c - o]:
 				img.fill_rect(Rect2i(cx, cy, c, c), Color(0, 0, 0, 0))
 		_round_cache[tex] = ImageTexture.create_from_image(img)
 	return _round_cache[tex]
@@ -138,18 +121,9 @@ static func corners(tex: Texture2D) -> Texture2D:
 static func piece_tex(code: int) -> Texture2D:
 	match code:
 		LevelState.SENSOR: return SENSOR_IDLE_TEX
-		LevelState.BALL: return BALL_TEX
+		LevelState.SMALL: return SMALL_TEX
 		LevelState.TELEPORT: return TELEPORT_TEX
-		LevelState.SPIKE: return SPIKE_TEX
 		LevelState.TOGGLE: return TOGGLE_ON_TEX
-	if LevelState.is_key(code):
-		return KEY_TEX[LevelState.item_color(code)]
-	if LevelState.is_coin(code):
-		return COIN_TEX[LevelState.item_color(code)]
-	if LevelState.is_key_door(code):
-		return KEY_DOOR_TEX[LevelState.item_color(code)]
-	if LevelState.is_coin_door(code):
-		return COIN_DOOR_TEX[LevelState.item_color(code)]
 	if code == LevelState.KILL:
 		return kill_tex(0)
 	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])
@@ -236,7 +210,6 @@ var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
 var _belt_ticks := 0        # LevelState.belt_ticks we've animated up to
 var _belt_anim := 0.0       # 1 -> 0 while the belts' chevrons slide
 var _zooms: Array = []      # [from px, to px, age] teleport flashes
-var _sparks: Array = []     # [centre, age] doors opening, keys used, coins collected
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -275,9 +248,6 @@ func on_state_changed(moved: bool) -> void:
 	for c in state.burned_cells:
 		_puffs.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
 	state.burned_cells.clear()
-	for c in state.unlocked_cells:
-		_sparks.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
-	state.unlocked_cells.clear()
 	if state.belt_ticks != _belt_ticks:
 		_belt_ticks = state.belt_ticks
 		_belt_anim = 1.0
@@ -405,9 +375,6 @@ func _process(delta: float) -> void:
 	for p in _puffs:
 		p[1] += delta
 	_puffs = _puffs.filter(func(p): return p[1] < PUFF_TIME)
-	for p in _sparks:
-		p[1] += delta
-	_sparks = _sparks.filter(func(p): return p[1] < SPARK_TIME)
 	for z in _zooms:
 		z[2] += delta
 	_zooms = _zooms.filter(func(z): return z[2] < ZOOM_TIME)
@@ -501,7 +468,6 @@ func _draw() -> void:
 	_draw_beams()
 	_draw_chain_glow()
 	_draw_puffs()
-	_draw_sparks()
 	_draw_zooms()
 	if state.has_player():
 		if state.dead:
@@ -755,7 +721,6 @@ static func cat_tex(look: Vector2i, blink: bool, twitch: bool) -> Texture2D:
 
 # ------------------------------------------------------- experimental pieces
 
-const SPARK_TIME := 0.6
 
 
 ## Conveyor belts and off toggle blocks (the floor layer), under everything.
@@ -797,30 +762,9 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		draw_texture_rect(corners((SENSOR_LIT_TEX if lit else SENSOR_TEX)[d]), rect, false)
 		return
 	var phase := float(id) * 1.7
-	if col == LevelState.BALL or LevelState.is_key(col) or LevelState.is_coin(col):
-		# Items hop one grid pixel up and down, so they look collectible
-		# (whole grid pixels only: they stay pixel perfect).
-		var up := GRID_PX if sin(_time * 3.0 + phase) > 0.0 else 0
-		draw_texture_rect(piece_tex(col), Rect2(center - size * 0.5 - Vector2(0, up), size), false)
-		return
 	var t := piece_tex(col)
-	draw_texture_rect(corners(t) if col != LevelState.SPIKE else t, rect, false)
-
-
-## Gold sparkles where a door opened, a key was used or a coin collected.
-func _draw_sparks() -> void:
-	for p in _sparks:
-		var t: float = p[1] / SPARK_TIME
-		var centre: Vector2 = p[0]
-		for k in 10:
-			var ang := k * TAU / 10.0 + t * 2.0
-			var dist := TILE * (0.1 + 0.6 * t)
-			var sz := ART_PX * 2.0 * (1.0 - t)
-			var pos := centre + Vector2(cos(ang), sin(ang)) * dist - Vector2(0, TILE * 0.3 * t)
-			draw_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(1.0, 0.9, 0.45, 1.0 - t))
-		if t < 0.3:
-			var r := TILE * 0.35 * (1.0 - t / 0.3)
-			draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 0.95, 0.7, 0.5 * (1.0 - t / 0.3)))
+	# The small block is junction-sized: its corners are 1 grid pixel in.
+	draw_texture_rect(corners(t, 1 if col == LevelState.SMALL else 0), rect, false)
 
 
 ## The teleport block's zoom: a bright streak from where it was pushed to

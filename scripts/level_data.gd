@@ -233,6 +233,8 @@ static func from_json(text: String) -> Dictionary:
 					v = -1  # diodes and gauges were removed from the game
 				if key == "floor" and (v < -1 or v > LevelState.FLOOR_TOGGLE):
 					v = -1
+				if key == "blocks" and (v == 14 or (v >= 20 and v <= 35)):
+					v = -1  # spikes, keys, coins and doors were removed
 				level[key][y][x] = v
 	var p = data.get("player", [-1, -1])
 	if typeof(p) == TYPE_ARRAY and p.size() == 2:
