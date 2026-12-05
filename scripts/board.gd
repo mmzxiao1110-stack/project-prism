@@ -74,6 +74,7 @@ const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.35       # the teleport block's dash afterimages
+const DASH_COLOR := Color(0.36, 0.16, 0.58)  # their colour (dark purple)
 
 
 ## Rounded corners: square blocks are drawn with their 4 corner grid pixels
@@ -745,7 +746,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	draw_texture_rect(corners(t, 1 if col == LevelState.SMALL else 0), rect, false)
 
 
-## The teleport block's dash: white afterimages of it in every cell it
+## The teleport block's dash: dark purple afterimages of it in every cell it
 ## passed through, faint at the start and strongest near where it stopped,
 ## fading out fast (no laser, no flash).
 func _draw_zooms() -> void:
@@ -760,7 +761,9 @@ func _draw_zooms() -> void:
 		var dir := (b - a) / float(steps)
 		for k in steps:
 			var near := float(k + 1) / float(steps)   # 1 = right behind it
-			draw_texture(ghost, a + dir * k, Color(1, 1, 1, (1.0 - t) * (0.12 + 0.55 * near)))
+			var c := DASH_COLOR
+			c.a = (1.0 - t) * (0.2 + 0.7 * near)
+			draw_texture(ghost, a + dir * k, c)
 
 
 ## A sprite's shape in plain white (for afterimages).
