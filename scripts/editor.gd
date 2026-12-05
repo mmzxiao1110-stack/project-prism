@@ -83,10 +83,24 @@ var win_overlay: Control
 var top_bar: PanelContainer     # hidden in play mode, so a level looks like the real game
 var status_bar: PanelContainer
 var map_editor: MapEditor
+var level_folder := ""        # the folder of your levels this level saves into
+var _browse := ""             # the folder shown in the Open dialog
+var _export_dialog: FileDialog
 ## Set while a level is being played from the map creator's test walk:
 ## {"level": the level you were editing, "node": the stop's id}.
 var _map_play: Dictionary = {}
 var _map_win_timer := -1.0
+
+
+func _notification(what: int) -> void:
+	# Quitting saves the maps you were working on (levels autosave already).
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
+		if map_editor and map_editor.dirty:
+			map_editor.autosave()
+		if not _map_play.is_empty():
+			LevelData.autosave(_map_play["level"])  # not the level played from the map
+		elif not level.is_empty():
+			LevelData.autosave(level)
 
 
 func _ready() -> void:
@@ -219,9 +233,10 @@ func save_level() -> void:
 	if str(level["name"]).strip_edges() == "":
 		level["name"] = "Untitled"
 		name_edit.text = "Untitled"
-	LevelData.save(level)
+	LevelData.save(level, level_folder)
 	LevelData.autosave(level)
-	_toast("Saved “%s”" % level["name"])
+	_save_settings()
+	_toast("Saved “%s”%s" % [level["name"], "" if level_folder == "" else "  in  " + level_folder.replace("/", " / ")])
 
 
 func _on_name_changed(text: String) -> void:
@@ -1269,28 +1284,123 @@ func _clear(node: Node) -> void:
 # --------------------------------------------------------------- open dialog
 
 func open_levels() -> void:
-	_clear(open_list)
-	var any_bundled := false
-	for section in [["PUZZLES", ""]]:
-		var bundled := LevelData.list_bundled(section[1])
-		if bundled.is_empty():
-			continue
-		any_bundled = true
-		open_list.add_child(_section_label(section[0]))
-		for info in bundled:
-			open_list.add_child(_level_row(info, true))
-	if any_bundled:
-		open_list.add_child(_section_label("YOUR LEVELS"))
-	var levels := LevelData.list()
-	if levels.is_empty():
-		var empty := _label("No saved levels yet.\nPress Save (Ctrl+S) to keep the level you're building.", 16, UITheme.MUTED)
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		empty.custom_minimum_size.y = 140
-		open_list.add_child(empty)
-	for info in levels:
-		open_list.add_child(_level_row(info, false))
+	_browse = level_folder if DirAccess.dir_exists_absolute(LevelData.folder_path(level_folder)) else ""
+	_fill_open()
 	open_dialog.visible = true
+
+
+## The Open dialog shows one folder at a time: its subfolders, then its levels.
+func _fill_open() -> void:
+	_clear(open_list)
+	# Where you are, and the way back up.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	var crumbs := "YOUR LEVELS" if _browse == "" else "YOUR LEVELS  /  " + "  /  ".join(_browse.split("/"))
+	var where := _label(crumbs, 16, UITheme.ACCENT)
+	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	where.clip_text = true
+	head.add_child(where)
+	if _browse != "":
+		head.add_child(_button("◀  Up", func():
+			_browse = _browse.get_base_dir() if _browse.contains("/") else ""
+			_fill_open(), "Back to the folder above"))
+	open_list.add_child(head)
+	# New folder / save here.
+	var tools_row := HBoxContainer.new()
+	tools_row.add_theme_constant_override("separation", 8)
+	var name_in := LineEdit.new()
+	name_in.placeholder_text = "new folder name"
+	name_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var make := func():
+		var rel := LevelData.make_folder(_browse, name_in.text)
+		if rel == "":
+			_toast("Type a folder name first")
+			return
+		_toast("Made folder “%s”" % rel.get_file())
+		_fill_open()
+	name_in.text_submitted.connect(func(_t): make.call())
+	tools_row.add_child(name_in)
+	tools_row.add_child(_button("+ Folder", make, "Make a folder here"))
+	tools_row.add_child(_button("Save here", func():
+		level_folder = _browse
+		save_level()
+		_fill_open(), "Save the level you're building into this folder"))
+	open_list.add_child(tools_row)
+	# Levels that come with the game (top only).
+	if _browse == "":
+		var bundled := LevelData.list_bundled()
+		if not bundled.is_empty():
+			open_list.add_child(_section_label("COMES WITH THE GAME"))
+			for info in bundled:
+				open_list.add_child(_level_row(info, true))
+	var subs := LevelData.folders(_browse)
+	var levels := LevelData.list(_browse)
+	if subs.is_empty() and levels.is_empty():
+		var empty := _label("Nothing here yet.\nSave (Ctrl+S) keeps the level you're building in this folder.", 16, UITheme.MUTED)
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.custom_minimum_size.y = 120
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		open_list.add_child(empty)
+	for sub in subs:
+		open_list.add_child(_folder_row(sub if _browse == "" else _browse.path_join(sub)))
+	for info in levels:
+		info["folder"] = _browse
+		open_list.add_child(_level_row(info, false))
+
+
+func _folder_row(folder: String) -> Control:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.ACCENT, 0.07), 10, Color(UITheme.ACCENT, 0.35), 1, Vector4(16, 10, 10, 10)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	row.add_child(h)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 0)
+	h.add_child(text)
+	var title := _label("▸  %s" % folder.get_file(), 18, UITheme.TEXT)
+	text.add_child(title)
+	var n := LevelData.count_levels(folder)
+	text.add_child(_label("folder  ·  %d level%s" % [n, "" if n == 1 else "s"], 13, UITheme.MUTED))
+	var rename_in := LineEdit.new()
+	rename_in.visible = false
+	rename_in.text = folder.get_file()
+	rename_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rename_in.text_submitted.connect(func(new_name):
+		var moved := LevelData.rename_folder(folder, new_name)
+		if moved == "":
+			_toast("Couldn't rename (empty name, or that folder exists)")
+			return
+		if level_folder == folder:
+			level_folder = moved
+		_fill_open())
+	text.add_child(rename_in)
+	var open_b := _button("Open", func():
+		_browse = folder
+		_fill_open())
+	open_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(open_b)
+	var ren := _button("Rename", func():
+		rename_in.visible = true
+		title.visible = false
+		rename_in.grab_focus()
+		rename_in.select_all(), "Type the new name, then Enter")
+	ren.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ren)
+	var del := _button("Delete", Callable(), "Click twice: deletes the folder and every level in it")
+	del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	del.add_theme_color_override("font_color", UITheme.DANGER)
+	del.pressed.connect(func():
+		if del.text == "Delete":
+			del.text = "Sure? (%d)" % n if n > 0 else "Sure?"
+			return
+		LevelData.delete_folder(folder)
+		if level_folder == folder or level_folder.begins_with(folder + "/"):
+			level_folder = ""
+		_fill_open()
+		_toast("Deleted folder “%s”" % folder.get_file()))
+	h.add_child(del)
+	return row
 
 
 func _level_row(info: Dictionary, bundled: bool) -> Control:
@@ -1303,12 +1413,41 @@ func _level_row(info: Dictionary, bundled: bool) -> Control:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 0)
 	h.add_child(text)
-	text.add_child(_label(str(info["name"]), 18, UITheme.TEXT))
-	var when := "comes with the game" if bundled else Time.get_datetime_string_from_unix_time(int(info["modified"]), true)
-	text.add_child(_label("%d × %d  ·  %d colours  ·  %s" % [info["width"], info["height"], info["colors"], when], 13, UITheme.MUTED))
-	var open_b := _button("Open", func(): _open_file(info["path"]))
+	var name_l := _label(str(info["name"]), 18, UITheme.TEXT)
+	name_l.clip_text = true
+	text.add_child(name_l)
+	var when := "comes with the game" if bundled else Time.get_datetime_string_from_unix_time(int(info["modified"]), true).replace("T", "  ")
+	text.add_child(_label("%d × %d  ·  %s" % [info["width"], info["height"], when], 13, UITheme.MUTED))
+	var open_b := _button("Open", func():
+		if not bundled:
+			level_folder = str(info.get("folder", ""))
+		_open_file(info["path"]))
 	open_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(open_b)
+	if bundled:
+		return row
+	# Move to another folder.
+	var move := OptionButton.new()
+	move.focus_mode = Control.FOCUS_NONE
+	move.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	move.custom_minimum_size = Vector2(120, 42)
+	move.tooltip_text = "Move this level to another folder"
+	move.add_item("Move to…")
+	var targets := []
+	for f in LevelData.all_folders():
+		if f != str(info.get("folder", "")):
+			targets.append(f)
+			move.add_item("Your levels" if f == "" else "  " + f.replace("/", " / "))
+	move.item_selected.connect(func(i):
+		if i == 0:
+			return
+		var dest := str(targets[i - 1])
+		if LevelData.move_level(info["path"], dest) == "":
+			_toast("Couldn't move it")
+		else:
+			_toast("Moved “%s” to %s" % [info["name"], "Your levels" if dest == "" else dest])
+		_fill_open())
+	h.add_child(move)
 	var del := _button("Delete", Callable(), "Click twice to delete")
 	del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	del.add_theme_color_override("font_color", UITheme.DANGER)
@@ -1317,10 +1456,9 @@ func _level_row(info: Dictionary, bundled: bool) -> Control:
 			del.text = "Sure?"  # the second click confirms
 			return
 		LevelData.delete(info["path"])
-		open_levels()
+		_fill_open()
 		_toast("Deleted “%s”" % info["name"]))
-	if not bundled:
-		h.add_child(del)
+	h.add_child(del)
 	return row
 
 
@@ -1347,7 +1485,31 @@ func _load_level(new_level: Dictionary) -> void:
 
 func _copy_level() -> void:
 	DisplayServer.clipboard_set(LevelData.to_json(level))
-	_toast("Level copied to the clipboard as text")
+	_toast("Level JSON copied to the clipboard")
+
+
+## Saves the level as a .json file anywhere on your computer.
+func export_level() -> void:
+	if _export_dialog == null:
+		_export_dialog = FileDialog.new()
+		_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		_export_dialog.filters = PackedStringArray(["*.json ; Project Prism level"])
+		_export_dialog.use_native_dialog = true
+		_export_dialog.title = "Save level as JSON"
+		_export_dialog.file_selected.connect(func(path: String):
+			if not path.ends_with(".json"):
+				path += ".json"
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			if f == null:
+				_toast("Couldn't write %s" % path)
+				return
+			f.store_string(LevelData.to_json(level))
+			f.close()
+			_toast("Saved %s" % path.get_file()))
+		add_child(_export_dialog)
+	_export_dialog.current_file = "%s.json" % LevelData.slug(str(level["name"]))
+	_export_dialog.popup_centered_ratio(0.6)
 
 
 func _paste_level() -> void:
@@ -1366,6 +1528,7 @@ func _load_settings() -> void:
 	cfg.load(LevelData.SETTINGS_PATH)
 	grid_toggle.set_pressed_no_signal(cfg.get_value("view", "grid", true))
 	board.show_grid = grid_toggle.button_pressed
+	level_folder = str(cfg.get_value("files", "folder", ""))
 	var preset: String = cfg.get_value("view", "background", "aquarium")
 	var i := PixelSky.PRESET_ORDER.find(preset)
 	if i != -1:
@@ -1377,6 +1540,7 @@ func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("view", "grid", board.show_grid)
 	cfg.set_value("view", "background", sky.preset)
+	cfg.set_value("files", "folder", level_folder)
 	cfg.save(LevelData.SETTINGS_PATH)
 
 
@@ -1492,6 +1656,8 @@ func _build_top_bar(root: Control) -> void:
 	maps_btn.add_theme_color_override("font_color", UITheme.SPECIAL)
 	file_actions.add_child(maps_btn)
 	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
+	file_actions.add_child(_button("Copy JSON", _copy_level, "Copy this level as JSON text, to share or paste anywhere"))
+	file_actions.add_child(_button("Export JSON", export_level, "Save this level as a .json file on your computer"))
 	file_actions.add_child(_button("Open", open_levels, "Your saved levels   [Ctrl+O]"))
 	var save_b := _button("Save", save_level, "Save this level   [Ctrl+S]")
 	save_b.add_theme_stylebox_override("normal", UITheme.box(Color(UITheme.ACCENT, 0.2), 9, UITheme.ACCENT, 1))
@@ -1641,7 +1807,7 @@ func _build_open_dialog(root: Control) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
 	box.add_child(foot)
-	foot.add_child(_button("Copy current level", _copy_level, "Copy this level as text to share it"))
+	foot.add_child(_button("Copy current level", _copy_level, "Copy this level as JSON text to share it"))
 	foot.add_child(_button("Paste level", _paste_level, "Open a level someone shared with you"))
 	box.add_child(_hint("Levels are saved as JSON in %s" % ProjectSettings.globalize_path(LevelData.LEVEL_DIR)))
 

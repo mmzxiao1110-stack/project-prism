@@ -246,11 +246,119 @@ static func slug(name: String) -> String:
 	return s if s != "" else "untitled"
 
 
-static func save(level: Dictionary) -> String:
-	DirAccess.make_dir_recursive_absolute(LEVEL_DIR)
-	var path := "%s/%s.json" % [LEVEL_DIR, slug(str(level["name"]))]
+## Saves into a folder of your levels ("" = the top, "Puzzles/Hard" = nested).
+static func save(level: Dictionary, folder := "") -> String:
+	var dir := folder_path(folder)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := "%s/%s.json" % [dir, slug(str(level["name"]))]
 	_write(path, to_json(level))
 	return path
+
+
+# ---------------------------------------------------------------- folders
+
+## The real directory of one of your level folders.
+static func folder_path(folder: String) -> String:
+	return LEVEL_DIR if folder == "" else LEVEL_DIR.path_join(folder)
+
+
+## Subfolders of a folder, by name (sorted).
+static func folders(folder := "") -> PackedStringArray:
+	var dir := DirAccess.open(folder_path(folder))
+	if dir == null:
+		return PackedStringArray()
+	var out := dir.get_directories()
+	out.sort()
+	return out
+
+
+## A clean folder name: letters, digits, spaces, - and _ only.
+static func clean_folder_name(name: String) -> String:
+	var out := ""
+	for ch in name.strip_edges():
+		if ch.is_valid_identifier() or ch in " -_0123456789":
+			out += ch
+	return out.strip_edges().left(40)
+
+
+static func make_folder(parent: String, name: String) -> String:
+	var clean := clean_folder_name(name)
+	if clean == "":
+		return ""
+	var rel := clean if parent == "" else parent.path_join(clean)
+	DirAccess.make_dir_recursive_absolute(folder_path(rel))
+	return rel
+
+
+static func rename_folder(folder: String, new_name: String) -> String:
+	var clean := clean_folder_name(new_name)
+	if clean == "" or folder == "":
+		return ""
+	var rel := folder.get_base_dir().path_join(clean) if folder.contains("/") else clean
+	if DirAccess.dir_exists_absolute(folder_path(rel)):
+		return ""
+	DirAccess.rename_absolute(folder_path(folder), folder_path(rel))
+	return rel
+
+
+## Deletes a folder and everything in it.
+static func delete_folder(folder: String) -> void:
+	if folder == "":
+		return
+	var dir := folder_path(folder)
+	for sub in folders(folder):
+		delete_folder(folder.path_join(sub))
+	var d := DirAccess.open(dir)
+	if d:
+		for f in d.get_files():
+			DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+
+
+## How many levels are in a folder, counting its subfolders.
+static func count_levels(folder: String) -> int:
+	var k := 0
+	var d := DirAccess.open(folder_path(folder))
+	if d == null:
+		return 0
+	for f in d.get_files():
+		if f.ends_with(".json"):
+			k += 1
+	for sub in folders(folder):
+		k += count_levels(folder.path_join(sub))
+	return k
+
+
+## Moves a level file into another folder. Returns the new path, or "".
+static func move_level(path: String, folder: String) -> String:
+	var dir := folder_path(folder)
+	DirAccess.make_dir_recursive_absolute(dir)
+	var dest := dir.path_join(path.get_file())
+	if dest == path:
+		return path
+	if FileAccess.file_exists(dest):
+		dest = dir.path_join("%s-%d.json" % [path.get_file().get_basename(), Time.get_ticks_msec() % 10000])
+	if DirAccess.rename_absolute(path, dest) != OK:
+		return ""
+	return dest
+
+
+## Every folder, as relative paths ("", "Puzzles", "Puzzles/Hard", ...).
+static func all_folders(folder := "") -> Array:
+	var out := [folder]
+	for sub in folders(folder):
+		out += all_folders(sub if folder == "" else folder.path_join(sub))
+	return out
+
+
+## Every one of your levels in every folder, each with its "folder".
+static func list_all() -> Array:
+	var out := []
+	for folder in all_folders():
+		for info in _list_dir(folder_path(folder)):
+			info["folder"] = folder
+			out.append(info)
+	return out
 
 
 static func load_file(path: String) -> Dictionary:
@@ -264,8 +372,9 @@ static func delete(path: String) -> void:
 
 
 ## Saved levels, newest first: [{path, name, width, height, colors, modified}]
-static func list() -> Array:
-	return _list_dir(LEVEL_DIR)
+## Your levels in one folder ("" = the top).
+static func list(folder := "") -> Array:
+	return _list_dir(folder_path(folder))
 
 
 ## Puzzles (or another bundled folder, like "gates") that ship with the game,
