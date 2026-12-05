@@ -13,6 +13,9 @@ extends RefCounted
 ##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
 ##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
 ##                                          # 0 right, 1 left, 2 down, 3 up
+##     "floor": [[-1, 2, ...], ...]         # optional (experimental): conveyor
+##                                          # belt direction 0..3, or 4 = a toggle
+##                                          # block that starts off (amethyst)
 ##     "infinite": true,                    # optional: free roam, the board has no edges
 ##     "origin": [-3, 2],                   # optional: world cell of matrix cell [0][0]
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
@@ -33,6 +36,8 @@ const MIN_H := 3
 const MAX_H := 14
 const MAX_GOAL := 10
 const MAX_ROAM := 256   # largest free-roam level that can be saved or loaded
+## Every board layer. "floor" is optional in files (only written when used).
+const LAYERS := ["blocks", "holds", "pistons", "floor"]
 
 
 static func create(w := 16, h := 10, colors := 2) -> Dictionary:
@@ -46,6 +51,7 @@ static func create(w := 16, h := 10, colors := 2) -> Dictionary:
 		"blocks": matrix(w, h, -1),
 		"holds": matrix(w, h, -1),
 		"pistons": matrix(w, h, -1),
+		"floor": matrix(w, h, -1),
 	}
 
 
@@ -68,7 +74,7 @@ static func resized(level: Dictionary, w: int, h: int) -> Dictionary:
 	var out := copy(level)
 	out["width"] = w
 	out["height"] = h
-	for key in ["blocks", "holds", "pistons"]:
+	for key in LAYERS:
 		var m := matrix(w, h, -1)
 		var old: Array = level.get(key, matrix(int(level["width"]), int(level["height"]), -1))
 		for y in mini(h, int(level["height"])):
@@ -91,7 +97,7 @@ static func grown(level: Dictionary, left: int, top: int, right: int, bottom: in
 	var nh := h + top + bottom
 	out["width"] = nw
 	out["height"] = nh
-	for key in ["blocks", "holds", "pistons"]:
+	for key in LAYERS:
 		var m := matrix(nw, nh, -1)
 		var old: Array = level.get(key, matrix(w, h, -1))
 		for y in h:
@@ -113,7 +119,7 @@ static func content_rect(level: Dictionary) -> Array:
 	var y0 := 1 << 30
 	var x1 := -1
 	var y1 := -1
-	for key in ["blocks", "holds", "pistons"]:
+	for key in LAYERS:
 		var rows: Array = level.get(key, [])
 		for y in rows.size():
 			for x in rows[y].size():
@@ -136,7 +142,7 @@ static func cropped(level: Dictionary, x: int, y: int, w: int, h: int) -> Dictio
 	var lh := int(level["height"])
 	out["width"] = w
 	out["height"] = h
-	for key in ["blocks", "holds", "pistons"]:
+	for key in LAYERS:
 		var m := matrix(w, h, -1)
 		var old: Array = level.get(key, matrix(lw, lh, -1))
 		for yy in h:
@@ -170,9 +176,14 @@ static func to_json(level: Dictionary) -> String:
 		lines.append('\t"origin": [%d, %d],' % [int(org[0]), int(org[1])])
 	lines.append('\t"player": %s,' % JSON.stringify(level["player"]))
 	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
+	for key in ["author", "published", "id"]:
+		if level.has(key):
+			lines.append('\t"%s": %s,' % [key, JSON.stringify(str(level[key]))])
 	if level.has("solution"):
 		lines.append('\t"solution": %s,' % JSON.stringify(str(level["solution"])))
 	var keys := ["blocks", "holds", "pistons"]
+	if has_floor(level):
+		keys.append("floor")
 	for key in keys:
 		lines.append('\t"%s": [' % key)
 		var rows: Array = level[key]
@@ -207,9 +218,9 @@ static func from_json(text: String) -> Dictionary:
 	var org = data.get("origin", [0, 0])
 	if typeof(org) == TYPE_ARRAY and org.size() == 2:
 		level["origin"] = [int(org[0]), int(org[1])]
-	for key in ["blocks", "holds", "pistons"]:
-		if key == "pistons" and not data.has(key):
-			continue  # levels from before pistons existed
+	for key in LAYERS:
+		if (key == "pistons" or key == "floor") and not data.has(key):
+			continue  # levels from before pistons (or the floor layer) existed
 		var src = data[key]
 		if typeof(src) != TYPE_ARRAY:
 			return {}
@@ -220,6 +231,8 @@ static func from_json(text: String) -> Dictionary:
 				var v := int(src[y][x])
 				if key == "holds" and v >= 200 and v < 300:
 					v = -1  # diodes and gauges were removed from the game
+				if key == "floor" and (v < -1 or v > LevelState.FLOOR_TOGGLE):
+					v = -1
 				level[key][y][x] = v
 	var p = data.get("player", [-1, -1])
 	if typeof(p) == TYPE_ARRAY and p.size() == 2:
@@ -230,7 +243,26 @@ static func from_json(text: String) -> Dictionary:
 	level["goal"] = goal
 	if typeof(data.get("solution")) == TYPE_STRING and data["solution"] != "":
 		level["solution"] = data["solution"]
+	for key in ["author", "published", "id"]:
+		if typeof(data.get(key)) == TYPE_STRING and data[key] != "":
+			level[key] = data[key]
 	return level
+
+
+## Does the level use the floor layer (conveyor belts, off toggle blocks)?
+static func has_floor(level: Dictionary) -> bool:
+	for row in level.get("floor", []):
+		for v in row:
+			if int(v) != -1:
+				return true
+	return false
+
+
+## The floor layer, added if an older level doesn't have one yet.
+static func floor_of(level: Dictionary) -> Array:
+	if not level.has("floor"):
+		level["floor"] = matrix(int(level["width"]), int(level["height"]), -1)
+	return level["floor"]
 
 
 # ------------------------------------------------------------------ files

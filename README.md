@@ -1,9 +1,11 @@
 # Project Prism
 
 A dreamy, colour-cycling block puzzle game with a built-in level editor, made with **Godot 4.7.2**.
-Open the folder in Godot and press F5: it opens in the level editor. The title screen and maps are switched off for now (`scenes/game.tscn` still exists; set it back as the main scene to use it).
+Open the folder in Godot and press F5: it opens on the **main menu**: a big **Play** button (the campaign maps), then **Settings** (volume, fullscreen), **Editor** (the level editor, with every developer tool including the map creator) and **Community** (levels made by players).
 
 ## The game
+- **Main menu:** Play, Settings, Editor, Community, Quit. The editor's **◂ Menu** button (top left) comes back here.
+- **Community levels:** levels players made, beat and published. Beat your level in the editor's Play mode, then press **Publish to Community** on the *Solved!* screen (like Geometry Dash, you can only publish a level you've beaten; your moves are saved with it as its solution). For now they're stored on this computer (`user://community`, plus any shipped in `levels/community`); **Paste level** adds a level someone shared as JSON text. An online server comes later (`scripts/community.gd`).
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
 - **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** opens the menu (resume, restart, back to the map, title).
 - **Goal:** reach the Prism and step onto it. It's always lit, a rainbow beacon; every puzzle is about moving it (with pistons) or clearing a way to it. It flares bright as you step in and bursts into bubbles, then the tide carries you back to the map.
@@ -93,6 +95,9 @@ The editor is where the app starts. Its **Game** button is hidden while the game
 - **Goal: reach the Prism.** Every level has one Prism, a square glass beacon that is always lit (a rainbow face and a beam of light). You win the moment you step onto it; it's drawn over you and flares bright, hiding the overlap. You can't push it (it's a hold), but pistons can, and it never sticks to anything. It holds nothing and doesn't pass signals on. Levels without a prism still use the older goal chain.
 - The edge of the board is a wall.
 
+## Experimental pieces
+The editor's **EXPERIMENTAL** and **ITEMS** sections hold new pieces still being tried out: the **sensor** (an observer that pulses its power block), **conveyor belts**, the **teleport block**, the **spike block**, **toggle blocks** (green on / amethyst off), **key and coin doors**, and the items: the **ball**, **keys** and **coins** (the prism counts as an item too). Q / E turn the belt brush and change the key / coin / door colour. Every rule is numbered in [`docs/EXPERIMENTAL_RULES.txt`](docs/EXPERIMENTAL_RULES.txt), and `tools/prism_lab/test_experimental.gd` tests them. Their placeholder sprites come from `tools/sprites/make_experimental.py`; replace any PNG with your own art of the same name. The null block has a new look (dark red with the null sign); a power block touching a sensor shows a filled circle.
+
 ## Sound
 
 The sound effects are from Tesella Zero-G (the short, dry "snappy" version), in `assets/sfx/`. The combo sounds are left out, and reaching the prism plays the original (first-pack) all clear. `major/` has every sound in A major, and `minor/` has the musical ones again in a minor key. The Farewell map plays the minor versions. `scripts/sfx.gd` plays them:
@@ -126,6 +131,8 @@ Levels are JSON. The board is stored as two number matrices, one for blocks and 
 ```
 
 In the pistons matrix, a piston's number is its direction: `0` right, `1` left, `2` down, `3` up. Levels made before pistons existed still load.
+
+Experimental pieces: blocks `11` sensor, `12` ball, `13` teleport, `14` spike, `15` green toggle block, `20`–`23` keys, `24`–`27` coins, `28`–`31` key doors, `32`–`35` coin doors (gold, red, blue, green). An optional `"floor"` matrix holds conveyor belts (their direction `0`–`3`) and `4`, a toggle block that starts off. Published community levels also carry `"author"`, `"published"` and `"id"`.
 
 They're saved in Godot's user folder (`user://levels`). The Open dialog shows the full path.
 
@@ -171,7 +178,9 @@ Two checks keep the lab honest:
 - `tools/prism_lab/verify_campaign.gd`: replays every campaign solution the way the game runs and checks each level is won (and not won at the start).
 
 ## Code
-- `scripts/editor.gd`: the editor and play-test UI (main scene).
+- `scripts/game.gd`: the game (main scene): main menu, settings, community levels, maps and levels.
+- `scripts/editor.gd`: the editor and play-test UI.
+- `scripts/community.gd`: community levels (publish, list, paste).
 - `scripts/level_state.gd`: the rules. The board is held as number matrices.
 - `scripts/level_data.gd`: creating, resizing, saving and loading levels.
 - `scripts/board.gd`: draws and animates the board.

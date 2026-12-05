@@ -44,6 +44,74 @@ static func kill_tex(frame: int) -> Texture2D:
 			_kill_frames.append(ImageTexture.create_from_image(img))
 	return _kill_frames[posmod(frame, 4)]
 const NULL_ON_TEX := preload("res://assets/blocks/null_on.png")
+## Experimental pieces (drawn by tools/sprites/make_experimental.py; replace
+## any of these PNGs with your own 96 x 96 art of the same name).
+const POWER_LINKED_TEX := preload("res://assets/blocks/power_linked_off.png")  # a sensor's power block
+const POWER_LINKED_ON_TEX := preload("res://assets/blocks/power_linked_on.png")
+const SENSOR_IDLE_TEX := preload("res://assets/blocks/sensor_idle.png")
+const SENSOR_TEX := [
+	preload("res://assets/blocks/sensor_right.png"), preload("res://assets/blocks/sensor_left.png"),
+	preload("res://assets/blocks/sensor_down.png"), preload("res://assets/blocks/sensor_up.png"),
+]
+const SENSOR_LIT_TEX := [
+	preload("res://assets/blocks/sensor_right_lit.png"), preload("res://assets/blocks/sensor_left_lit.png"),
+	preload("res://assets/blocks/sensor_down_lit.png"), preload("res://assets/blocks/sensor_up_lit.png"),
+]
+const BELT_ON_TEX := [
+	preload("res://assets/blocks/belt_on_0.png"), preload("res://assets/blocks/belt_on_1.png"),
+	preload("res://assets/blocks/belt_on_2.png"), preload("res://assets/blocks/belt_on_3.png"),
+	preload("res://assets/blocks/belt_on_4.png"), preload("res://assets/blocks/belt_on_5.png"),
+]
+const BELT_OFF_TEX := [
+	preload("res://assets/blocks/belt_off_0.png"), preload("res://assets/blocks/belt_off_1.png"),
+	preload("res://assets/blocks/belt_off_2.png"), preload("res://assets/blocks/belt_off_3.png"),
+	preload("res://assets/blocks/belt_off_4.png"), preload("res://assets/blocks/belt_off_5.png"),
+]
+const BALL_TEX := preload("res://assets/blocks/ball.png")
+const TELEPORT_TEX := preload("res://assets/blocks/teleport.png")
+const SPIKE_TEX := preload("res://assets/blocks/spike.png")
+const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
+const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
+const KEY_TEX := [
+	preload("res://assets/blocks/key_gold.png"), preload("res://assets/blocks/key_red.png"),
+	preload("res://assets/blocks/key_blue.png"), preload("res://assets/blocks/key_green.png"),
+]
+const COIN_TEX := [
+	preload("res://assets/blocks/coin_gold.png"), preload("res://assets/blocks/coin_red.png"),
+	preload("res://assets/blocks/coin_blue.png"), preload("res://assets/blocks/coin_green.png"),
+]
+const KEY_DOOR_TEX := [
+	preload("res://assets/blocks/keydoor_gold.png"), preload("res://assets/blocks/keydoor_red.png"),
+	preload("res://assets/blocks/keydoor_blue.png"), preload("res://assets/blocks/keydoor_green.png"),
+]
+const COIN_DOOR_TEX := [
+	preload("res://assets/blocks/coindoor_gold.png"), preload("res://assets/blocks/coindoor_red.png"),
+	preload("res://assets/blocks/coindoor_blue.png"), preload("res://assets/blocks/coindoor_green.png"),
+]
+const ITEM_COLOR := [Color("f2c14e"), Color("e8565b"), Color("4f8fe8"), Color("5cc46a")]
+const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
+const ZOOM_TIME := 0.35       # the teleport block's flash trail
+
+
+## The sprite for a block / item code in color_map (experimental ones too).
+static func piece_tex(code: int) -> Texture2D:
+	match code:
+		LevelState.SENSOR: return SENSOR_IDLE_TEX
+		LevelState.BALL: return BALL_TEX
+		LevelState.TELEPORT: return TELEPORT_TEX
+		LevelState.SPIKE: return SPIKE_TEX
+		LevelState.TOGGLE: return TOGGLE_ON_TEX
+	if LevelState.is_key(code):
+		return KEY_TEX[LevelState.item_color(code)]
+	if LevelState.is_coin(code):
+		return COIN_TEX[LevelState.item_color(code)]
+	if LevelState.is_key_door(code):
+		return KEY_DOOR_TEX[LevelState.item_color(code)]
+	if LevelState.is_coin_door(code):
+		return COIN_DOOR_TEX[LevelState.item_color(code)]
+	if code == LevelState.KILL:
+		return kill_tex(0)
+	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])
 ## The Prism: 12-frame glass animations, dark and lit (96 px frames).
 const PRISM_DARK := preload("res://assets/blocks/prism_dark.png")
 const PRISM_LIT := preload("res://assets/blocks/prism_lit.png")
@@ -122,6 +190,10 @@ var _next_blink := 2.5
 var _win_glow := 0.0
 var _puffs: Array = []      # [centre, age] for each piece that just burned
 var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
+var _belt_ticks := 0        # LevelState.belt_ticks we've animated up to
+var _belt_anim := 0.0       # 1 -> 0 while the belts' chevrons slide
+var _zooms: Array = []      # [from px, to px, age] teleport flashes
+var _sparks: Array = []     # [centre, age] doors opening, keys used, coins collected
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -146,6 +218,7 @@ func set_state(s: LevelState, snap := true) -> void:
 					_ext[s.id_map[i]] = 1.0
 		_vis_player = _cell_px(s.player)
 		_win_glow = 0.0
+		_belt_ticks = s.belt_ticks
 	_last_colors = _colors_by_id()
 	queue_redraw()
 
@@ -155,6 +228,22 @@ func on_state_changed(moved: bool) -> void:
 	for c in state.burned_cells:
 		_puffs.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
 	state.burned_cells.clear()
+	for c in state.unlocked_cells:
+		_sparks.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
+	state.unlocked_cells.clear()
+	if state.belt_ticks != _belt_ticks:
+		_belt_ticks = state.belt_ticks
+		_belt_anim = 1.0
+	# A teleport block doesn't slide: it's there at once, with a flash.
+	for z in state.zoom_trails:
+		var to: Vector2i = z[1]
+		if state.in_bounds(to):
+			var id := state.id_map[state.idx(to)]
+			if id != LevelState.EMPTY and id < _vis.size():
+				_vis[id] = _cell_px(to)
+				_wait[id] = 0.0
+		_zooms.append([_cell_px(z[0]), _cell_px(to), 0.0])
+	state.zoom_trails.clear()
 	var colors := _colors_by_id()
 	for i in colors.size():
 		if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
@@ -264,6 +353,13 @@ func _process(delta: float) -> void:
 	for p in _puffs:
 		p[1] += delta
 	_puffs = _puffs.filter(func(p): return p[1] < PUFF_TIME)
+	for p in _sparks:
+		p[1] += delta
+	_sparks = _sparks.filter(func(p): return p[1] < SPARK_TIME)
+	for z in _zooms:
+		z[2] += delta
+	_zooms = _zooms.filter(func(z): return z[2] < ZOOM_TIME)
+	_belt_anim = maxf(0.0, _belt_anim - delta / BELT_ANIM_TIME)
 	if state.dead:
 		_dead_t = 0.0 if _dead_t < 0.0 else _dead_t + delta
 	else:
@@ -302,6 +398,7 @@ func _draw() -> void:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
 		draw_rect(r, Color(0.95, 0.91, 0.82, 0.28), false, ART_PX / scale.x)
+	_draw_floor()
 	# Piston heads first, so the piston bodies cover the rod as it slides out.
 	for i in state.id_map.size():
 		var id := state.id_map[i]
@@ -332,6 +429,9 @@ func _draw() -> void:
 			var size := Vector2(TILE, TILE) * s
 			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
 			var col := state.color_map[i]
+			if col >= LevelState.SENSOR or (col == LevelState.POWER and state.power_linked(i)):
+				_draw_special(i, id, center, size)
+				continue
 			if col == LevelState.KILL:
 				var frame := int(_time * KILL_FPS)
 				var live := state.kill_live(i)
@@ -341,7 +441,7 @@ func _draw() -> void:
 			var tex: Texture2D = BLOCK_TEX[col]
 			if state.lamp_lit(i):
 				tex = LAMP_ON_TEX if col == LevelState.POWER else NULL_ON_TEX
-			var coloured := col != LevelState.OFF and col != LevelState.BLACK and not LevelState.is_lamp_like(col)
+			var coloured := col >= LevelState.RED and col <= LevelState.ORANGE
 			# Coloured blocks are dark (off) until a power block powers their blob.
 			var shade := OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE
 			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
@@ -349,6 +449,8 @@ func _draw() -> void:
 	_draw_beams()
 	_draw_chain_glow()
 	_draw_puffs()
+	_draw_sparks()
+	_draw_zooms()
 	if state.has_player():
 		if state.dead:
 			_draw_pop()
@@ -557,3 +659,107 @@ func _draw_player() -> void:
 		draw_rect(r, EYE_COLOR)
 		if _blink <= 0.0:
 			draw_rect(Rect2(r.position, Vector2(ART_PX, ART_PX)), Color.WHITE)
+
+# ------------------------------------------------------- experimental pieces
+
+const SPARK_TIME := 0.6
+
+
+## Conveyor belts and off toggle blocks (the floor layer), under everything.
+## Belts' chevrons slide one step each time E runs them.
+func _draw_floor() -> void:
+	var frame := int((1.0 - _belt_anim) * 6.0) % 6 if _belt_anim > 0.0 else 0
+	for i in state.floor_map.size():
+		var f := state.floor_map[i]
+		if f == LevelState.EMPTY:
+			continue
+		var pos := _cell_px(state.cell(i))
+		if f == LevelState.FLOOR_TOGGLE:
+			draw_texture(TOGGLE_OFF_TEX, pos)
+			continue
+		var on := state.belt_on(i)
+		var tex: Texture2D = (BELT_ON_TEX if on else BELT_OFF_TEX)[frame if on else 0]
+		var centre := pos + Vector2(TILE, TILE) * 0.5
+		var angle: float = [0.0, PI, PI * 0.5, -PI * 0.5][f]
+		draw_set_transform(centre, angle, Vector2.ONE)
+		draw_texture(tex, -Vector2(TILE, TILE) * 0.5)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Sensors, a sensor's power block, items (they bob, so they look
+## collectible), doors, teleport, spike and toggle blocks.
+func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
+	var col := state.color_map[i]
+	var rect := Rect2(center - size * 0.5, size)
+	if col == LevelState.POWER:
+		draw_texture_rect(POWER_LINKED_ON_TEX if state.power_pulsing(i) else POWER_LINKED_TEX, rect, false)
+		return
+	if col == LevelState.SENSOR:
+		var d := state.sensor_dir(i)
+		if d == LevelState.EMPTY:
+			draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
+			return
+		var p := state.idx(state.cell(i) + LevelState.DIRS[d ^ 1])
+		var lit := state.power_pulsing(p)
+		draw_texture_rect((SENSOR_LIT_TEX if lit else SENSOR_TEX)[d], rect, false)
+		return
+	var phase := float(id) * 1.7
+	if col == LevelState.BALL or LevelState.is_key(col) or LevelState.is_coin(col):
+		var bob := sin(_time * 3.0 + phase) * ART_PX
+		var r := rect
+		r.position.y += bob - ART_PX
+		if LevelState.is_coin(col):
+			# Spins: squash sideways and back.
+			var w := absf(cos(_time * 2.6 + phase))
+			r = Rect2(Vector2(center.x - size.x * 0.5 * maxf(w, 0.2), r.position.y), Vector2(size.x * maxf(w, 0.2), size.y))
+		# A soft shadow on the floor under it.
+		var sh := Rect2(center + Vector2(-TILE * 0.22, TILE * 0.26), Vector2(TILE * 0.44, ART_PX * 2))
+		draw_rect(sh, Color(0, 0, 0, 0.22))
+		draw_texture_rect(piece_tex(col), r, false)
+		# A glint now and then.
+		var g := fmod(_time * 0.7 + phase * 0.13, 1.0)
+		if g < 0.12:
+			var a := sin(g / 0.12 * PI)
+			var gp := r.position + Vector2(TILE * 0.62, TILE * 0.3)
+			draw_rect(Rect2(gp - Vector2(ART_PX, ART_PX * 3) * 0.5, Vector2(ART_PX, ART_PX * 3)), Color(1, 1, 1, a))
+			draw_rect(Rect2(gp - Vector2(ART_PX * 3, ART_PX) * 0.5, Vector2(ART_PX * 3, ART_PX)), Color(1, 1, 1, a))
+		return
+	draw_texture_rect(piece_tex(col), rect, false)
+
+
+## Gold sparkles where a door opened, a key was used or a coin collected.
+func _draw_sparks() -> void:
+	for p in _sparks:
+		var t: float = p[1] / SPARK_TIME
+		var centre: Vector2 = p[0]
+		for k in 10:
+			var ang := k * TAU / 10.0 + t * 2.0
+			var dist := TILE * (0.1 + 0.6 * t)
+			var sz := ART_PX * 2.0 * (1.0 - t)
+			var pos := centre + Vector2(cos(ang), sin(ang)) * dist - Vector2(0, TILE * 0.3 * t)
+			draw_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(1.0, 0.9, 0.45, 1.0 - t))
+		if t < 0.3:
+			var r := TILE * 0.35 * (1.0 - t / 0.3)
+			draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 0.95, 0.7, 0.5 * (1.0 - t / 0.3)))
+
+
+## The teleport block's zoom: a bright streak from where it was pushed to
+## where it stopped, and a flash there.
+func _draw_zooms() -> void:
+	for z in _zooms:
+		var t: float = z[2] / ZOOM_TIME
+		var a: Vector2 = z[0] + Vector2(TILE, TILE) * 0.5
+		var b: Vector2 = z[1] + Vector2(TILE, TILE) * 0.5
+		var fade := 1.0 - t
+		var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
+		for k in 3:
+			var w := TILE * (0.7 - k * 0.22) * fade
+			var c: Color = [Color(0.55, 0.25, 0.9, 0.35 * fade), Color(0.85, 0.5, 1.0, 0.55 * fade), Color(1, 1, 1, 0.85 * fade)][k]
+			var r := Rect2(a.min(b), (b - a).abs())
+			if horizontal:
+				r = Rect2(Vector2(r.position.x, a.y - w * 0.5), Vector2(r.size.x, w))
+			else:
+				r = Rect2(Vector2(a.x - w * 0.5, r.position.y), Vector2(w, r.size.y))
+			draw_rect(r, c)
+		var f := TILE * 0.6 * (1.0 + t)
+		draw_rect(Rect2(b - Vector2(f, f) * 0.5, Vector2(f, f)), Color(1, 0.85, 1, 0.6 * fade), false, ART_PX)
