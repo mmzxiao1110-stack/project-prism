@@ -15,8 +15,8 @@ const EDITOR_SCENE := "res://scenes/main.tscn"
 const PISTON_TICK := 0.1
 const INTERACT_COOLDOWN := 0.25
 ## Holding a direction key walks one step every MOVE_REPEAT seconds (the
-## first repeat comes after the same 0.25 s: no longer first delay).
-const MOVE_REPEAT := 0.25
+## first repeat comes after the same 0.2 s: no longer first delay).
+const MOVE_REPEAT := 0.2
 const TITLE_TIME := 5.0
 const WIN_DELAY := 2.4
 
