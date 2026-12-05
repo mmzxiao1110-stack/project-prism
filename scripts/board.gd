@@ -216,6 +216,10 @@ func set_state(s: LevelState, snap := true) -> void:
 				_vis[s.id_map[i]] = _cell_px(s.cell(i))
 				if s.piston_map[i] != LevelState.EMPTY and s.is_extended(i):
 					_ext[s.id_map[i]] = 1.0
+			# Off toggle blocks keep their id on the floor: place them too, so
+			# one that turns on appears where it is (not sliding in from 0, 0).
+			if s.floor_id[i] != LevelState.EMPTY and s.floor_id[i] < _vis.size():
+				_vis[s.floor_id[i]] = _cell_px(s.cell(i))
 		_vis_player = _cell_px(s.player)
 		_win_glow = 0.0
 		_belt_ticks = s.belt_ticks

@@ -398,33 +398,10 @@ def sensor_v2(d, lit, idle=False):
 
 
 def power_block(lit):
-    """The power block, made even on every side: its top-left quarter
-    mirrored into the other three."""
-    outline, body = ((214, 200, 164), (244, 234, 206)) if lit else ((124, 113, 90), (150, 138, 112))
-    quarter = [
-        "...aaaaaaaaa",
-        ".aaabbbbbbbb",
-        ".abbbbbbbbbb",
-        "aabbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-        "abbbbbbbbbbb",
-    ]
-    img = new()
-    for y in range(12):
-        for x in range(12):
-            ch = quarter[y][x]
-            if ch == ".":
-                continue
-            c = (outline if ch == "a" else body) + (255,)
-            for (px, py) in ((x, y), (23 - x, y), (x, 23 - y), (23 - x, 23 - y)):
-                img.putpixel((px, py), c)
-    return img
+    """The power block: the reference tile pattern in cream; brighter lit."""
+    if lit:
+        return up12(tile12((186, 166, 120), (255, 248, 226), (240, 228, 196), (255, 255, 244), (255, 255, 255)))
+    return up12(tile12((110, 100, 78), (176, 164, 134), (148, 136, 110), (204, 194, 168), (228, 220, 198)))
 
 
 def power_linked_v2(lit):
@@ -506,6 +483,47 @@ def belt_v2(frame, on):
     return img
 
 
+# -------------------------------------------------------------- the player
+CAT = [
+    "........................",
+    "........................",
+    "..aa..............aa....",
+    "..aba............aba....",
+    "..abba..........abba....",
+    "..abcba........abcba....",
+    "..abccbaaaaaaaabccba....",
+    "..abbbbbbbbbbbbbbbba....",
+    "..abbbbbbbbbbbbbbbba....",
+    ".abbbbbbbbbbbbbbbbbba...",
+    ".abbbbbbbbbbbbbbbbbba...",
+    ".abbbbbbbbbbbbbbbbbba.aa",
+    ".abbbbbbbbbbbbbbbbbbaaba",
+    ".abbbbbbbbbbbbbbbbbbabba",
+    ".abbbbbbbbbbbbbbbbbbabba",
+    ".abbbbbbbbbbbbbbbbbbbba.",
+    ".abbbbbbbbbbbbbbbbbbba..",
+    ".abbbbbbbbbbbbbbbbbba...",
+    "..abbbbbbbbbbbbbbbba....",
+    "..adddddddddddddddda....",
+    "..addaaddddddddaadda....",
+    "...aa..aaaaaaaa..aa.....",
+    "........................",
+    "........................",
+]
+
+
+def player_cat():
+    """The player: a chunky white cat (eyes are drawn by the game on top, at
+    art pixels 7-8 and 14-15, rows 11-13)."""
+    pal = {"a": (150, 150, 175), "b": (252, 252, 255), "c": (226, 214, 232), "d": (220, 222, 238)}
+    img = new()
+    for y, row in enumerate(CAT):
+        for x, ch in enumerate(row[:N]):
+            if ch in pal:
+                img.putpixel((x, y), pal[ch] + (255,))
+    return img
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -530,4 +548,13 @@ if __name__ == "__main__":
     save(spike_v2(), "spike")
     save(toggle_on_v2(), "toggle_on")
     save(toggle_off_v2(), "toggle_off")
+    cat = player_cat()
+    cat.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(OUT, "..", "player_body.png"))
+    icon = cat.copy()
+    for ex in (7, 14):
+        for y in (11, 12, 13):
+            icon.putpixel((ex, y), (29, 27, 38, 255))
+            icon.putpixel((ex + 1, y), (29, 27, 38, 255))
+        icon.putpixel((ex, 11), (255, 255, 255, 255))
+    icon.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(OUT, "..", "ui", "icon_player.png"))
     print("done")
