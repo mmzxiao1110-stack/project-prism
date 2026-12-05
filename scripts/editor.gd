@@ -146,6 +146,14 @@ func _process(delta: float) -> void:
 	if mode == Mode.PLAY and play_state:
 		if not _autoplay_queue.is_empty():
 			_autoplay_tick(delta)
+		if _held_dir != Vector2i.ZERO:
+			if not preload("res://scripts/game.gd").dir_held(_held_dir) or won or play_state.dead:
+				_held_dir = Vector2i.ZERO
+			else:
+				_held_t += delta
+				if _held_t >= MOVE_REPEAT:
+					_held_t -= MOVE_REPEAT
+					_play_move(_held_dir)
 		_piston_clock += delta
 		while _piston_clock >= PISTON_TICK:
 			_piston_clock -= PISTON_TICK
@@ -1321,6 +1329,21 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 	return true
 
 
+## A direction key in play mode: one step now; holding it repeats every
+## MOVE_REPEAT seconds from _process (the OS key repeat is ignored).
+const MOVE_REPEAT := 0.25
+var _held_dir := Vector2i.ZERO
+var _held_t := 0.0
+
+
+func _play_dir_key(d: Vector2i, echo: bool) -> void:
+	if echo or won or play_state.dead:
+		return
+	_held_dir = d
+	_held_t = 0.0
+	_play_move(d)
+
+
 func _handle_play_key(k: InputEventKey) -> bool:
 	if _autoplay and _autoplay.is_running() and k.keycode != KEY_ESCAPE:
 		return true
@@ -1337,17 +1360,13 @@ func _handle_play_key(k: InputEventKey) -> bool:
 			if not k.echo:
 				play_restart()
 		KEY_W, KEY_UP:
-			if not won and not play_state.dead:
-				_play_move(Vector2i.UP)
+			_play_dir_key(Vector2i.UP, k.echo)
 		KEY_S, KEY_DOWN:
-			if not won and not play_state.dead:
-				_play_move(Vector2i.DOWN)
+			_play_dir_key(Vector2i.DOWN, k.echo)
 		KEY_A, KEY_LEFT:
-			if not won and not play_state.dead:
-				_play_move(Vector2i.LEFT)
+			_play_dir_key(Vector2i.LEFT, k.echo)
 		KEY_D, KEY_RIGHT:
-			if not won and not play_state.dead:
-				_play_move(Vector2i.RIGHT)
+			_play_dir_key(Vector2i.RIGHT, k.echo)
 		KEY_E, KEY_SPACE:
 			# At most 4 presses a second: extra presses inside the cooldown are ignored.
 			if not won and not play_state.dead and not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:

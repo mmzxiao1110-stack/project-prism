@@ -74,7 +74,7 @@ const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.35       # the teleport block's dash afterimages
-const DASH_COLOR := Color(0.36, 0.16, 0.58)  # their colour (dark purple)
+const DASH_COLOR := Color8(26, 10, 44)  # their colour: the teleport block's outline
 
 
 ## Rounded corners: square blocks are drawn with their 4 corner grid pixels
