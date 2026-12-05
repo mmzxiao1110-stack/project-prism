@@ -6,7 +6,8 @@
 //
 // Goal: step onto the prism. Walking is free, so a level is won once the
 // player can walk to the prism's cell (after the pistons have settled). The
-// player can't push holds (only pistons can). A move is a push or an E press.
+// player can't push holds (only pistons can), except the prism with a block in front.
+// A move is a push or an E press.
 //
 //   prism_sim solve < level.txt
 //   prism_sim check < level.txt      (solve + states + pieces you can remove)
@@ -317,7 +318,7 @@ static vector<int> push_group(const S &s, int start, int d, bool push_player) {
 		if (a == PLAYER) { cx[0] = s.px; cy[0] = s.py; n = 1; }
 		else {
 			if (s.rock[a]) return {};
-			if (!push_player && s.hold[a] != EMPTY) return {};  // the player can't push holds
+			if (!push_player && s.hold[a] != EMPTY && s.hold[a] != PRISM) return {};  // the player can't push holds (the prism can be pushed with a block)
 			if (!push_player && player_sticky && coloured(s.blk[a])) {
 				int ax = a % s.w, ay = a / s.w;
 				for (int sd = 0; sd < 4; sd++) {

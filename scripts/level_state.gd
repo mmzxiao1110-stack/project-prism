@@ -352,8 +352,10 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 		else:
 			if is_immovable(a):
 				return []  # black blocks locked by a black or wild hold can't move
-			if not push_player and hold_map[a] != EMPTY:
+			if not push_player and hold_map[a] != EMPTY and hold_map[a] != PRISM:
 				return []  # the player can't push holds: only pistons can
+			# The prism can be pushed with another block (walking straight into
+			# it is the win, handled in try_move, so it's never first in line).
 			if not push_player and color_map[a] == OFF:
 				# Grey blocks are the only blocks that stay sticky when the
 				# player pushes: whatever they stick to comes along.
