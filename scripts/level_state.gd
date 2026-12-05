@@ -72,6 +72,7 @@ const ROAM_GROW := 8     # grow by this many cells at a time
 ## round per tick (see step_round), so loops and machines keep running.
 var auto_settle := true
 var burns: Dictionary = BURN_DEFAULT.duplicate()  # which pieces a live kill block burns
+var kill_dies: Dictionary = {}  # kind -> true: burning that piece also burns the kill block that did it
 var dead := false                    # the player popped on a kill block
 var burned_cells: Array[Vector2i] = []  # pieces burned by the last action / round (for the board)
 var _kill_on := PackedByteArray()
@@ -113,6 +114,10 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	for k in burn_list:
 		if s.burns.has(k):
 			s.burns[k] = bool(burn_list[k])
+	var dies: Dictionary = level.get("kill_dies", {})
+	for k in dies:
+		if bool(dies[k]):
+			s.kill_dies[k] = true
 	var org: Array = level.get("origin", [0, 0])
 	s.origin = Vector2i(int(org[0]), int(org[1]))
 	var n := s.width * s.height
@@ -388,13 +393,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 					continue  # the player can be on a kill block
 				group.append(other)
 				continue
-			match _contest(a, other):
-				CONTEST_BURN_MOVER:
-					_burn_movers[a] = true
-				CONTEST_BURN_TARGET:
-					_burn_targets[other] = true
-				_:
-					group.append(other)
+			if not _resolve_contest(a, other):
+				group.append(other)
 	return group
 
 
@@ -472,6 +472,25 @@ func _contest(a: int, o: int) -> int:
 	if kill_live(a) and burns_piece(o):
 		return CONTEST_BURN_TARGET
 	return CONTEST_NONE
+
+
+## Settles a contest between moving piece `a` and piece `o` in its way.
+## Returns true if something burned (so `o` isn't pushed), false for an
+## ordinary push. With the level's "kill dies" setting for the burned piece,
+## the kill block involved burns too.
+func _resolve_contest(a: int, o: int) -> bool:
+	match _contest(a, o):
+		CONTEST_BURN_MOVER:   # a moved into a live kill block (o)
+			_burn_movers[a] = true
+			if kill_dies.get(burn_kind(a), false):
+				_burn_targets[o] = true
+			return true
+		CONTEST_BURN_TARGET:  # a live kill block (a) moved into o
+			_burn_targets[o] = true
+			if kill_dies.get(burn_kind(o), false):
+				_burn_movers[a] = true
+			return true
+	return false
 
 
 func kill_live(i: int) -> bool:
@@ -958,13 +977,8 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				return []
 			if front_o == EMPTY or group.has(front_o):
 				continue
-			match _contest(a, front_o):
-				CONTEST_BURN_MOVER:
-					_burn_movers[a] = true
-				CONTEST_BURN_TARGET:
-					_burn_targets[front_o] = true
-				_:
-					group.append(front_o)
+			if not _resolve_contest(a, front_o):
+				group.append(front_o)
 	# Head to head: two pistons firing against each other in the same tick
 	# cancel out. Nothing moves if the group holds a piston that faces back
 	# against this push and is extending right now (at any height). A piston
@@ -1026,14 +1040,8 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 				continue
 			var o := anchor(idx(to))
 			if o != EMPTY and (o == skip or not group.has(o)):
-				if o != skip:
-					match _contest(a, o):
-						CONTEST_BURN_MOVER:
-							_burn_movers[a] = true
-							continue
-						CONTEST_BURN_TARGET:
-							_burn_targets[o] = true
-							continue
+				if o != skip and _resolve_contest(a, o):
+					continue
 				return false
 	return true
 

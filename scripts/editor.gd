@@ -2166,6 +2166,9 @@ func _burns_button() -> Button:
 	return b
 
 
+var _dies_checks := {}
+
+
 func _build_burns_popup() -> void:
 	if _burns_popup:
 		return
@@ -2174,31 +2177,70 @@ func _build_burns_popup() -> void:
 	_burns_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 12, UITheme.BORDER, 1, Vector4(16, 14, 16, 14)))
 	add_child(_burns_popup)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 8)
 	_burns_popup.add_child(col)
-	col.add_child(_section_label("KILL BLOCK BURNS"))
-	col.add_child(_hint("A live kill block burns these when they'd share its cell. Unticked pieces push or get pushed instead. The player always pops."))
+	col.add_child(_section_label("KILL BLOCK"))
+	var tip := _hint("Burns: a live kill block burns this piece when they'd share a cell (otherwise it's an ordinary push). Kill dies: the kill block burns too. The player always pops.")
+	tip.custom_minimum_size.x = 300
+	col.add_child(tip)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 4)
+	col.add_child(grid)
+	grid.add_child(Control.new())
+	grid.add_child(_label("BURNS", 13, UITheme.ACCENT))
+	grid.add_child(_label("KILL DIES", 13, UITheme.ACCENT))
 	var names := {"red": "Red blocks", "blue": "Blue blocks", "grey": "Grey blocks", "black": "Black blocks",
 		"power": "Power blocks", "null": "Null blocks", "kill": "Kill blocks", "piston": "Pistons",
 		"hold": "Holds", "prism": "The prism"}
 	for kind in LevelState.BURN_KINDS:
+		var name_l := _label(names[kind], 16, UITheme.TEXT)
+		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		grid.add_child(name_l)
 		var c := CheckButton.new()
-		c.text = names[kind]
 		c.focus_mode = Control.FOCUS_NONE
+		c.tooltip_text = "A live kill block burns %s" % names[kind].to_lower()
 		c.toggled.connect(_on_burn_toggled.bind(kind))
-		col.add_child(c)
+		grid.add_child(c)
 		_burns_checks[kind] = c
+		var dc := CheckButton.new()
+		dc.focus_mode = Control.FOCUS_NONE
+		dc.tooltip_text = "Burning %s burns the kill block too" % names[kind].to_lower()
+		dc.toggled.connect(_on_dies_toggled.bind(kind))
+		grid.add_child(dc)
+		_dies_checks[kind] = dc
 	col.add_child(_button("Reset to default", func():
 		_push_undo()
 		level.erase("kill_burns")
+		level.erase("kill_dies")
 		_level_changed()
 		_refresh_burns_popup()))
 
 
 func _refresh_burns_popup() -> void:
 	var b: Dictionary = level.get("kill_burns", {})
+	var dies: Dictionary = level.get("kill_dies", {})
 	for kind in _burns_checks:
-		(_burns_checks[kind] as CheckButton).set_pressed_no_signal(bool(b.get(kind, LevelState.BURN_DEFAULT[kind])))
+		var burns: bool = bool(b.get(kind, LevelState.BURN_DEFAULT[kind]))
+		(_burns_checks[kind] as CheckButton).set_pressed_no_signal(burns)
+		var dc: CheckButton = _dies_checks[kind]
+		dc.set_pressed_no_signal(bool(dies.get(kind, false)))
+		dc.disabled = not burns   # nothing burns, so nothing to die from
+
+
+func _on_dies_toggled(on: bool, kind: String) -> void:
+	_push_undo()
+	var d: Dictionary = level.get("kill_dies", {}).duplicate()
+	if on:
+		d[kind] = true
+	else:
+		d.erase(kind)
+	if d.is_empty():
+		level.erase("kill_dies")
+	else:
+		level["kill_dies"] = d
+	_level_changed()
 
 
 func _on_burn_toggled(on: bool, kind: String) -> void:
@@ -2207,6 +2249,7 @@ func _on_burn_toggled(on: bool, kind: String) -> void:
 	b[kind] = on
 	level["kill_burns"] = b
 	_level_changed()
+	_refresh_burns_popup()
 
 
 # ------------------------------------------------------------- tool bar dock

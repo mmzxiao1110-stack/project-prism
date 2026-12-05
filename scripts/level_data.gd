@@ -22,7 +22,8 @@ extends RefCounted
 ## Block 7 is the power block: red/blue blobs touching it are on (others are
 ## off). Block 9 is the null block: it stops the same-colour blobs touching it
 ## from changing colour on E. Block 10 is the kill block; "kill_burns" (optional)
-## lists the pieces it burns where they differ from the default (see LevelState).
+## lists the pieces it burns where they differ from the default, and
+## "kill_dies" (optional) the pieces whose burning also burns the kill block.
 
 const LEVEL_DIR := "user://levels"
 const BUNDLED_DIR := "res://levels"   # puzzles that ship with the game
@@ -172,6 +173,12 @@ static func to_json(level: Dictionary) -> String:
 			burns[k] = bool(level["kill_burns"][k])
 	if not burns.is_empty():
 		lines.append('\t"kill_burns": %s,' % JSON.stringify(burns))
+	var dies := {}
+	for k in level.get("kill_dies", {}):
+		if LevelState.BURN_DEFAULT.has(k) and bool(level["kill_dies"][k]):
+			dies[k] = true
+	if not dies.is_empty():
+		lines.append('\t"kill_dies": %s,' % JSON.stringify(dies))
 	var org: Array = level.get("origin", [0, 0])
 	if int(org[0]) != 0 or int(org[1]) != 0:
 		lines.append('\t"origin": [%d, %d],' % [int(org[0]), int(org[1])])
@@ -218,6 +225,13 @@ static func from_json(text: String) -> Dictionary:
 			if LevelState.BURN_DEFAULT.has(k):
 				burns[k] = bool(kb[k])
 		level["kill_burns"] = burns
+	var kd = data.get("kill_dies", {})
+	if typeof(kd) == TYPE_DICTIONARY and not kd.is_empty():
+		var dies := {}
+		for k in kd:
+			if LevelState.BURN_DEFAULT.has(k) and bool(kd[k]):
+				dies[k] = true
+		level["kill_dies"] = dies
 	var org = data.get("origin", [0, 0])
 	if typeof(org) == TYPE_ARRAY and org.size() == 2:
 		level["origin"] = [int(org[0]), int(org[1])]
