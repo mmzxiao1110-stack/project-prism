@@ -1561,7 +1561,7 @@ func _build_right_panel(root: Control) -> void:
 	view_card.add_child(grid_toggle)
 	glass_toggle = CheckButton.new()
 	glass_toggle.text = "Frosted glass"
-	glass_toggle.tooltip_text = "A translucent white board that blurs the background (not in free roam)"
+	glass_toggle.tooltip_text = "A translucent board that blurs the background (only with the grid off, not in free roam)"
 	glass_toggle.focus_mode = Control.FOCUS_NONE
 	glass_toggle.toggled.connect(_on_glass_toggled)
 	view_card.add_child(glass_toggle)

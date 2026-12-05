@@ -76,7 +76,7 @@ const EYE_COLOR := Color("1d1b26")
 var state: LevelState
 var show_grid := true
 ## Frosted glass: a translucent white panel under the board that blurs the
-## background (fixed-size boards only).
+## background (fixed-size boards with the grid off).
 var glass := false
 var _glass_rect: ColorRect
 var edit_mode := false
@@ -232,7 +232,7 @@ func _process(delta: float) -> void:
 
 
 func _update_glass() -> void:
-	var on := glass and not state.infinite
+	var on := glass and not show_grid and not state.infinite  # the grid replaces the glass
 	if on and _glass_rect == null:
 		_glass_rect = ColorRect.new()
 		_glass_rect.show_behind_parent = true
