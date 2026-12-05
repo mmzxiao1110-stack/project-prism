@@ -1,6 +1,6 @@
 class_name Sfx
 extends Node
-## Sound effects, repurposed from Tesella Zero-G (assets/sfx).
+## Sound effects, repurposed from Tesella Zero-G, dreamy version (assets/sfx).
 ##
 ## major/ is every sound in A major; minor/ has the musical ones again in a
 ## minor key. Farewell (the sad map) plays the minor versions; everything
@@ -44,8 +44,8 @@ const NAMES := [
 	"45-garbage-land-1", "46-garbage-land-8", "47-key-preview", "50-menu-pick",
 	"51-forfeit",
 ]
-## Per-sound volume (dB), so frequent sounds sit under the rest.
-const VOLUME := {"01-move": -10.0, "06-soft-drop-land": -4.0, "05-hold": -6.0, "07-hard-drop": -6.0, "50-menu-pick": -8.0}
+## Per-sound volume (dB). Empty: the dreamy pack is already levelled.
+const VOLUME := {}
 
 static var minor := false  # play the minor-key versions where there are some
 static var _node: Sfx

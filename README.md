@@ -90,7 +90,7 @@ The editor is where the app starts. Its **Game** button is hidden while the game
 
 ## Sound
 
-The sound effects are from Tesella Zero-G, in `assets/sfx/`. `major/` has every sound in A major, and `minor/` has the musical ones again in a minor key. The Farewell map plays the minor versions. `scripts/sfx.gd` plays them:
+The sound effects are from Tesella Zero-G (the softer "dreamy" version), in `assets/sfx/`. `major/` has every sound in A major, and `minor/` has the musical ones again in a minor key. The Farewell map plays the minor versions. `scripts/sfx.gd` plays them:
 
 | Event | Sound |
 | --- | --- |
