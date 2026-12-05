@@ -7,7 +7,7 @@ shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 uniform float spread = 3.0;           // screen pixels between blur samples
 uniform float whiten = 0.12;          // how much white frost to add
-uniform float opacity = 0.8;          // 1 = only the blurred view, lower = more see-through
+uniform float opacity = 0.05;         // 1 = only the blurred view, lower = more see-through
 
 void fragment() {
 	vec3 sum = vec3(0.0);
