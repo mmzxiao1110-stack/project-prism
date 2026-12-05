@@ -1,0 +1,168 @@
+PROJECT PRISM - EXPERIMENTAL PIECES: THE RULES
+==============================================
+
+Everything here is experimental: it lives in the editor's EXPERIMENTAL and
+ITEMS sections, and every rule is a first draft to tweak together. Each rule
+is numbered (S1, B2, ...) so we can talk about them: "change T3", "drop C2".
+
+Code: scripts/level_state.gd (rules), scripts/board.gd (drawing),
+tools/sprites/make_experimental.py (placeholder sprites, all replaceable).
+Tests: every rule below has a test (the experimental rule tests).
+
+Words used below:
+  "pushable"   the player (and pistons) can push it.
+  "bedrock"    only pistons can push it, never the player (like junctions).
+  "sticks to"  moves together when a piston pulls or pushes, or when the
+               player pushes grey.
+  "burns"      a live kill block destroys it (see the kill block rules).
+  "item"       ball, key, coin and the prism.
+
+
+SENSOR (the observer)  - purple, matte
+------------------------------------------------------------------------
+S1  A sensor works only while it touches exactly ONE power block. That power
+    block is its output. Touching none, or two or more, it's idle: it does
+    nothing and shows its symmetric "off" face.
+S2  It watches the ONE cell on the opposite side from its power block (power
+    on its left, it watches the cell on its right). Its face shows the
+    grille on the watched side and a red dot near the power block side.
+S3  Any power block touching a sensor becomes that sensor's output block:
+    it takes the old null block look (the beige X) and is OFF at all
+    times. It powers nothing (red/blue blobs, conveyor belts) except
+    during a pulse.
+S4  A pulse turns the output power block on for exactly one piston round
+    (0.1 s in play), then it's off again. A pulse makes a piston fire and
+    retract.
+S5  The sensor fires a pulse when what's on the watched cell changes:
+      - the player enters or leaves it
+      - a block, item, junction or piston enters or leaves it
+      - a block there changes colour (E)
+      - a piston head comes out onto it or goes back
+      - a toggle block there turns on or off
+      - a teleport block zooms THROUGH it (even without stopping there).
+S6  Moved along its line of sight (towards or away from the cell it watches)
+    it always fires. A piston stuck to its sensor side fires it both when
+    pushing and when pulling.
+S7  Moved sideways (power block and watched cell both moving across), it
+    only fires if it now sees something different from before.
+S8  Same physical rules as a power block: pushable; sticks only to a
+    piston's front face and to grey; burns on a live kill block, and burning
+    it also burns that kill block.
+
+
+CONVEYOR BELT  - floor tile with chevrons
+------------------------------------------------------------------------
+B1  A belt is a floor tile with a direction (Q / E in the editor turns it).
+    Belts never move (pistons can't push them).
+B2  Only items and the player can go onto a belt. Every other block (and a
+    piston head) treats a belt as a wall.
+B3  Belts touching each other (up, down, left, right) form a chain.
+B4  A chain is ON while a working power block touches any of its belts from
+    the SIDE. A power block at a belt's input or output end doesn't power
+    it. A sensor's output power block only powers it during a pulse.
+B5  Off belts do nothing: you can walk on them freely.
+B6  Each E press: every item and the player on an ON belt moves one cell
+    in that belt's direction. Riders don't push anything: a rider only moves
+    into a free cell (or a cell a rider ahead of it just left). Every belt
+    plays its slide animation.
+B7  Carried into things: a key carried into its door opens it (K2), the
+    player carried into a coin collects it, carried onto the prism wins,
+    onto a spike or live kill block pops.
+B8  Walking on an ON belt in its direction moves you 2 cells per key press.
+B9  You can't walk against an ON belt: not while standing on it, not
+    stepping onto it. One-way path.
+B10 (Only the player is one-way; items can be pushed against a belt.)
+
+
+BALL  (item)  - white circle
+------------------------------------------------------------------------
+I1  Pushable, rides conveyor belts.
+I2  Sticks to nothing (not even grey, not pistons, not other balls).
+I3  Burns on a live kill block (only the ball burns).
+
+
+KEY  (item)  - one per colour: gold, red, blue, green
+------------------------------------------------------------------------
+K1  Pushable, rides belts, sticks to nothing, burns on a live kill block.
+K2  When a key moves into a key door of its colour (pushed, by a piston, or
+    carried by a belt), the key is used up and EVERY key door of that colour
+    opens (disappears).
+K3  Only one key per colour in a level (the editor removes the old one).
+K4  A key of another colour just bumps against the door (blocked).
+
+
+COIN  (item)  - small, gold / red / blue / green, spins
+------------------------------------------------------------------------
+C1  The player collects a coin by touching it: walking into it, being
+    carried into it by a belt, or being shoved into it by a piston.
+C2  Collect EVERY coin of a colour and every coin door of that colour opens.
+    You can have many coins of a colour; the door waits for all of them.
+C3  Anything else (a block, a piston) just pushes coins around; coins
+    ride belts; a coin burned by a kill block is gone for good (so that
+    colour's doors open once the rest are collected).
+
+
+KEY DOOR / COIN DOOR  - dark metal, coloured frame
+------------------------------------------------------------------------
+D1  Bedrock: only pistons can push them, never the player.
+D2  Stick to nothing. Kill blocks don't burn them.
+D3  Open as in K2 (key door) and C2 (coin door).
+
+
+PRISM  (item)
+------------------------------------------------------------------------
+P1  Everything as before (step onto it to win, push it with another block).
+P2  New: it's an item, so it can ride conveyor belts.
+
+
+TELEPORT BLOCK  - dark purple, glowing diamond
+------------------------------------------------------------------------
+T1  When it's pushed one cell (by the player, a block or a piston), it keeps
+    zooming in that direction until the next cell holds ANYTHING (a block,
+    item, junction, piston, piston head, the player, a conveyor belt) or the
+    board ends. Off toggle blocks don't stop it (no hitbox).
+T2  Zero momentum: it never pushes what it stops against.
+T3  It zooms instantly, with a bright streak and a flash.
+T4  Sensors whose watched cell it zooms through fire (S5).
+T5  Sticks to nothing (so pistons can push it, never pull it).
+T6  Burns on a live kill block.
+T7  In free roam it stops at the edge of the current play area.
+
+
+SPIKE BLOCK  - cyan, small spikes
+------------------------------------------------------------------------
+X1  Inert: no powers.
+X2  The player pops when they touch it: walking into it (you stay where you
+    were), or a spike being pushed / pulled onto you.
+X3  Pushable by pistons and by other blocks (the player can push a block
+    into it, but never touch it directly).
+X4  Sticks only to other spikes.
+X5  Burns on a live kill block.
+
+
+TOGGLE BLOCKS  - green (on) / amethyst, very dark (off)
+------------------------------------------------------------------------
+G1  Every E press flips every toggle block: green -> amethyst, amethyst ->
+    green. Green is ON, amethyst is OFF.
+G2  ON (green): a real block, like red / blue: pushable, sticks to green,
+    grey and a piston's front face, burns on a live kill block.
+G3  OFF (amethyst): no hitbox, it never moves. Anything can go over it (the
+    player, blocks, items, piston heads, teleport blocks).
+G4  An off toggle block with anything on it (including you) can't turn on:
+    it stays off until the cell is free on an E press.
+G5  Inert: power blocks don't power it, null blocks don't freeze it,
+    junctions don't hold it.
+G6  The editor has both: "starts on" (green) and "starts off" (amethyst).
+
+
+NULL BLOCK (redesign)
+------------------------------------------------------------------------
+N1  New look only: dark blue with the null sign. Rules unchanged.
+
+
+NOT YET
+------------------------------------------------------------------------
+- The puzzle solver and the C++ simulator don't know the experimental
+  pieces yet (they still check all the normal levels).
+- Community levels are stored on this computer for now (plus copy / paste
+  sharing); the online server comes later.

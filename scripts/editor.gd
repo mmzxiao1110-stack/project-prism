@@ -60,11 +60,14 @@ var left_panel: PanelContainer
 var board_popup: PopupPanel   # the Board settings (size, free roam, grid, background), from the top row
 var _board_btn: Button
 var tool_grid_root: VBoxContainer
+var _tool_scroll: ScrollContainer
 var tool_buttons: Array[Button] = []
 var width_value: Label
 var height_value: Label
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
+var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
+var _item_color := 0          # colour of the key / coin / door brushes (Q / E change it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
@@ -303,6 +306,19 @@ func rotate_object(clockwise: bool) -> void:
 		_rebuild_tools()
 		_select_tool_by("piston", -1)
 		return
+	if kind == "floor" and int(tools[tool_index]["color"]) < 4:
+		_belt_dir = turn[_belt_dir]
+		_rebuild_tools()
+		_select_tool_by("floor", _belt_dir)
+		return
+	if tools[tool_index].get("colored", false):
+		# Keys, coins and doors: Q / E pick the colour instead.
+		var base := int(tools[tool_index]["color"]) - _item_color
+		_item_color = posmod(_item_color + (1 if clockwise else -1), LevelState.ITEM_COLORS)
+		_rebuild_tools()
+		_select_tool_by("block", base + _item_color)
+		_toast("%s" % tools[tool_index]["name"])
+		return
 	var c := board.hover_cell
 	if edit_state.in_bounds(c):
 		var pistons: Array = _ensure_pistons(level)
@@ -311,7 +327,13 @@ func rotate_object(clockwise: bool) -> void:
 			pistons[c.y][c.x] = turn[pistons[c.y][c.x]]
 			_level_changed()
 			return
-	_toast("Q / E rotate a selection (S), the piston brush, or the piston under the mouse")
+		var floors: Array = LevelData.floor_of(level)
+		if int(floors[c.y][c.x]) >= 0 and int(floors[c.y][c.x]) < 4:
+			_push_undo()
+			floors[c.y][c.x] = turn[int(floors[c.y][c.x])]
+			_level_changed()
+			return
+	_toast("Q / E rotate a selection (S), the piston or belt brush, or the piston / belt under the mouse")
 
 
 func _rotate_selection(clockwise: bool) -> void:
@@ -321,7 +343,7 @@ func _rotate_selection(clockwise: bool) -> void:
 	var region := _extract_region(level, r)
 	var turn: Array = ROT_CW if clockwise else ROT_CCW
 	var out := {"w": h, "h": w, "blocks": LevelData.matrix(h, w, -1), "holds": LevelData.matrix(h, w, -1),
-		"pistons": LevelData.matrix(h, w, -1), "player": Vector2i(-1, -1)}
+		"pistons": LevelData.matrix(h, w, -1), "floor": LevelData.matrix(h, w, -1), "player": Vector2i(-1, -1)}
 	for y in h:
 		for x in w:
 			var nx := (h - 1 - y) if clockwise else y
@@ -330,6 +352,8 @@ func _rotate_selection(clockwise: bool) -> void:
 			out["holds"][ny][nx] = region["holds"][y][x]
 			var pv: int = region["pistons"][y][x]
 			out["pistons"][ny][nx] = turn[pv] if pv != -1 else -1
+			var fv: int = region["floor"][y][x]
+			out["floor"][ny][nx] = turn[fv] if fv >= 0 and fv < 4 else fv
 	var pl: Vector2i = region["player"]
 	if pl.x >= 0:
 		out["player"] = Vector2i((h - 1 - pl.y) if clockwise else pl.y, pl.x if clockwise else (w - 1 - pl.x))
@@ -409,7 +433,9 @@ func _extract_region(src: Dictionary, rect: Rect2i) -> Dictionary:
 	var blocks := LevelData.matrix(rect.size.x, rect.size.y, -1)
 	var holds := LevelData.matrix(rect.size.x, rect.size.y, -1)
 	var pistons := LevelData.matrix(rect.size.x, rect.size.y, -1)
+	var floors := LevelData.matrix(rect.size.x, rect.size.y, -1)
 	var src_pistons := _ensure_pistons(src)
+	var src_floor := LevelData.floor_of(src)
 	for dy in rect.size.y:
 		for dx in rect.size.x:
 			var sx := rect.position.x + dx
@@ -417,6 +443,7 @@ func _extract_region(src: Dictionary, rect: Rect2i) -> Dictionary:
 			blocks[dy][dx] = src["blocks"][sy][sx]
 			holds[dy][dx] = src["holds"][sy][sx]
 			pistons[dy][dx] = src_pistons[sy][sx]
+			floors[dy][dx] = src_floor[sy][sx]
 	var pl := Vector2i(-1, -1)
 	var p: Array = src["player"]
 	if int(p[0]) >= 0 and int(p[1]) >= 0 and rect.has_point(Vector2i(int(p[0]), int(p[1]))):
@@ -427,12 +454,14 @@ func _extract_region(src: Dictionary, rect: Rect2i) -> Dictionary:
 		"blocks": blocks,
 		"holds": holds,
 		"pistons": pistons,
+		"floor": floors,
 		"player": pl,
 	}
 
 
 func _clear_region(dst: Dictionary, rect: Rect2i) -> void:
 	var dst_pistons := _ensure_pistons(dst)
+	var dst_floor := LevelData.floor_of(dst)
 	for dy in rect.size.y:
 		for dx in rect.size.x:
 			var x := rect.position.x + dx
@@ -442,6 +471,7 @@ func _clear_region(dst: Dictionary, rect: Rect2i) -> void:
 			dst["blocks"][y][x] = -1
 			dst["holds"][y][x] = -1
 			dst_pistons[y][x] = -1
+			dst_floor[y][x] = -1
 	var p: Array = dst["player"]
 	if int(p[0]) >= 0 and int(p[1]) >= 0 and rect.has_point(Vector2i(int(p[0]), int(p[1]))):
 		dst["player"] = [-1, -1]
@@ -451,6 +481,7 @@ func _stamp_region(dst: Dictionary, region: Dictionary, origin: Vector2i) -> voi
 	var w := int(dst["width"])
 	var h := int(dst["height"])
 	var dst_pistons := _ensure_pistons(dst)
+	var dst_floor := LevelData.floor_of(dst)
 	for dy in int(region["h"]):
 		for dx in int(region["w"]):
 			var x := origin.x + dx
@@ -460,6 +491,7 @@ func _stamp_region(dst: Dictionary, region: Dictionary, origin: Vector2i) -> voi
 			dst["blocks"][y][x] = region["blocks"][dy][dx]
 			dst["holds"][y][x] = region["holds"][dy][dx]
 			dst_pistons[y][x] = region["pistons"][dy][dx]
+			dst_floor[y][x] = region.get("floor", [])[dy][dx] if region.has("floor") else -1
 			if int(dst["player"][0]) == x and int(dst["player"][1]) == y:
 				dst["player"] = [-1, -1]
 	var pl: Vector2i = region["player"]
@@ -694,16 +726,32 @@ func _apply_tool(world: Vector2i) -> bool:
 	if not level.has("pistons"):
 		level["pistons"] = LevelData.matrix(int(level["width"]), int(level["height"]), -1)
 	var pistons: Array = level["pistons"]
+	var floors: Array = LevelData.floor_of(level)
 	var is_player: bool = int(level["player"][0]) == c.x and int(level["player"][1]) == c.y
 	var t := tools[tool_index]
 	var kind: String = "erase" if _stroke_erase else t["kind"]
+	var on_belt := int(floors[c.y][c.x]) >= 0 and int(floors[c.y][c.x]) < 4
 	match kind:
 		"erase":
-			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1:
+			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1 and floors[c.y][c.x] == -1:
 				return false
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
+			floors[c.y][c.x] = -1
+		"floor":
+			# Conveyor belts and off toggle blocks lie on the floor: items and
+			# the player can stand on belts, anything on an off toggle block.
+			var fv := int(t["color"])
+			if floors[c.y][c.x] == fv:
+				return false
+			floors[c.y][c.x] = fv
+			if fv < 4:
+				if not _is_item_code(int(blocks[c.y][c.x])):
+					blocks[c.y][c.x] = -1
+				if holds[c.y][c.x] != LevelState.PRISM:
+					holds[c.y][c.x] = -1
+				pistons[c.y][c.x] = -1
 		"player":
 			if is_player:
 				return false
@@ -722,7 +770,22 @@ func _apply_tool(world: Vector2i) -> bool:
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
 			layer[c.y][c.x] = value
+			# Only items go on a conveyor belt; a green toggle block replaces
+			# an off one under it.
+			var item := kind == "prism" or (kind == "block" and _is_item_code(value))
+			if (on_belt and not item) or value == LevelState.TOGGLE:
+				floors[c.y][c.x] = -1
+			# One key per colour.
+			if kind == "block" and LevelState.is_key(value):
+				for yy in blocks.size():
+					for xx in blocks[yy].size():
+						if int(blocks[yy][xx]) == value and (xx != c.x or yy != c.y):
+							blocks[yy][xx] = -1
 	return true
+
+
+static func _is_item_code(v: int) -> bool:
+	return v == LevelState.BALL or LevelState.is_key(v) or LevelState.is_coin(v)
 
 
 func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
@@ -783,6 +846,35 @@ func _rebuild_tools() -> void:
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
 	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "device",
 		"tex": Board.PISTON_TEX[_piston_dir]})
+	# Experimental pieces (rules: docs/EXPERIMENTAL_RULES.txt).
+	var ic := _item_color
+	var cname: String = LevelState.ITEM_COLOR_NAMES[ic]
+	tools.append({"kind": "block", "color": LevelState.SENSOR, "section": "experimental",
+		"name": "Sensor (watches the cell opposite its power block; pulses that power block when it changes)",
+		"key": "", "tex": Board.SENSOR_IDLE_TEX})
+	tools.append({"kind": "floor", "color": _belt_dir, "section": "experimental",
+		"name": "Conveyor belt (power it from the side; E carries items and you)", "key": "Q / E to rotate",
+		"tex": _belt_icon(_belt_dir)})
+	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "experimental",
+		"name": "Teleport block (zooms until it touches something when pushed)", "key": "", "tex": Board.TELEPORT_TEX})
+	tools.append({"kind": "block", "color": LevelState.SPIKE, "section": "experimental",
+		"name": "Spike block (pops you on touch)", "key": "", "tex": Board.SPIKE_TEX})
+	tools.append({"kind": "block", "color": LevelState.TOGGLE, "section": "experimental",
+		"name": "Toggle block, starts on (green; E flips it)", "key": "", "tex": Board.TOGGLE_ON_TEX})
+	tools.append({"kind": "floor", "color": LevelState.FLOOR_TOGGLE, "section": "experimental",
+		"name": "Toggle block, starts off (amethyst; E flips it)", "key": "", "tex": Board.TOGGLE_OFF_TEX})
+	tools.append({"kind": "block", "color": LevelState.KEY_DOOR + ic, "section": "experimental", "colored": true,
+		"name": "%s key door" % cname, "key": "Q / E colour", "tex": Board.KEY_DOOR_TEX[ic]})
+	tools.append({"kind": "block", "color": LevelState.COIN_DOOR + ic, "section": "experimental", "colored": true,
+		"name": "%s coin door" % cname, "key": "Q / E colour", "tex": Board.COIN_DOOR_TEX[ic]})
+	tools.append({"kind": "block", "color": LevelState.BALL, "section": "items",
+		"name": "Ball (an item: rides conveyor belts)", "key": "", "tex": Board.BALL_TEX})
+	tools.append({"kind": "block", "color": LevelState.KEY + ic, "section": "items", "colored": true,
+		"name": "%s key (one per colour; push it into a %s key door)" % [cname, cname.to_lower()],
+		"key": "Q / E colour", "tex": Board.KEY_TEX[ic]})
+	tools.append({"kind": "block", "color": LevelState.COIN + ic, "section": "items", "colored": true,
+		"name": "%s coin (collect every %s coin to open %s coin doors)" % [cname, cname.to_lower(), cname.to_lower()],
+		"key": "Q / E colour", "tex": Board.COIN_TEX[ic]})
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
 	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
@@ -792,7 +884,8 @@ func _rebuild_tools() -> void:
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
 	var sections := [["PLAYER", ["player"]], ["PRISM", ["prism"]], ["BLOCKS", ["block"]], ["JUNCTIONS", ["hold"]],
-		["DEVICES", ["device"]], ["EDIT", ["select", "erase"]]]
+		["DEVICES", ["device"]], ["EXPERIMENTAL", ["experimental"]], ["ITEMS", ["items"]],
+		["EDIT", ["select", "erase"]]]
 	var bottom := dock == "bottom"
 	# The bar's own buttons: move it (left <-> bottom) and minimize it.
 	var head := HBoxContainer.new()
@@ -840,6 +933,19 @@ func _rebuild_tools() -> void:
 	_select_tool_by(prev_kind, prev_color)
 
 
+## Tool icon for a conveyor belt pointing in direction d.
+func _belt_icon(d: int) -> Texture2D:
+	var img: Image = Board.BELT_ON_TEX[0].get_image()
+	match d:
+		1:
+			img.rotate_180()
+		2:
+			img.rotate_90(CLOCKWISE)
+		3:
+			img.rotate_90(COUNTERCLOCKWISE)
+	return ImageTexture.create_from_image(img)
+
+
 func _tool_button(t: Dictionary, group: ButtonGroup) -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
@@ -849,7 +955,7 @@ func _tool_button(t: Dictionary, group: ButtonGroup) -> Button:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.custom_minimum_size = Vector2(66, 66)
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "%s   [%s]" % [t["name"], t["key"]]
+	b.tooltip_text = ("%s   [%s]" % [t["name"], t["key"]]) if str(t["key"]) != "" else str(t["name"])
 	var pad := Vector4(9, 9, 9, 9)
 	b.add_theme_stylebox_override("normal", UITheme.box(Color(0, 0, 0, 0.22), 12, Color(UITheme.BORDER, 0.6), 1, pad))
 	b.add_theme_stylebox_override("hover", UITheme.box(Color(1, 1, 1, 0.06), 12, Color(UITheme.ACCENT, 0.5), 2, pad))
@@ -1583,6 +1689,7 @@ func _load_settings() -> void:
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)  # keep the game's and community's sections
 	cfg.set_value("view", "grid", board.show_grid)
 	cfg.set_value("view", "background", sky.preset)
 	cfg.set_value("files", "folder", level_folder)
@@ -1639,6 +1746,9 @@ func _build_top_bar(root: Control) -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 16)
 	top_bar.add_child(bar)
+	var menu_b := _button("◂ Menu", go_to_menu, "Back to the main menu")
+	menu_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(menu_b)
 
 	# Brand
 	var logo := TextureRect.new()
@@ -1658,7 +1768,7 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_child(_vsep())
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Name your level…"
-	name_edit.custom_minimum_size = Vector2(300, 44)
+	name_edit.custom_minimum_size = Vector2(220, 44)
 	name_edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_edit.max_length = 40
 	name_edit.text_changed.connect(_on_name_changed)
@@ -1696,8 +1806,6 @@ func _build_top_bar(root: Control) -> void:
 	file_actions.add_theme_constant_override("separation", 8)
 	file_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(file_actions)
-	# The game menu is off for now (the app starts in the editor).
-	#file_actions.add_child(_button("Game", func(): get_tree().change_scene_to_file("res://scenes/game.tscn"), "Back to the game"))
 	_board_btn = _button("Board", show_board_settings, "Board size, free roam, grid and background")
 	file_actions.add_child(_board_btn)
 	var maps_btn := _button("Maps", open_maps, "The map creator: build the campaign maps")
@@ -1729,10 +1837,14 @@ func _build_top_bar(root: Control) -> void:
 
 func _build_left_panel(root: Control) -> void:
 	left_panel = _side_panel(root, true)
+	# Scrolls when the tools don't fit (down the side, or along the bottom row).
+	_tool_scroll = ScrollContainer.new()
+	_tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_panel.add_child(_tool_scroll)
 	tool_grid_root = VBoxContainer.new()
 	tool_grid_root.add_theme_constant_override("separation", 8)
 	tool_grid_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_panel.add_child(tool_grid_root)
+	_tool_scroll.add_child(tool_grid_root)
 
 
 func _build_right_panel(root: Control) -> void:
@@ -1872,6 +1984,54 @@ func _build_win_overlay(root: Control) -> void:
 	box.add_child(row2)
 	row2.add_child(_button("Copy solution", _copy_solution, "Copy every move you made (U D L R E, ~N = piston ticks in between)"))
 	row2.add_child(_button("Copy level + solution", _copy_level_with_solution, "Copy the level as text, with your solution in it"))
+	# Like Geometry Dash: you can only publish a level you've just beaten.
+	var pub := _button("Publish to Community", _show_publish, "Share this level in Community levels (you just beat it, so it's solvable)")
+	pub.add_theme_color_override("font_color", UITheme.SPECIAL)
+	pub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(pub)
+	# Asks for your name, then publishes.
+	_publish_box = HBoxContainer.new()
+	_publish_box.add_theme_constant_override("separation", 10)
+	_publish_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_publish_box.visible = false
+	box.add_child(_publish_box)
+	_author_edit = LineEdit.new()
+	_author_edit.placeholder_text = "Your name"
+	_author_edit.max_length = 24
+	_author_edit.custom_minimum_size = Vector2(220, 42)
+	_author_edit.text_submitted.connect(func(_t): _publish())
+	_publish_box.add_child(_author_edit)
+	_publish_box.add_child(_button("Publish", _publish))
+
+
+var _publish_box: HBoxContainer
+var _author_edit: LineEdit
+
+
+func _show_publish() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)
+	_author_edit.text = str(cfg.get_value("community", "author", ""))
+	_publish_box.visible = true
+	_author_edit.grab_focus()
+
+
+func _publish() -> void:
+	var author := _author_edit.text.strip_edges()
+	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)
+	cfg.set_value("community", "author", author)
+	cfg.save(LevelData.SETTINGS_PATH)
+	var path := Community.publish(level, author, _solution_text())
+	_publish_box.visible = false
+	get_viewport().gui_release_focus()
+	_toast("Published \"%s\" to Community levels" % str(level["name"]) if path != "" else "Couldn't publish the level")
+
+
+## Back to the main menu (the level is autosaved).
+func go_to_menu() -> void:
+	LevelData.autosave(level)
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
 
 
 func _solution_text() -> String:
@@ -2056,6 +2216,7 @@ func _on_won() -> void:
 		_map_win_timer = 1.4  # let the win land, then back to the map
 	else:
 		win_overlay.visible = true
+		_publish_box.visible = false
 
 
 func _editor_panels(on: bool) -> void:
@@ -2188,6 +2349,10 @@ func _place_tool_bar() -> void:
 	s.content_margin_right = 14
 	s.content_margin_top = 12
 	s.content_margin_bottom = 12
+	if _tool_scroll:
+		var bottom := dock == "bottom"
+		_tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if bottom else ScrollContainer.SCROLL_MODE_DISABLED
+		_tool_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if bottom else ScrollContainer.SCROLL_MODE_AUTO
 	if dock == "bottom":
 		s.border_width_top = 2
 		s.content_margin_top = 10

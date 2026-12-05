@@ -7,7 +7,7 @@ extends Node2D
 ## few seconds. Esc opens the menu. Light the prism (push it against a hold
 ## that is on) to finish a level.
 
-enum Screen { TITLE, MAP, LEVEL }
+enum Screen { TITLE, MAP, LEVEL, COMMUNITY }
 
 const CAMPAIGN := "res://levels/campaign/maps.json"
 const PROGRESS := "user://progress.cfg"
@@ -51,6 +51,14 @@ var menu_items: Array = []     # [label, callable]
 var menu_index := 0
 var menu_open := false
 var title_screen: Control
+var title_buttons: VBoxContainer   # Play, Settings, Editor, Community, Quit
+var play_button: Button
+var settings_panel: Control
+var community_panel: Control
+var community_list: VBoxContainer
+var community_note: Label
+var _community_level := {}         # the community level being played ({} = a campaign level)
+const SETTINGS := "user://settings.cfg"
 
 
 func _ready() -> void:
@@ -64,8 +72,10 @@ func _ready() -> void:
 	world = Node2D.new()
 	add_child(world)
 	_build_fx()
+	_build_main_menu()
 	_load_campaign()
 	_load_progress()
+	_load_game_settings()
 	get_viewport().size_changed.connect(_layout)
 	_show_title()
 
@@ -120,23 +130,29 @@ func _clear_world() -> void:
 func _show_title() -> void:
 	screen = Screen.TITLE
 	_clear_world()
+	_close_menu()
 	sky.set_preset("dream")
 	title_screen.visible = true
-	_set_menu(_title_menu_items(), true)
+	community_panel.visible = false
+	settings_panel.visible = false
+	play_button.grab_focus.call_deferred()
 
 
-func _title_menu_items() -> Array:
-	var any := not completed.is_empty()
-	return [
-		["Continue" if any else "Begin", func(): _go(func(): _show_map(map_index))],
-		["Level editor", func(): _go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))],
-		["Quit", func(): get_tree().quit()],
-	]
+func _play() -> void:
+	if maps.is_empty():
+		return
+	_go(func(): _show_map(map_index))
+
+
+func _open_editor() -> void:
+	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
 
 
 func _show_map(i: int) -> void:
 	screen = Screen.MAP
 	title_screen.visible = false
+	community_panel.visible = false
+	_community_level = {}
 	_close_menu()
 	_clear_world()
 	map_index = clampi(i, 0, maps.size() - 1)
@@ -157,6 +173,8 @@ func _show_map(i: int) -> void:
 
 func _show_level(node: Dictionary) -> void:
 	screen = Screen.LEVEL
+	title_screen.visible = false
+	community_panel.visible = false
 	_close_menu()
 	_clear_world()
 	level_node = node
@@ -172,7 +190,10 @@ func _show_level(node: Dictionary) -> void:
 	won = false
 	_piston_clock = 0.0
 	_layout()
-	_show_title_text(str(level_data.get("name", "")), "%s  ·  %d" % [str(maps[map_index].get("name", "")), int(node.get("number", 0))])
+	if not _community_level.is_empty():
+		_show_title_text(str(level_data.get("name", "")), "by %s" % str(level_data.get("author", "Unknown")))
+	else:
+		_show_title_text(str(level_data.get("name", "")), "%s  ·  %d" % [str(maps[map_index].get("name", "")), int(node.get("number", 0))])
 
 
 func _layout() -> void:
@@ -264,6 +285,10 @@ func _check_win() -> void:
 func _finish_level() -> void:
 	Sfx.play("40-finish-40-lines")
 	completed[level_node["id"]] = true
+	if not _community_level.is_empty():
+		_save_progress()
+		_go(func(): _show_community())
+		return
 	map_spots[maps[map_index]["id"]] = [overworld_spot().x, overworld_spot().y]
 	_save_progress()
 	_go(func(): _show_map(map_index))
@@ -295,6 +320,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if k.keycode == KEY_ESCAPE and not k.echo:
 		if screen == Screen.TITLE:
+			if settings_panel.visible:
+				_close_settings()
+				get_viewport().set_input_as_handled()
+			return
+		if screen == Screen.COMMUNITY:
+			_go(func(): _show_title())
+			get_viewport().set_input_as_handled()
 			return
 		_open_menu()
 		get_viewport().set_input_as_handled()
@@ -385,10 +417,15 @@ func _open_menu() -> void:
 		items.append(["Restart", func():
 			Sfx.play("41-top-out")
 			_go(func(): _show_level(level_node))])
-		items.append(["Back to the map", func():
-			Sfx.play("51-forfeit")
-			_go(func(): _show_map(map_index))])
-	items.append(["Title", func(): _go(func(): _show_title())])
+		if not _community_level.is_empty():
+			items.append(["Back to community levels", func():
+				Sfx.play("51-forfeit")
+				_go(func(): _show_community())])
+		else:
+			items.append(["Back to the map", func():
+				Sfx.play("51-forfeit")
+				_go(func(): _show_map(map_index))])
+	items.append(["Main menu", func(): _go(func(): _show_title())])
 	_set_menu(items, false)
 
 
@@ -479,7 +516,7 @@ func _build_fx() -> void:
 	subtitle_label.modulate.a = 0.0
 	fx.add_child(subtitle_label)
 
-	# Title screen: the name, floating gently.
+	# Title screen: the name, floating gently (the buttons: _build_main_menu).
 	title_screen = Control.new()
 	title_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -592,3 +629,262 @@ func _burst(at: Vector2) -> void:
 	fx.add_child(p)
 	p.emitting = true
 	get_tree().create_timer(3.0).timeout.connect(p.queue_free)
+
+
+# ------------------------------------------------------------- main menu
+
+func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, accent := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = size
+	b.add_theme_font_override("font", UITheme.font())
+	b.add_theme_font_size_override("font_size", font_size)
+	var pad := Vector4(18, 10, 18, 10)
+	var base := Color(UITheme.ACCENT, 0.28) if accent else Color(UITheme.RAISED, 0.92)
+	var edge := UITheme.ACCENT if accent else UITheme.BORDER
+	b.add_theme_stylebox_override("normal", UITheme.box(base, 12, edge, 2, pad))
+	b.add_theme_stylebox_override("hover", UITheme.box(base.lightened(0.12), 12, UITheme.ACCENT, 3, pad))
+	b.add_theme_stylebox_override("focus", UITheme.box(Color(0, 0, 0, 0), 12, UITheme.TEXT, 3, pad))
+	b.add_theme_stylebox_override("pressed", UITheme.box(Color(UITheme.ACCENT, 0.45), 12, UITheme.ACCENT, 3, pad))
+	b.add_theme_color_override("font_color", UITheme.TEXT)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_focus_color", Color.WHITE)
+	b.pressed.connect(func():
+		if _busy:
+			return
+		Sfx.play("50-menu-pick")
+		cb.call())
+	return b
+
+
+## The main menu: a big Play button (the campaign maps), then Settings,
+## Editor and Community, and Quit.
+func _build_main_menu() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.offset_top = 300
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_screen.add_child(center)
+	title_buttons = VBoxContainer.new()
+	title_buttons.add_theme_constant_override("separation", 18)
+	title_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(title_buttons)
+	play_button = _menu_button("PLAY", _play, Vector2(560, 120), 56, true)
+	title_buttons.add_child(play_button)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	title_buttons.add_child(row)
+	row.add_child(_menu_button("Settings", _open_settings, Vector2(174, 64), 20))
+	row.add_child(_menu_button("Editor", _open_editor, Vector2(174, 64), 20))
+	row.add_child(_menu_button("Community", func(): _go(func(): _show_community()), Vector2(174, 64), 20))
+	var quit := _menu_button("Quit", func(): get_tree().quit(), Vector2(174, 48), 16)
+	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	title_buttons.add_child(quit)
+	_build_settings()
+	_build_community()
+
+
+# --------------------------------------------------------------- settings
+
+var _volume_slider: HSlider
+var _fullscreen_check: CheckButton
+
+
+func _panel(parent: Control, width: float) -> VBoxContainer:
+	var dim := parent
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(c)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = width
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color("1f1e26", 0.97), 18, UITheme.BORDER, 2, Vector4(32, 28, 32, 28)))
+	c.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	panel.add_child(box)
+	return box
+
+
+func _text(t: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_override("font", UITheme.font())
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _build_settings() -> void:
+	settings_panel = ColorRect.new()
+	(settings_panel as ColorRect).color = Color(0.03, 0.03, 0.08, 0.7)
+	settings_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings_panel.visible = false
+	settings_panel.theme = UITheme.build()
+	fx.add_child(settings_panel)
+	var box := _panel(settings_panel, 520)
+	var t := _text("Settings", 36, UITheme.TEXT)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(t)
+	var vrow := HBoxContainer.new()
+	vrow.add_theme_constant_override("separation", 16)
+	box.add_child(vrow)
+	var vl := _text("Volume", 18, UITheme.MUTED)
+	vl.custom_minimum_size.x = 150
+	vrow.add_child(vl)
+	_volume_slider = HSlider.new()
+	_volume_slider.min_value = 0
+	_volume_slider.max_value = 100
+	_volume_slider.step = 5
+	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volume_slider.value_changed.connect(func(v: float):
+		_apply_volume(v)
+		_save_game_settings())
+	vrow.add_child(_volume_slider)
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 16)
+	box.add_child(frow)
+	var fl := _text("Fullscreen", 18, UITheme.MUTED)
+	fl.custom_minimum_size.x = 150
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frow.add_child(fl)
+	_fullscreen_check = CheckButton.new()
+	_fullscreen_check.toggled.connect(func(on: bool):
+		_apply_fullscreen(on)
+		_save_game_settings())
+	frow.add_child(_fullscreen_check)
+	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(back)
+
+
+func _open_settings() -> void:
+	settings_panel.visible = true
+	_volume_slider.grab_focus.call_deferred()
+
+
+func _close_settings() -> void:
+	settings_panel.visible = false
+	if screen == Screen.TITLE:
+		play_button.grab_focus.call_deferred()
+
+
+func _apply_volume(v: float) -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.001) / 100.0))
+	AudioServer.set_bus_mute(0, v <= 0.0)
+
+
+func _apply_fullscreen(on: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func _load_game_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	var v := float(cfg.get_value("game", "volume", 80.0))
+	var full := bool(cfg.get_value("game", "fullscreen", false))
+	_volume_slider.set_value_no_signal(v)
+	_fullscreen_check.set_pressed_no_signal(full)
+	_apply_volume(v)
+	if full:
+		_apply_fullscreen(true)
+
+
+## Shares settings.cfg with the editor: only the [game] section is ours.
+func _save_game_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("game", "volume", _volume_slider.value)
+	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
+	cfg.save(SETTINGS)
+
+
+# -------------------------------------------------------------- community
+
+func _build_community() -> void:
+	community_panel = Control.new()
+	community_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	community_panel.visible = false
+	community_panel.theme = UITheme.build()
+	fx.add_child(community_panel)
+	var box := _panel(community_panel, 900)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	box.add_child(head)
+	var t := _text("Community levels", 34, UITheme.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(_menu_button("Paste level", _paste_community_level, Vector2(170, 48), 16))
+	head.add_child(_menu_button("Back", func(): _go(func(): _show_title()), Vector2(120, 48), 16))
+	community_note = _text("", 15, UITheme.MUTED)
+	community_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(community_note)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 520)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	community_list = VBoxContainer.new()
+	community_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	community_list.add_theme_constant_override("separation", 10)
+	scroll.add_child(community_list)
+
+
+func _show_community() -> void:
+	screen = Screen.COMMUNITY
+	_close_menu()
+	_clear_world()
+	_community_level = {}
+	sky.set_preset("dream")
+	title_screen.visible = false
+	community_panel.visible = true
+	_fill_community()
+
+
+func _fill_community() -> void:
+	for c in community_list.get_children():
+		c.queue_free()
+	var levels := Community.list()
+	community_note.text = ("Levels made by players. Make one in the Editor, beat it, then press Publish. "
+		+ "Got a level as text? Copy it and press Paste level.")
+	if levels.is_empty():
+		var none := _text("No community levels yet.", 18, UITheme.FAINT)
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		community_list.add_child(none)
+		return
+	var first: Button = null
+	for info in levels:
+		var row := PanelContainer.new()
+		row.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.RAISED, 0.7), 10, UITheme.BORDER, 1, Vector4(16, 10, 16, 10)))
+		community_list.add_child(row)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		row.add_child(h)
+		var done := completed.has("community:" + str(info["id"]))
+		var info_box := VBoxContainer.new()
+		info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(info_box)
+		info_box.add_child(_text(("✓  " if done else "") + str(info["name"]), 20, UITheme.ACCENT if done else UITheme.TEXT))
+		info_box.add_child(_text("by %s   ·   %d × %d   ·   %s" % [info["author"], info["width"], info["height"], info["published"]], 13, UITheme.MUTED))
+		var play := _menu_button("Play", func(): _go(func(): _play_community(info)), Vector2(120, 48), 16, true)
+		play.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(play)
+		if first == null:
+			first = play
+	if first:
+		first.grab_focus.call_deferred()
+
+
+func _play_community(info: Dictionary) -> void:
+	_community_level = info
+	_show_level({"id": "community:" + str(info["id"]), "file": info["path"], "number": 0})
+
+
+func _paste_community_level() -> void:
+	var path := Community.import_text(DisplayServer.clipboard_get())
+	if path == "":
+		community_note.text = "The clipboard doesn't hold a level. Copy a level's JSON text first (the editor's Copy JSON button makes one)."
+		return
+	_fill_community()
+	community_note.text = "Level added from the clipboard."
