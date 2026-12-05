@@ -79,7 +79,7 @@ const EXTEND_SPEED := 14.0
 ## "Grout" filling the gap between a hold and the blocks it holds: a darker
 ## shade of the block's own colour (the colour of each sprite's outline).
 const GROUT_COLOR := {
-	LevelState.OFF: Color8(70, 70, 82),
+	LevelState.OFF: Color8(47, 127, 44),   # slime
 	LevelState.RED: Color8(178, 87, 90),
 	LevelState.BLUE: Color8(92, 141, 138),
 	LevelState.YELLOW: Color8(173, 152, 118),

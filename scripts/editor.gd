@@ -2241,7 +2241,7 @@ func show_keys() -> void:
 		grid.add_theme_constant_override("h_separation", 24)
 		grid.add_theme_constant_override("v_separation", 6)
 		col.add_child(grid)
-		var keys := [["P", "player"], ["O", "prism"], ["1 – 3", "grey, red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
+		var keys := [["P", "player"], ["O", "prism"], ["1 – 3", "slime, red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
 			["H", "wild junction"], ["N", "power block"], ["M", "null block"], ["B", "black block"], ["K", "kill block"],
 			["I", "piston"], ["S", "select"], ["X", "eraser"], ["Q / E", "rotate"], ["Ctrl+C / V", "copy / paste"],
 			["Ctrl+Z / Y", "undo / redo"], ["Ctrl+S", "save"], ["Wheel", "zoom"], ["Middle-drag", "pan"], ["F", "fit"],

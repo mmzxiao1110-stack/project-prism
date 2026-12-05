@@ -25,7 +25,7 @@ extends RefCounted
 ## null block skips the colour change on E. Both are "lit" while touching a
 ## coloured block.
 
-enum { OFF, RED, BLUE, YELLOW, GREEN, PURPLE, ORANGE }  # OFF = the grey block
+enum { OFF, RED, BLUE, YELLOW, GREEN, PURPLE, ORANGE }  # OFF = the slime block (once the grey block)
 const MAX_COLORS := 6
 const LAMP := 7   # the power block (was the lamp), stored in color_map
 const POWER := 7  # same as LAMP: powers the red/blue blobs touching it
@@ -53,7 +53,7 @@ const NO_LOCK := -1
 const PLAYER := -2  # stands for the player in a push group
 const NO_SKIP := -99  # "no piston to leave out" for _push_cluster
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
-const COLOR_NAMES := ["Grey", "Red", "Blue", "Yellow", "Green", "Purple", "Orange", "Lamp", "Black"]
+const COLOR_NAMES := ["Slime", "Red", "Blue", "Yellow", "Green", "Purple", "Orange", "Lamp", "Black"]
 const DIR_NAMES := ["right", "left", "down", "up"]
 const MAX_SETTLE_ROUNDS := 64
 const DX: Array[int] = [1, -1, 0, 0]  # DIRS as plain ints, for the hot loops
