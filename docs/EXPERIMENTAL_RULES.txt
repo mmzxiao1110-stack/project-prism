@@ -150,7 +150,7 @@ NULL BLOCK (redesign)
 ------------------------------------------------------------------------
 N1  New look only: dark red tile with the null sign. Rules unchanged.
 N2  Indicators: on each side where a null block is
-    nulling something it shows a light strip (1 x 6) coloured by what.s there: red,
+    nulling something it shows a light strip (1 x 2, one pixel in) coloured by what.s there: red,
     blue, green, purple (a toggle block that's off) or metal (a belt that's
     on). Up to all 4 sides at once. Null blocks are never sticky.
 
