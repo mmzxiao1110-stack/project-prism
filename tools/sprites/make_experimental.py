@@ -306,24 +306,214 @@ def toggle_off():
     return img
 
 
+# ------------------------------------------------- chunky "tile" pattern (v2)
+# The pattern from the reference blocks: a square tile on a 12 x 12 grid
+# (each grid pixel = 2 art pixels = 8 screen pixels): a dark outline, a
+# bright 1-pixel frame with a lit top-left corner, and a mid-tone inside.
+
+def up12(img12):
+    return img12.resize((N, N), Image.NEAREST)
+
+
+def tile12(outline, frame, inner, light, lighter, pins=None):
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    for y in range(12):
+        for x in range(12):
+            if x in (0, 11) or y in (0, 11):
+                c = outline
+            elif x in (1, 10) or y in (1, 10):
+                c = frame
+            else:
+                c = inner
+            img.putpixel((x, y), c + (255,) if len(c) == 3 else c)
+    img.putpixel((1, 1), lighter + (255,))
+    img.putpixel((2, 1), light + (255,))
+    img.putpixel((1, 2), light + (255,))
+    if pins:
+        for (x, y) in ((3, 3), (8, 3), (3, 8), (8, 8)):
+            img.putpixel((x, y), pins + (255,))
+    return img
+
+
+def toggle_on_v2():
+    return up12(tile12((60, 120, 58), (124, 226, 104), (98, 186, 86), (168, 240, 150), (214, 250, 204),
+                       pins=(58, 126, 56)))
+
+
+def toggle_off_v2():
+    return up12(tile12((40, 22, 58), (104, 62, 140), (72, 40, 100), (140, 96, 176), (178, 140, 210),
+                       pins=(150, 104, 190)))
+
+
+def null_v2(lit):
+    """Dark red tile; inside, the null slash instead of a flat middle."""
+    if lit:
+        o, f, i, l1, l2, sl = (92, 18, 26), (196, 58, 64), (150, 36, 46), (226, 112, 116), (246, 170, 170), (255, 196, 190)
+    else:
+        o, f, i, l1, l2, sl = (56, 10, 16), (126, 34, 42), (92, 22, 30), (160, 70, 76), (190, 110, 112), (176, 82, 86)
+    img = tile12(o, f, i, l1, l2)
+    # a ring in the middle with a slash through it (the null sign)
+    for (x, y) in ((4, 3), (5, 3), (6, 3), (7, 3), (3, 4), (8, 4), (3, 5), (8, 5), (3, 6), (8, 6), (3, 7), (8, 7),
+                   (4, 8), (5, 8), (6, 8), (7, 8)):
+        img.putpixel((x, y), sl + (255,))
+    for k in range(4):
+        img.putpixel((7 - k, 4 + k), sl + (255,))
+    return up12(img)
+
+
+def teleport_v2():
+    img = tile12((26, 10, 44), (92, 42, 146), (50, 22, 82), (140, 82, 200), (196, 150, 240))
+    core = (248, 150, 255)
+    ring = (170, 84, 232)
+    for (x, y) in ((5, 3), (6, 3), (3, 5), (3, 6), (8, 5), (8, 6), (5, 8), (6, 8),
+                   (4, 4), (7, 4), (4, 7), (7, 7)):
+        img.putpixel((x, y), ring + (255,))
+    for (x, y) in ((5, 5), (6, 5), (5, 6), (6, 6)):
+        img.putpixel((x, y), core + (255,))
+    out = up12(img)
+    # a white spark in the very middle (art pixels)
+    for (x, y) in ((11, 11), (12, 12), (11, 12), (12, 11)):
+        out.putpixel((x, y), (255, 240, 255, 255))
+    return out
+
+
+def sensor_v2(d, lit, idle=False):
+    """Dark blue, a thick outline, a square in the middle and (when it's
+    working) a red dot on the side of the square facing the watched cell.
+    Drawn looking right (DIRS 0), turned for the others."""
+    img = new()
+    outline = (14, 20, 48)
+    body = (34, 50, 104)
+    light = (64, 86, 156)
+    sq = (110, 140, 214)
+    for y in range(N):
+        for x in range(N):
+            if rounded(x, y, 0, 0, 23, 23, 3):
+                edge = not all(rounded(x + dx, y + dy, 2, 2, 21, 21, 2) for dx, dy in ((0, 0),))
+                img.putpixel((x, y), outline if edge else body)
+    for x in range(3, 8):
+        img.putpixel((x, 3), light)
+    for y in range(3, 8):
+        img.putpixel((3, y), light)
+    for y in range(8, 16):
+        for x in range(8, 16):
+            if x in (8, 15) or y in (8, 15):
+                img.putpixel((x, y), sq)
+    if not idle:
+        dot = new()
+        red = (255, 64, 64) if lit else (170, 28, 40)
+        for y in (11, 12):
+            for x in (15, 16):
+                dot.putpixel((x, y), red + (255,))
+        if lit:
+            for (x, y) in ((17, 11), (17, 12), (15, 10), (16, 10), (15, 13), (16, 13), (14, 11), (14, 12)):
+                dot.putpixel((x, y), (255, 170, 160, 255))
+        img.alpha_composite(rot(dot, d))
+    return img
+
+
+def power_linked_v2(lit):
+    """The power block's look, with a ring where the old null X was."""
+    base = Image.open(os.path.join(OUT, "lamp_on.png" if lit else "lamp_off.png")).convert("RGBA")
+    img = base.resize((N, N), Image.NEAREST)
+    ring = (98, 82, 66)
+    for y in range(N):
+        for x in range(N):
+            d = math.hypot(x - 11.5, y - 11.5)
+            if 3.6 <= d <= 5.3:
+                img.putpixel((x, y), ring + (255,))
+    return img
+
+
+def spike_v2():
+    """Red, chunky (12 x 12 grid), grainy, with sharp uneven spikes."""
+    import random
+    rnd = random.Random(11)
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    shades = [(170, 30, 40), (198, 46, 54), (224, 70, 74), (140, 20, 30)]
+    dark = (88, 10, 18)
+    tip = (255, 150, 146)
+    for y in range(2, 10):
+        for x in range(2, 10):
+            edge = x in (2, 9) or y in (2, 9)
+            img.putpixel((x, y), (dark if edge and rnd.random() < 0.55 else rnd.choice(shades)) + (255,))
+    # Spikes: a 2-wide base and a 1-pixel tip, at uneven spots, plus a few
+    # single stubs, so every side is different.
+    spikes = {"top": [(3, 2), (7, 1)], "bottom": [(2, 1), (5, 2)], "left": [(4, 2), (8, 1)], "right": [(2, 2), (6, 1)]}
+    for side, lst in spikes.items():
+        for pos, length in lst:
+            base = [(pos, 0), (pos + 1, 0)] if length == 2 else [(pos, 0)]
+            cells = base + ([(pos + (0 if rnd.random() < 0.5 else 1), 1)] if length == 2 else [])
+            for (u, t) in cells:
+                if side == "top":
+                    xy = (u, 1 - t)
+                elif side == "bottom":
+                    xy = (u, 10 + t)
+                elif side == "left":
+                    xy = (1 - t, u)
+                else:
+                    xy = (10 + t, u)
+                is_tip = (t == 1) or length == 1
+                img.putpixel(xy, (tip if is_tip else shades[1]) + (255,))
+    return up12(img)
+
+
+def belt_v2(frame, on):
+    """A conveyor belt in the old piston style: a rounded plate with a light
+    top-left edge, rivets, and engraved chevrons, in cool steel shades. The
+    chevrons slide right 2 art pixels per frame (6 frames = one chevron)."""
+    img = new()
+    outline = (44, 56, 82)
+    light = (176, 200, 226)
+    body = (118, 142, 176)
+    shadow = (86, 106, 140)
+    chev = (220, 252, 255) if on else (72, 90, 120)
+    chev2 = (120, 230, 250) if on else (72, 90, 120)
+    for y in range(N):
+        for x in range(N):
+            if not rounded(x, y, 0, 1, 23, 22, 3):
+                continue
+            edge = not all(rounded(x + dx, y + dy, 0, 1, 23, 22, 3) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if edge:
+                c = outline
+            elif y == 2 or x == 1:
+                c = light
+            elif y == 21 or x == 22:
+                c = shadow
+            else:
+                c = body
+            img.putpixel((x, y), c)
+    for (x, y) in ((3, 4), (20, 4), (3, 19), (20, 19)):
+        img.putpixel((x, y), outline)
+    for y in range(6, 18):
+        off = abs(y - 11.5)
+        for x in range(4, 20):
+            ph = (x - frame * 2 + int(off)) % 12
+            if ph in (0, 1):
+                img.putpixel((x, y), chev if ph == 0 else chev2)
+    return img
+
+
 if __name__ == "__main__":
-    save(null_block(False), "null_off")
-    save(null_block(True), "null_on")
-    save(sensor_idle(), "sensor_idle")
+    save(null_v2(False), "null_off")
+    save(null_v2(True), "null_on")
+    save(power_linked_v2(False), "power_linked_off")
+    save(power_linked_v2(True), "power_linked_on")
+    save(sensor_v2(0, False, idle=True), "sensor_idle")
     for d, name in enumerate(["right", "left", "down", "up"]):
-        save(rot(sensor_face(False), d), "sensor_" + name)
-        save(rot(sensor_face(True), d), "sensor_%s_lit" % name)
+        save(sensor_v2(d, False), "sensor_" + name)
+        save(sensor_v2(d, True), "sensor_%s_lit" % name)
     for f in range(6):
-        save(belt(f, False), "belt_off_%d" % f)
-        save(belt(f, True), "belt_on_%d" % f)
+        save(belt_v2(f, False), "belt_off_%d" % f)
+        save(belt_v2(f, True), "belt_on_%d" % f)
     save(ball(), "ball")
     for col in ITEM_ORDER:
         save(key(col), "key_" + col)
         save(coin(col), "coin_" + col)
         save(door(col, "key"), "keydoor_" + col)
         save(door(col, "coin"), "coindoor_" + col)
-    save(teleport(), "teleport")
-    save(spike(), "spike")
-    save(toggle_on(), "toggle_on")
-    save(toggle_off(), "toggle_off")
+    save(teleport_v2(), "teleport")
+    save(spike_v2(), "spike")
+    save(toggle_on_v2(), "toggle_on")
+    save(toggle_off_v2(), "toggle_off")
     print("done")

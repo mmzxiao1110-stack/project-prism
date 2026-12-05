@@ -18,16 +18,16 @@ Words used below:
   "item"       ball, key, coin and the prism.
 
 
-SENSOR (the observer)  - purple, matte
+SENSOR (the observer)  - dark blue, thick outline, a square in the middle
 ------------------------------------------------------------------------
 S1  A sensor works only while it touches exactly ONE power block. That power
     block is its output. Touching none, or two or more, it's idle: it does
     nothing and shows its symmetric "off" face.
 S2  It watches the ONE cell on the opposite side from its power block (power
-    on its left, it watches the cell on its right). Its face shows the
-    grille on the watched side and a red dot near the power block side.
+    on its left, it watches the cell on its right). A red dot sits on the
+    side of its square facing the watched cell; it lights up on a pulse.
 S3  Any power block touching a sensor becomes that sensor's output block:
-    it takes the old null block look (the beige X) and is OFF at all
+    it takes the power block look with a ring on it, and is OFF at all
     times. It powers nothing (red/blue blobs, conveyor belts) except
     during a pulse.
 S4  A pulse turns the output power block on for exactly one piston round
@@ -50,7 +50,8 @@ S8  Same physical rules as a power block: pushable; sticks only to a
     it also burns that kill block.
 
 
-CONVEYOR BELT  - floor tile with chevrons
+CONVEYOR BELT  - rounded steel-blue plate with rivets and a chevron
+                 (the old piston style); the chevron glows cyan when on
 ------------------------------------------------------------------------
 B1  A belt is a floor tile with a direction (Q / E in the editor turns it).
     Belts never move (pistons can't push them).
@@ -115,7 +116,7 @@ P1  Everything as before (step onto it to win, push it with another block).
 P2  New: it's an item, so it can ride conveyor belts.
 
 
-TELEPORT BLOCK  - dark purple, glowing diamond
+TELEPORT BLOCK  - dark purple tile, glowing core
 ------------------------------------------------------------------------
 T1  When it's pushed one cell (by the player, a block or a piston), it keeps
     zooming in that direction until the next cell holds ANYTHING (a block,
@@ -129,7 +130,7 @@ T6  Burns on a live kill block.
 T7  In free roam it stops at the edge of the current play area.
 
 
-SPIKE BLOCK  - cyan, small spikes
+SPIKE BLOCK  - red, chunky and grainy, sharp uneven spikes
 ------------------------------------------------------------------------
 X1  Inert: no powers.
 X2  The player pops when they touch it: walking into it (you stay where you
@@ -140,7 +141,7 @@ X4  Sticks only to other spikes.
 X5  Burns on a live kill block.
 
 
-TOGGLE BLOCKS  - green (on) / amethyst, very dark (off)
+TOGGLE BLOCKS  - green (on) / purple (off): the tile pattern, 4 pins each
 ------------------------------------------------------------------------
 G1  Every E press flips every toggle block: green -> amethyst, amethyst ->
     green. Green is ON, amethyst is OFF.
@@ -157,7 +158,7 @@ G6  The editor has both: "starts on" (green) and "starts off" (amethyst).
 
 NULL BLOCK (redesign)
 ------------------------------------------------------------------------
-N1  New look only: dark blue with the null sign. Rules unchanged.
+N1  New look only: dark red tile with the null sign. Rules unchanged.
 
 
 NOT YET

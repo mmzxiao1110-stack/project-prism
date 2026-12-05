@@ -1744,7 +1744,7 @@ func _build_top_bar(root: Control) -> void:
 	top_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 10, 20, 10)))
 	root.add_child(top_bar)
 	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 16)
+	bar.add_theme_constant_override("separation", 10)
 	top_bar.add_child(bar)
 	var menu_b := _button("◂ Menu", go_to_menu, "Back to the main menu")
 	menu_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1768,7 +1768,7 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_child(_vsep())
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Name your level…"
-	name_edit.custom_minimum_size = Vector2(220, 44)
+	name_edit.custom_minimum_size = Vector2(170, 44)
 	name_edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_edit.max_length = 40
 	name_edit.text_changed.connect(_on_name_changed)
