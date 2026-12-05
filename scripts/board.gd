@@ -76,8 +76,8 @@ const EYE_COLOR := Color("1d1b26")
 var state: LevelState
 var show_grid := true
 ## Frosted glass: a translucent white panel under the board that blurs the
-## background (fixed-size boards with the grid off).
-var glass := false
+## background. Always there on fixed-size boards with the grid off.
+var glass := true
 var _glass_rect: ColorRect
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -165,6 +165,16 @@ func fit(rect: Rect2) -> void:
 	scale = Vector2(sc, sc)
 	var top_left := Vector2(state.origin * CELL) if state else Vector2.ZERO
 	position = (rect.position + (rect.size - size * sc) * 0.5 - top_left * sc).round()
+
+
+## Fits the board like a real level: whichever side is longer (relative to the
+## screen) gets exactly `margin` empty cells between it and the screen edge.
+func fit_level(rect: Rect2, margin := 2.0) -> void:
+	var size := pixel_size() + Vector2(CELL, CELL) * margin * 2.0
+	var sc := minf(rect.size.x / size.x, rect.size.y / size.y)
+	scale = Vector2(sc, sc)
+	var top_left := Vector2(state.origin * CELL) if state else Vector2.ZERO
+	position = (rect.position + (rect.size - pixel_size() * sc) * 0.5 - top_left * sc).round()
 
 
 ## Zooms by `factor` keeping the point under `canvas_pos` still.
@@ -266,7 +276,16 @@ func _draw() -> void:
 		var id := state.id_map[i]
 		if id != LevelState.EMPTY and state.piston_map[i] != LevelState.EMPTY and _ext[id] > 0.01:
 			var d: int = state.piston_map[i]
-			draw_texture(HEAD_TEX[d], _vis[id] + Vector2(LevelState.DIRS[d]) * CELL * _ext[id])
+			var head_pos := _vis[id] + Vector2(LevelState.DIRS[d]) * CELL * _ext[id]
+			draw_texture(HEAD_TEX[d], head_pos)
+			# Bridge the gap between the body and the head (the sprite's empty
+			# edge plus the gap between cells) with more of the rod.
+			var band := TILE / 2
+			var dv := Vector2(LevelState.DIRS[d])
+			var src := Rect2(0, 0, TILE, band) if d == 2 else (Rect2(0, TILE - band, TILE, band) if d == 3
+				else (Rect2(0, 0, band, TILE) if d == 0 else Rect2(TILE - band, 0, band, TILE)))
+			var gap := float(CELL - TILE + ART_PX * 2)
+			draw_texture_rect_region(HEAD_TEX[d], Rect2(head_pos + src.position - dv * gap, src.size), src)
 	for i in state.id_map.size():
 		var id := state.id_map[i]
 		if id == LevelState.EMPTY:
@@ -410,17 +429,6 @@ func _draw_beams() -> void:
 func _draw_prism(i: int, pos: Vector2) -> void:
 	var lit := state.prism_lit(i)
 	var frame := int(_time * PRISM_FPS) % 12
-	var center := pos + Vector2(TILE, TILE) * 0.5
-	if lit:
-		# Soft light: layered discs, brightest in the middle, slowly shifting hue.
-		var pulse := 0.5 + 0.5 * sin(_time * 3.0)
-		var hue := fmod(_time * 0.12, 1.0)
-		for k in 6:
-			var r := TILE * (0.35 + 0.11 * k + 0.04 * pulse)
-			var col := Color.from_hsv(fmod(hue + k * 0.07, 1.0), 0.25, 1.0, 0.07)
-			draw_circle(center + Vector2(0, 4), r, col)
-	else:
-		draw_circle(center + Vector2(0, 6), TILE * 0.42, Color(0.75, 0.9, 1.0, 0.05 + 0.03 * sin(_time * 2.0)))
 	var sheet: Texture2D = PRISM_LIT if lit else PRISM_DARK
 	draw_texture_rect_region(sheet, Rect2(pos, Vector2(TILE, TILE)), Rect2(frame * TILE, 0, TILE, TILE))
 
@@ -437,14 +445,9 @@ func _draw_prism_over() -> void:
 		if d >= 1.0:
 			return
 		var near := 1.0 - d
-		var center := pos + Vector2(TILE, TILE) * 0.5
-		var hue := fmod(_time * 0.12, 1.0)
-		for k in 7:
-			var r := TILE * (0.4 + 0.16 * k) * (0.8 + 0.4 * near)
-			draw_circle(center, r, Color.from_hsv(fmod(hue + k * 0.08, 1.0), 0.2, 1.0, 0.16 * near))
 		_draw_prism(i, pos)
+		# No glow: just a white flash on the prism itself as you step onto it.
 		draw_rect(Rect2(pos, Vector2(TILE, TILE)), Color(1, 1, 1, 0.55 * near * near))
-		draw_circle(center, TILE * 0.3 * near, Color(1, 1, 1, 0.7 * near))
 		return
 
 

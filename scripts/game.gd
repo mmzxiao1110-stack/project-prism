@@ -16,7 +16,6 @@ const PISTON_TICK := 0.1
 const INTERACT_COOLDOWN := 0.25
 const TITLE_TIME := 5.0
 const WIN_DELAY := 2.4
-const MAX_BOARD_SCALE := 0.9
 
 var screen := Screen.TITLE
 var maps: Array = []
@@ -74,9 +73,7 @@ func _ready() -> void:
 # ----------------------------------------------------------------- data
 
 func _load_campaign() -> void:
-	var data = JSON.parse_string(FileAccess.get_file_as_string(CAMPAIGN))
-	if typeof(data) == TYPE_DICTIONARY:
-		maps = data.get("maps", [])
+	maps = MapData.load_all()
 	for m in maps:
 		var k := 1
 		for n in m["nodes"]:
@@ -148,13 +145,11 @@ func _show_map(i: int) -> void:
 	Sfx.minor = str(m.get("theme", "")) == "farewell"  # the sad map plays in a minor key
 	overworld = Overworld.new()
 	world.add_child(overworld)
-	var spot: Vector2i = Vector2i(int(m["nodes"][0]["cell"][0]), int(m["nodes"][0]["cell"][1]))
+	var spot := Vector2i(-99999, -99999)   # setup falls back to the start
 	if map_spots.has(m["id"]):
 		var s: Array = map_spots[m["id"]]
 		spot = Vector2i(int(s[0]), int(s[1]))
 	overworld.setup(m, completed, spot)
-	if not overworld.walkable().has(spot):
-		overworld.player = Vector2i(int(m["nodes"][0]["cell"][0]), int(m["nodes"][0]["cell"][1]))
 	_layout()
 	_save_progress()
 	_show_title_text(str(m.get("name", "")), str(m.get("subtitle", "")))
@@ -171,10 +166,6 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.show_grid = true
-	# Same frosted-glass look as chosen in the editor.
-	var cfg := ConfigFile.new()
-	cfg.load(LevelData.SETTINGS_PATH)
-	board.glass = bool(cfg.get_value("view", "glass", false))
 	world.add_child(board)
 	board.set_state(state, true)
 	undo.clear()
@@ -188,12 +179,7 @@ func _layout() -> void:
 	var vp := get_viewport_rect().size
 	var area := Rect2(Vector2(vp.x * 0.1, vp.y * 0.14), Vector2(vp.x * 0.8, vp.y * 0.76))
 	if board:
-		board.fit(area)
-		# Small levels shouldn't be blown up huge: cap the zoom.
-		if board.scale.x > MAX_BOARD_SCALE:
-			var sz := board.pixel_size() * MAX_BOARD_SCALE
-			board.scale = Vector2(MAX_BOARD_SCALE, MAX_BOARD_SCALE)
-			board.position = (area.get_center() - sz * 0.5 - Vector2(state.origin * Board.CELL) * MAX_BOARD_SCALE).round()
+		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
 	if overworld:
 		overworld.fit(area)
 	if transition:
@@ -336,20 +322,26 @@ func _dir_of(k: InputEventKey) -> Vector2i:
 func _map_key(k: InputEventKey) -> void:
 	var d := _dir_of(k)
 	if d != Vector2i.ZERO:
-		var was := overworld.player
-		overworld.try_step(d)
-		Sfx.play("01-move" if overworld.player != was else "04-rotate-180")
+		if overworld.moving():
+			return  # you always finish a road before taking the next one
+		Sfx.play("01-move" if overworld.try_step(d) else "04-rotate-180")
 		map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
 		return
 	if k.keycode in [KEY_E, KEY_SPACE, KEY_ENTER] and not k.echo:
 		var n := overworld.node_here()
 		if n.is_empty():
 			return
-		Sfx.play("50-menu-pick")
-		if n.get("kind", "level") == "gate":
+		var kind := str(n.get("kind", "level"))
+		if kind == "start":
+			return
+		if kind == "end":
+			if str(n.get("to", "")) == "":
+				return
+			Sfx.play("50-menu-pick")
 			var to := _map_index_of(str(n["to"]))
 			_go(func(): _show_map(to))
 		else:
+			Sfx.play("50-menu-pick")
 			_go(func(): _show_level(n))
 
 

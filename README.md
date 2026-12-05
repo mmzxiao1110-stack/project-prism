@@ -21,20 +21,26 @@ Open the folder in Godot and press F5: it opens in the level editor. The title s
 ### The campaign
 Every level has **one Prism**, **exactly one solution** (the order of independent moves doesn't count as a different solution; walking never does) and **every piece is essential**: remove any one piece and the level can't be solved, gets a second solution, or is solved differently. All of this is checked by the solver (see *Prism Lab*). Puzzles only use two colours, red and blue.
 
-| Map | Theme | New pieces | Levels |
-| --- | --- | --- | --- |
-| **Dream** | `dream` sky | blocks, holds, E, black blocks, lamps | Sleepwalk, Undertow |
-| **Farewell** | `farewell` sky | pistons | Last Light, Leaving |
+Maps and their layouts live in `levels/campaign/maps.json`, made with the **map creator** (below). The old generated levels were removed; their JSON is kept in `levels/saved-levels.txt`.
 
-Maps and their layouts live in `levels/campaign/maps.json`. The maps have no levels right now: the old generated levels were removed, and their JSON is kept in `levels/saved-levels.txt`.
+On a map you're the slime. Levels are squares joined by white roads (dotted or dashed, per map). You always travel a whole road at once, from one stop to the next, so you never stop halfway. A level opens once a road joins it to the start or to a solved level, and the end opens the same way and leads on to the next map.
+
+### The map creator
+Press **Maps** in the editor's top bar.
+- **Tools** (left): Move (V: select and drag stops), Level (L: add a square), Start (S: where the slime starts, one per map), End (G: the way out), Road (R: click one stop, then the next; click a pair again to remove the road), Erase (X, or right-click).
+- **Map** card: name, subtitle, background, road style (**Dotted / Dashed**) and whether names show.
+- **Selected** card: the stop's name, which of your saved levels the square opens (Edit this level opens it in the level editor), and for an end, which map it leads to.
+- **Level order** card: the squares' numbers; ↑ ↓ reorder them.
+- **Test** (Tab): walk the map as the slime with the real unlock rules (or *All stops open*). E on a square plays its level and brings you back to the map; winning marks it solved.
+- Top bar: switch, add, delete and reorder maps, Undo / Redo (Ctrl+Z / Y) and **Save** (Ctrl+S). Saving copies each chosen level into `levels/campaign/<map id>/` so the game ships with it; save the map again after changing a level to update the copy.
 
 ## The editor
 - **Left panel:** your brushes: the player start, the prism, grey, red and blue blocks, power, null and black blocks, black, red, blue and wild holds, the piston, select and the eraser. Left-click or drag to paint; right-click or drag to erase.
 - **Right panel:**
   - **Board:** width 4 to 24, height 3 to 14, and the **Free roam** toggle.
-  - **View:** grid on/off, **Frosted glass** (a translucent white board that blurs the background; not in free roam) and the background preset. With the grid or glass on there is no outline around the board.
+  - **View:** grid on/off and the background preset. With the grid off, the board sits on frosted glass (a translucent panel that blurs the background; not in free roam). There's no outline around the board.
 - **Top bar:** level name, **Edit / Play** switch, New, Open, Save, Undo and Redo.
-- **Play** (Tab) tests the level with the real rules. All the UI hides, so it looks like a real level. Esc brings you back to exactly what you built.
+- **Play** (Tab) tests the level with the real rules. All the UI hides and the level is framed like the real game: the longer side has exactly 2 empty cells to the screen edge, and you can't pan or zoom. Esc brings you back to exactly what you built.
 - Your work is autosaved, and the last level you had open comes back when you relaunch. Saved levels are listed under **Open**, where you can also copy a level to the clipboard as text or paste one in.
 - **Open → Puzzles** lists the puzzles that ship with the game (`levels/`). If a level has a known solution, play mode shows a **Show solution** button that plays it out step by step. Editing a level removes its stored solution, since the solution may no longer work.
 
@@ -76,7 +82,7 @@ The editor is where the app starts. Its **Game** button is hidden while the game
 - **On and off look:** a coloured block is drawn a little darker while no hold is holding it, and a hold is drawn a little darker while its wire is off.
 - **Stickiness:** grey sticks to almost everything, black only to black, coloured blocks to the same colour. Holds stick to nothing except grey, and a wild hold also sticks to a piston's front face. A piston's sticky side is its **front face** (in front of the head when it's extended): a coloured block, lamp or another piston there sticks to it. That makes arm pistons. Two pistons facing each other head to head never stick.
 - **Power blocks** (key N, cream) never change colour. **Red and blue blocks start off** (drawn darker): a same-colour blob (everything joined through the same colour) is only **on** while it touches a power block. Pressing E still flips off blocks' colours, but they do nothing: holds only take powered blocks. A power block glows while it's touching a coloured block.
-- **Null blocks** (key M, cream with a solid round core) work like the old lamp: when you press E, every same-colour blob touching one keeps its colour. Power and null blocks stick only to a piston's front face and to grey blocks. Holds never hold them.
+- **Null blocks** (key M, cream with an X) work like the old lamp: when you press E, every same-colour blob touching one keeps its colour. Power and null blocks stick only to a piston's front face and to grey blocks. Holds never hold them.
 - **Pistons** face one fixed direction and have no colour. A piston is on while the hold directly behind it is on. An active piston extends its head into the cell in front and **pushes the sticky group** in front of it one cell, plus anything in the way, shoving the player along too. Locked black blocks and the board edge stop it. **Head to head:** two pistons firing against each other in the same tick cancel out. If the group a piston would push contains another piston that faces back against it and is extending at the same moment (at any height), neither moves. A piston that is standing still gets pushed like anything else, from any side, by pistons and by the player. When its wire stops holding, it retracts. **Pistons are sticky:** retracting pulls the sticky group touching the front of the head back with it (the piece right in front always comes back). Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
 - **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
