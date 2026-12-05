@@ -171,6 +171,10 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.show_grid = true
+	# Same frosted-glass look as chosen in the editor.
+	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)
+	board.glass = bool(cfg.get_value("view", "glass", false))
 	world.add_child(board)
 	board.set_state(state, true)
 	undo.clear()

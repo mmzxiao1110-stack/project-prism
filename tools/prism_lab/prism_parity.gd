@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks prism_sim (C++) against the real rules: solves random levels with
-## blocks, holds, lamps, pistons and gauges using both, and compares
+## blocks, holds, power and null blocks and pistons using both, and compares
 ## solvable / length / count / ends.
 ##   godot --headless --path . -s res://tools/prism_lab/prism_parity.gd -- /path/to/prism_sim COUNT [SEED]
 
@@ -43,16 +43,13 @@ func _init() -> void:
 				used[b.y * w + b.x] = true
 				lvl["holds"][b.y][b.x] = [1, 2, 100, 0][rng.randi() % 4]
 		for i in rng.randi_range(0, 2):
-			put.call("holds", [1, 2, 100, 0, 210, 211, 212, 213, 200][rng.randi() % 9])
+			put.call("holds", [1, 2, 100, 0][rng.randi() % 4])
 		for i in rng.randi_range(1, 4):
 			put.call("blocks", [1, 2, 8, 7, 9, 0, 1, 2, 7][rng.randi() % 9])
 		var p: int = put.call("blocks", -1)
-		var sticky := rng.randi() % 2 == 1
-		if sticky:
-			lvl["player_sticky"] = true
-		var sticky_p := rng.randi() % 3 != 0
-		if not sticky_p:
-			lvl["sticky_pistons"] = false
+		# The rules are fixed now: player not sticky, pistons sticky.
+		var sticky := false
+		var sticky_p := true
 		lvl["player"] = [p % w, p / w]
 		var r := LevelSolver.solve(lvl, 60000, 25)
 		var txt := "%d %d\n" % [w, h]

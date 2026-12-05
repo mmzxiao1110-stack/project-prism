@@ -1,8 +1,8 @@
 class_name UITheme
 extends RefCounted
-## The editor's look. Colours follow the Tesella palette used by the
-## background (aquarium preset): dark panels, aqua accent, violet highlight
-## and warm cream text.
+## The editor's look: pixel-art panels and buttons (square pixels, stepped
+## corners), the Silkscreen pixel font, and the Tesella palette (dark panels,
+## aqua accent, violet highlight, warm cream text).
 
 const BG := Color("1b1a21")
 const PANEL := Color(0.106, 0.102, 0.129, 0.90)
@@ -18,18 +18,95 @@ const MUTED := Color("9b95a8")
 const FAINT := Color("6b6678")
 
 
-static func box(bg: Color, radius := 10, border := Color.TRANSPARENT, border_w := 0, pad := Vector4(14, 8, 14, 8)) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.set_corner_radius_all(radius)
-	s.border_color = border
-	s.set_border_width_all(border_w)
+## One UI "art pixel" is this many screen pixels (Silkscreen at 16 px also
+## draws 2 px pixels), so panels and text share one pixel grid.
+const UI_PX := 2
+static var _box_cache := {}
+
+
+## A pixel-art panel: square pixels, stepped corners, a crisp border. `radius`
+## and `border_w` are in screen pixels and get snapped to whole art pixels.
+## Optional `square` = [top_left, top_right, bottom_right, bottom_left] corners
+## to draw square instead of rounded.
+static func box(bg: Color, radius := 10, border := Color.TRANSPARENT, border_w := 0, pad := Vector4(14, 8, 14, 8),
+		square: Array = [false, false, false, false]) -> StyleBoxTexture:
+	var r := clampi(roundi(radius / float(UI_PX) / 2.0), 0, 6)   # corner size in art pixels
+	var bw := 0 if border_w <= 0 or border.a <= 0.0 else maxi(1, roundi(border_w / float(UI_PX)))
+	var key := "%s|%d|%s|%d|%s" % [bg.to_html(), r, border.to_html(), bw, str(square)]
+	var tex: ImageTexture = _box_cache.get(key)
+	if tex == null:
+		tex = _pixel_box(bg, r, border, bw, square)
+		_box_cache[key] = tex
+	var s := StyleBoxTexture.new()
+	s.texture = tex
+	var m := float((maxi(r, bw) + 1) * UI_PX)
+	s.texture_margin_left = m
+	s.texture_margin_top = m
+	s.texture_margin_right = m
+	s.texture_margin_bottom = m
 	s.content_margin_left = pad.x
 	s.content_margin_top = pad.y
 	s.content_margin_right = pad.z
 	s.content_margin_bottom = pad.w
-	s.anti_aliasing = true
 	return s
+
+
+static func _pixel_box(bg: Color, r: int, border: Color, bw: int, square: Array) -> ImageTexture:
+	var c := maxi(r, bw) + 1
+	var n := c * 2 + 1        # art pixels: two corners plus one stretchable middle
+	var inside := func(x: int, y: int) -> bool:
+		if x < 0 or y < 0 or x >= n or y >= n:
+			return false
+		# Which corner is this pixel in (if any), and is that corner rounded?
+		var cx := -1
+		var cy := -1
+		var which := -1
+		if x < r and y < r:
+			cx = r - 1 - x; cy = r - 1 - y; which = 0
+		elif x >= n - r and y < r:
+			cx = x - (n - r); cy = r - 1 - y; which = 1
+		elif x >= n - r and y >= n - r:
+			cx = x - (n - r); cy = y - (n - r); which = 2
+		elif x < r and y >= n - r:
+			cx = r - 1 - x; cy = y - (n - r); which = 3
+		if which == -1 or square[which]:
+			return true
+		# Stepped quarter circle of radius r.
+		var dx := cx + 0.5
+		var dy := cy + 0.5
+		return dx * dx + dy * dy <= float(r * r) + 0.5
+	var img := Image.create(n * UI_PX, n * UI_PX, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in n:
+		for x in n:
+			if not inside.call(x, y):
+				continue
+			var col := bg
+			if bw > 0:
+				for k in range(1, bw + 1):
+					if not inside.call(x - k, y) or not inside.call(x + k, y) or not inside.call(x, y - k) or not inside.call(x, y + k):
+						col = border
+						break
+			img.fill_rect(Rect2i(x * UI_PX, y * UI_PX, UI_PX, UI_PX), col)
+	return ImageTexture.create_from_image(img)
+
+
+## A pixel-art image drawn from rows of characters: each char is one art pixel,
+## looked up in `palette` ("." and " " are clear).
+static func pixel_icon(rows: Array, palette: Dictionary, px := UI_PX) -> ImageTexture:
+	var h := rows.size()
+	var w := 0
+	for row in rows:
+		w = maxi(w, str(row).length())
+	var img := Image.create(w * px, h * px, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in h:
+		var row := str(rows[y])
+		for x in row.length():
+			var ch := row[x]
+			if palette.has(ch):
+				img.fill_rect(Rect2i(x * px, y * px, px, px), palette[ch])
+	return ImageTexture.create_from_image(img)
 
 
 ## Silkscreen (assets/fonts, SIL Open Font License), drawn crisp: no smoothing,
@@ -93,6 +170,37 @@ static func build() -> Theme:
 	t.set_color("font_hover_pressed_color", "CheckButton", Color.WHITE)
 	for s in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		t.set_stylebox(s, "CheckButton", StyleBoxEmpty.new())
+	var sw_off := [
+		"..oooooooooo..",
+		".obbbbbbbbbbo.",
+		"obkkbbbbbbbbbo",
+		"obkkkbbbbbbbbo",
+		"obkkkbbbbbbbbo",
+		"obkkbbbbbbbbbo",
+		".obbbbbbbbbbo.",
+		"..oooooooooo..",
+	]
+	var sw_on := [
+		"..oooooooooo..",
+		".oaaaaaaaaaao.",
+		"oaaaaaaaaawwao",
+		"oaaaaaaaawwwao",
+		"oaaaaaaaawwwao",
+		"oaaaaaaaaawwao",
+		".oaaaaaaaaaao.",
+		"..oooooooooo..",
+	]
+	var pal := {"o": BORDER, "b": RAISED, "k": MUTED, "a": ACCENT_DARK, "w": TEXT}
+	t.set_icon("unchecked", "CheckButton", pixel_icon(sw_off, pal, 3))
+	t.set_icon("checked", "CheckButton", pixel_icon(sw_on, pal, 3))
+	t.set_icon("unchecked_mirrored", "CheckButton", pixel_icon(sw_off, pal, 3))
+	t.set_icon("checked_mirrored", "CheckButton", pixel_icon(sw_on, pal, 3))
+	var pal_dim := {"o": Color(BORDER, 0.5), "b": Color(RAISED, 0.5), "k": Color(MUTED, 0.5), "a": Color(ACCENT_DARK, 0.5), "w": Color(TEXT, 0.5)}
+	t.set_icon("unchecked_disabled", "CheckButton", pixel_icon(sw_off, pal_dim, 3))
+	t.set_icon("checked_disabled", "CheckButton", pixel_icon(sw_on, pal_dim, 3))
+
+	# Dropdown arrow
+	t.set_icon("arrow", "OptionButton", pixel_icon(["ttttt", ".ttt.", "..t.."], {"t": TEXT}, 3))
 
 	# Tooltips
 	t.set_stylebox("panel", "TooltipPanel", box(Color("15141a"), 8, BORDER, 1, Vector4(10, 6, 10, 6)))

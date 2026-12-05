@@ -25,22 +25,6 @@ const BLOCK_TEX := {
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
 const NULL_ON_TEX := preload("res://assets/blocks/null_on.png")
-## Diodes, by direction (LevelState.DIRS order). Drawn in greyscale and tinted
-## a little darker than the colour of the hold feeding them.
-const DIODE_BASE := preload("res://assets/blocks/diode_base.png")
-const DIODE_ARROW := [
-	preload("res://assets/blocks/diode_arrow_right.png"),
-	preload("res://assets/blocks/diode_arrow_left.png"),
-	preload("res://assets/blocks/diode_arrow_down.png"),
-	preload("res://assets/blocks/diode_arrow_up.png"),
-]
-## Editor icons: an unfed (cream) diode with its arrow.
-const DIODE_TEX := [
-	preload("res://assets/blocks/diode_icon_right.png"),
-	preload("res://assets/blocks/diode_icon_left.png"),
-	preload("res://assets/blocks/diode_icon_down.png"),
-	preload("res://assets/blocks/diode_icon_up.png"),
-]
 ## The Prism: 12-frame glass animations, dark and lit (96 px frames).
 const PRISM_DARK := preload("res://assets/blocks/prism_dark.png")
 const PRISM_LIT := preload("res://assets/blocks/prism_lit.png")
@@ -49,23 +33,6 @@ const PRISM_FPS := 8.0
 ## Coloured blocks and holds are drawn this much darker while they're off.
 const OFF_SHADE := Color(0.78, 0.78, 0.8)
 const BEAM_HEIGHT := 4  # cells
-const GAUGE_TEX := [
-	preload("res://assets/blocks/gauge_right.png"),
-	preload("res://assets/blocks/gauge_left.png"),
-	preload("res://assets/blocks/gauge_down.png"),
-	preload("res://assets/blocks/gauge_up.png"),
-]
-const DIODE_TINT := {
-	LevelState.EMPTY: Color8(206, 196, 172),       # nothing feeding it: cream
-	LevelState.OFF: Color8(120, 120, 134),         # black hold
-	LevelState.RED: Color8(242, 121, 125),
-	LevelState.BLUE: Color8(124, 199, 191),
-	LevelState.YELLOW: Color8(234, 214, 164),
-	LevelState.GREEN: Color8(163, 217, 140),
-	LevelState.PURPLE: Color8(180, 163, 238),
-	LevelState.ORANGE: Color8(242, 184, 128),
-	LevelState.HOLD_WILD: Color8(178, 171, 207),
-}
 const HOLD_TEX := {
 	LevelState.OFF: preload("res://assets/blocks/hold_off.png"),
 	LevelState.RED: preload("res://assets/blocks/hold_red.png"),
@@ -108,6 +75,10 @@ const EYE_COLOR := Color("1d1b26")
 
 var state: LevelState
 var show_grid := true
+## Frosted glass: a translucent white panel under the board that blurs the
+## background (fixed-size boards only).
+var glass := false
+var _glass_rect: ColorRect
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
 var hover_tex: Texture2D = null      # brush preview drawn on the hovered cell
@@ -256,7 +227,25 @@ func _process(delta: float) -> void:
 		_blink = 0.13
 		_next_blink = randf_range(2.0, 4.5)
 	_blink = maxf(0.0, _blink - delta)
+	_update_glass()
 	queue_redraw()
+
+
+func _update_glass() -> void:
+	var on := glass and not state.infinite
+	if on and _glass_rect == null:
+		_glass_rect = ColorRect.new()
+		_glass_rect.show_behind_parent = true
+		_glass_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/frosted_glass.gdshader")
+		_glass_rect.material = mat
+		add_child(_glass_rect)
+	if _glass_rect:
+		_glass_rect.visible = on
+		if on:
+			_glass_rect.position = Vector2(-ART_PX * 2, -ART_PX * 2)
+			_glass_rect.size = pixel_size() + Vector2(ART_PX * 4, ART_PX * 4)
 
 
 func _draw() -> void:
@@ -268,10 +257,10 @@ func _draw() -> void:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
-	if (edit_mode or not show_grid) and not state.infinite:
-		# Faint outline so the edge of the board is always visible.
+	if not show_grid and not glass and not state.infinite:
+		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
-		draw_rect(r, Color(0.95, 0.91, 0.82, 0.16 if show_grid else 0.28), false, ART_PX / scale.x)
+		draw_rect(r, Color(0.95, 0.91, 0.82, 0.28), false, ART_PX / scale.x)
 	# Piston heads first, so the piston bodies cover the rod as it slides out.
 	for i in state.id_map.size():
 		var id := state.id_map[i]
@@ -286,14 +275,6 @@ func _draw() -> void:
 			draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
 		elif state.hold_map[i] == LevelState.PRISM:
 			_draw_prism(i, _vis[id])
-		elif state.hold_map[i] >= LevelState.GAUGE:
-			var lit := state.diode_on(i)
-			draw_texture(GAUGE_TEX[state.diode_dir(i)], _vis[id], Color(1.25, 1.25, 1.25) if lit else Color.WHITE)
-		elif state.hold_map[i] >= LevelState.DIODE:
-			var tint: Color = DIODE_TINT.get(state.diode_color(i), DIODE_TINT[LevelState.EMPTY])
-			tint = tint.darkened(0.15 if state.diode_on(i) else 0.45)
-			draw_texture(DIODE_BASE, _vis[id], tint)
-			draw_texture(DIODE_ARROW[state.diode_dir(i)], _vis[id])
 		elif state.hold_map[i] != LevelState.EMPTY:
 			draw_texture(HOLD_TEX[state.hold_map[i]], _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
 		else:

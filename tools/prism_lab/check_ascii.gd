@@ -7,14 +7,12 @@ extends SceneTree
 ## line. Legend:
 ##   .  empty        r b  red / blue block   g  grey   k  black   n  lamp
 ##   R U W K  red / blue / wild / black hold   *  prism   @  player
-##   > < v ^  pistons (facing)                 } { ] [  gauges (right, left, down, up)
-##   ) ( u m  diodes (right, left, down, up)
+##   > < v ^  pistons (facing)
 ## With out_dir, levels that pass (unique + every piece essential) are saved
 ## there as JSON, numbered in order.
 
 const BLOCK := {"r": 1, "b": 2, "g": 0, "k": 8, "n": 7}
-const HOLD := {"R": 1, "U": 2, "W": 100, "K": 0, "*": 300,
-	"}": 210, "{": 211, "]": 212, "[": 213, ")": 200, "(": 201, "u": 202, "m": 203}
+const HOLD := {"R": 1, "U": 2, "W": 100, "K": 0, "*": 300}
 const PISTON := {">": 0, "<": 1, "v": 2, "^": 3}
 
 

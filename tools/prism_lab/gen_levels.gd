@@ -4,11 +4,10 @@ extends SceneTree
 ## solution, and every piece essential (removing any piece changes the puzzle).
 ##
 ##   godot --headless --path . -s res://tools/prism_lab/gen_levels.gd -- KIND SEED SECONDS OUT.jsonl
-## KIND: basic | colour | lamp | piston | gauge
+## KIND: basic | colour | lamp | piston
 
 const WILD := 100
 const PRISM := 300
-const GAUGE_R := 210
 
 var rng := RandomNumberGenerator.new()
 
@@ -62,7 +61,7 @@ func _init() -> void:
 
 
 func _min_len(kind: String) -> int:
-	return {"basic": 3, "colour": 4, "lamp": 4, "piston": 3, "gauge": 3}[kind]
+	return {"basic": 3, "colour": 4, "lamp": 4, "piston": 3}[kind]
 
 
 ## The level's trick should actually use its new piece.
@@ -103,9 +102,6 @@ func _random_level(kind: String) -> Dictionary:
 			_piston(lvl, free)
 			_holds(lvl, take, rng.randi_range(0, 1), true)
 			_blocks(lvl, take, rng.randi_range(1, 3), [1, 2, 0])
-		"gauge":
-			_gauge(lvl, free)
-			_blocks(lvl, take, rng.randi_range(1, 3), [1, 2])
 	var pl: Vector2i = take.call()
 	lvl["player"] = [pl.x, pl.y]
 	return lvl
@@ -135,26 +131,6 @@ func _piston(lvl: Dictionary, free: Array[Vector2i]) -> void:
 			free.erase(back)
 			lvl["pistons"][c.y][c.x] = d
 			lvl["holds"][back.y][back.x] = [1, 2, WILD][rng.randi() % 3]
-			return
-
-
-## A gauge with a hold behind it, and maybe one at a side.
-func _gauge(lvl: Dictionary, free: Array[Vector2i]) -> void:
-	for attempt in 30:
-		var c: Vector2i = free[rng.randi() % free.size()]
-		var d := rng.randi() % 4
-		var back := c - LevelState.DIRS[d]
-		var front := c + LevelState.DIRS[d]
-		var side := c + LevelState.DIRS[2 if d < 2 else 0]
-		if back in free and front in free and side in free:
-			free.erase(c)
-			free.erase(back)
-			free.erase(front)
-			free.erase(side)
-			lvl["holds"][c.y][c.x] = GAUGE_R + d
-			lvl["holds"][back.y][back.x] = [1, 2, WILD][rng.randi() % 3]
-			lvl["holds"][front.y][front.x] = WILD          # the gauge powers this hold
-			lvl["holds"][side.y][side.x] = [1, 2, WILD][rng.randi() % 3]
 			return
 
 
@@ -207,20 +183,17 @@ func _mutate(src: Dictionary, kind: String) -> Dictionary:
 				lvl["pistons"][p.y][p.x] = rng.randi() % 4
 			elif int(lvl["holds"][p.y][p.x]) in [1, 2, WILD]:
 				lvl["holds"][p.y][p.x] = [1, 2, WILD][rng.randi() % 3]
-			elif int(lvl["holds"][p.y][p.x]) >= GAUGE_R and int(lvl["holds"][p.y][p.x]) < PRISM:
-				lvl["holds"][p.y][p.x] = GAUGE_R + rng.randi() % 4
 		4:  # add a block
 			if pieces.size() < 9:
 				lvl["blocks"][e.y][e.x] = [1, 2, 8][rng.randi() % 3]
 		5:  # add a hold
 			if pieces.size() < 9:
 				lvl["holds"][e.y][e.x] = [1, 2, WILD][rng.randi() % 3]
-		6:  # remove a piece (not the prism, the last piston or the last gauge)
+		6:  # remove a piece (not the prism or the last piston)
 			var p: Vector2i = pieces[rng.randi() % pieces.size()]
 			var hv := int(lvl["holds"][p.y][p.x])
 			var last_piston := int(lvl["pistons"][p.y][p.x]) != -1 and _count_kind(lvl, "pistons", func(v): return v != -1) <= 1
-			var last_gauge := kind == "gauge" and hv >= GAUGE_R and hv < PRISM and _count_kind(lvl, "holds", func(v): return v >= GAUGE_R and v < PRISM) <= 1
-			if hv != PRISM and not last_piston and not last_gauge and pieces.size() > 3:
+			if hv != PRISM and not last_piston and pieces.size() > 3:
 				for layer in ["blocks", "holds", "pistons"]:
 					lvl[layer][p.y][p.x] = -1
 	return lvl

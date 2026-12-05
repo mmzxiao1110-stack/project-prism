@@ -10,7 +10,7 @@ uniform vec3 panel : source_color = vec3(0.169, 0.161, 0.196);
 uniform vec3 you : source_color = vec3(0.486, 0.780, 0.749);
 uniform vec3 special : source_color = vec3(0.706, 0.639, 0.933);
 uniform vec2 rect_size = vec2(1920.0, 1080.0);  // size of the ColorRect, set by pixel_sky.gd
-uniform float pixel = 4.0;
+uniform float pixel = 8.0;  // each sky pixel is 8x8 screen pixels
 uniform float fps = 12.0;
 uniform float seed = 7.0;
 

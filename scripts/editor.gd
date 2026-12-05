@@ -1,9 +1,9 @@
 extends Node2D
 ## Project Prism level editor. The game opens straight into it.
 ##
-## Edit mode: paint blocks, holds and the player start onto the grid, set the
-## number of colours, the board size and the goal chain, then press Play to
-## test the level. Play mode hides the panels and runs the real rules.
+## Edit mode: paint blocks, holds, pistons, the prism and the player start onto
+## the grid and set the board size, then press Play to test the level. Play
+## mode hides all the UI and runs the real rules.
 
 const TOP_H := 76.0
 const LEFT_W := 250.0
@@ -56,24 +56,14 @@ var edit_btn: Button
 var play_btn: Button
 var file_actions: HBoxContainer
 var play_actions: HBoxContainer
-var play_goal: HBoxContainer
 var left_panel: PanelContainer
 var right_panel: PanelContainer
 var tool_grid_root: VBoxContainer
 var tool_buttons: Array[Button] = []
-var colors_value: Label
-var cycle_preview: HBoxContainer
-var goal_chain: HBoxContainer
-var goal_add: HFlowContainer
 var width_value: Label
 var height_value: Label
-var sticky_toggle: CheckButton
-var lamp_grey_toggle: CheckButton
-var player_sticky_toggle: CheckButton
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
-var _diode_dir := 0           # direction of the diode brush (Q / E turn it)
-var _gauge_dir := 0           # direction of the gauge brush (Q / E turn it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
@@ -81,6 +71,7 @@ var _panning := false
 const ROT_CW := [2, 3, 1, 0]
 const ROT_CCW := [3, 2, 0, 1]
 var grid_toggle: CheckButton
+var glass_toggle: CheckButton
 var bg_option: OptionButton
 var status_left: Label
 var status_right: Label
@@ -90,6 +81,8 @@ var toast_tween: Tween
 var open_dialog: Control
 var open_list: VBoxContainer
 var win_overlay: Control
+var top_bar: PanelContainer     # hidden in play mode, so a level looks like the real game
+var status_bar: PanelContainer
 
 
 func _ready() -> void:
@@ -158,20 +151,11 @@ func _level_changed(autosave := true) -> void:
 		board.set_state(edit_state, true)
 	if name_edit.text != str(level["name"]):
 		name_edit.text = str(level["name"])
-	colors_value.text = str(int(level["colors"]))
 	width_value.text = str(int(level["width"]))
 	height_value.text = str(int(level["height"]))
-	if sticky_toggle:
-		sticky_toggle.set_pressed_no_signal(bool(level.get("sticky_pistons", true)))
-	if lamp_grey_toggle:
-		lamp_grey_toggle.set_pressed_no_signal(bool(level.get("lamps_stick_grey", true)))
-	if player_sticky_toggle:
-		player_sticky_toggle.set_pressed_no_signal(bool(level.get("player_sticky", false)))
 	if roam_toggle:
 		roam_toggle.set_pressed_no_signal(bool(level.get("infinite", false)))
 	_clamp_selection()
-	_refresh_cycle_preview()
-	_refresh_goal()
 	_update_status()
 	_layout()
 	if autosave:
@@ -238,18 +222,6 @@ func _on_name_changed(text: String) -> void:
 	_autosave_timer = 0.6
 
 
-func set_colors(n: int) -> void:
-	n = clampi(n, 1, LevelState.MAX_COLORS)
-	if n == int(level["colors"]):
-		return
-	_push_undo()
-	level["colors"] = n
-	# Goal colours that no longer exist can't be built any more.
-	level["goal"] = level["goal"].filter(func(c): return int(c) <= n)
-	_rebuild_tools()
-	_level_changed()
-
-
 func resize_board(w: int, h: int) -> void:
 	w = clampi(w, LevelData.MIN_W, LevelData.MAX_W)
 	h = clampi(h, LevelData.MIN_H, LevelData.MAX_H)
@@ -307,16 +279,6 @@ func rotate_object(clockwise: bool) -> void:
 		_rebuild_tools()
 		_select_tool_by("piston", -1)
 		return
-	if kind == "diode":
-		_diode_dir = turn[_diode_dir]
-		_rebuild_tools()
-		_select_tool_by("diode", -1)
-		return
-	if kind == "gauge":
-		_gauge_dir = turn[_gauge_dir]
-		_rebuild_tools()
-		_select_tool_by("gauge", -1)
-		return
 	var c := board.hover_cell
 	if edit_state.in_bounds(c):
 		var pistons: Array = _ensure_pistons(level)
@@ -325,14 +287,7 @@ func rotate_object(clockwise: bool) -> void:
 			pistons[c.y][c.x] = turn[pistons[c.y][c.x]]
 			_level_changed()
 			return
-		var hv := int(level["holds"][c.y][c.x])
-		if hv >= LevelState.DIODE and hv < LevelState.PRISM:
-			var base := LevelState.GAUGE if hv >= LevelState.GAUGE else LevelState.DIODE
-			_push_undo()
-			level["holds"][c.y][c.x] = base + turn[hv - base]
-			_level_changed()
-			return
-	_toast("Q / E rotate a selection (S), the piston or diode brush, or the piston or diode under the mouse")
+	_toast("Q / E rotate a selection (S), the piston brush, or the piston under the mouse")
 
 
 func _rotate_selection(clockwise: bool) -> void:
@@ -348,9 +303,7 @@ func _rotate_selection(clockwise: bool) -> void:
 			var nx := (h - 1 - y) if clockwise else y
 			var ny := x if clockwise else (w - 1 - x)
 			out["blocks"][ny][nx] = region["blocks"][y][x]
-			var hv: int = region["holds"][y][x]
-			var hb := LevelState.GAUGE if hv >= LevelState.GAUGE else LevelState.DIODE
-			out["holds"][ny][nx] = (hb + turn[hv - hb]) if hv >= LevelState.DIODE and hv < LevelState.PRISM else hv
+			out["holds"][ny][nx] = region["holds"][y][x]
 			var pv: int = region["pistons"][y][x]
 			out["pistons"][ny][nx] = turn[pv] if pv != -1 else -1
 	var pl: Vector2i = region["player"]
@@ -377,59 +330,6 @@ func _rotate_selection(clockwise: bool) -> void:
 	edit_redo.clear()
 	level.erase("solution")
 	_set_selection(Rect2i(pos, size))
-	_level_changed()
-
-
-func _on_sticky_toggled(on: bool) -> void:
-	if bool(level.get("sticky_pistons", true)) == on:
-		return
-	_push_undo()
-	level["sticky_pistons"] = on
-	_level_changed()
-
-
-func _on_lamp_grey_toggled(on: bool) -> void:
-	if bool(level.get("lamps_stick_grey", true)) == on:
-		return
-	_push_undo()
-	if on:
-		level.erase("lamps_stick_grey")
-	else:
-		level["lamps_stick_grey"] = false
-	_level_changed()
-
-
-func _on_player_sticky_toggled(on: bool) -> void:
-	if bool(level.get("player_sticky", false)) == on:
-		return
-	_push_undo()
-	if on:
-		level["player_sticky"] = true
-	else:
-		level.erase("player_sticky")
-	_level_changed()
-
-
-func add_goal(color: int) -> void:
-	if level["goal"].size() >= LevelData.MAX_GOAL:
-		_toast("Goal chains can be up to %d blocks long" % LevelData.MAX_GOAL)
-		return
-	_push_undo()
-	level["goal"].append(color)
-	_level_changed()
-
-
-func remove_goal(index: int) -> void:
-	_push_undo()
-	level["goal"].remove_at(index)
-	_level_changed()
-
-
-func clear_goal() -> void:
-	if level["goal"].is_empty():
-		return
-	_push_undo()
-	level["goal"] = []
 	_level_changed()
 
 
@@ -784,14 +684,10 @@ func _apply_tool(world: Vector2i) -> bool:
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
-		"block", "hold", "piston", "diode", "gauge", "prism":
-			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons, "diode": holds, "gauge": holds, "prism": holds}[kind]
+		"block", "hold", "piston", "prism":
+			var layer: Array = {"block": blocks, "hold": holds, "piston": pistons, "prism": holds}[kind]
 			var value := int(t["color"])
-			if kind == "diode":
-				value += LevelState.DIODE
-			elif kind == "gauge":
-				value += LevelState.GAUGE
-			elif kind == "prism":
+			if kind == "prism":
 				value = LevelState.PRISM
 			if is_player or layer[c.y][c.x] == value:
 				return false
@@ -858,13 +754,9 @@ func _rebuild_tools() -> void:
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
 	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate",
 		"tex": Board.PISTON_TEX[_piston_dir]})
-	tools.append({"kind": "diode", "color": _diode_dir, "name": "Diode", "key": "D  ·  Q / E to rotate",
-		"tex": Board.DIODE_TEX[_diode_dir]})
-	tools.append({"kind": "gauge", "color": _gauge_dir, "name": "Gauge (on while its back holds more blocks than its sides)",
-		"key": "K  ·  Q / E to rotate", "tex": Board.GAUGE_TEX[_gauge_dir]})
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
-	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: light every prism to win)", "key": "O",
+	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
 		"tex": Board.PRISM_ICON})
 
 	for c in tool_grid_root.get_children():
@@ -872,7 +764,7 @@ func _rebuild_tools() -> void:
 		c.queue_free()
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	for sec in [["PLAYER", "player"], ["PRISM", "prism"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["DIODES", "diode"], ["GAUGES", "gauge"], ["EDIT", "select"], ["ERASE", "erase"]]:
+	for sec in [["PLAYER", "player"], ["PRISM", "prism"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["EDIT", "select"], ["ERASE", "erase"]]:
 		tool_grid_root.add_child(_section_label(sec[0]))
 		var grid := GridContainer.new()
 		grid.columns = 3
@@ -943,9 +835,11 @@ func _set_mode(m: int) -> void:
 	play_btn.set_pressed_no_signal(playing)
 	left_panel.visible = not playing
 	right_panel.visible = not playing
+	# Play mode shows only the level, like the real game: no bars at all.
+	top_bar.visible = not playing
+	status_bar.visible = not playing
 	file_actions.visible = not playing
 	play_actions.visible = playing
-	play_goal.visible = playing
 	name_edit.editable = not playing
 	_stop_autoplay()
 	solution_btn.visible = playing and level.has("solution")
@@ -962,7 +856,6 @@ func _set_mode(m: int) -> void:
 		_ticks_since = 0
 		won = false
 		board.set_state(play_state, true)
-		_fill_goal_display()
 	else:
 		board.set_state(edit_state, true)
 	_update_status()
@@ -977,8 +870,6 @@ func toggle_play() -> void:
 		_toast("Place the player first  ·  pick the Player tool (P) and click a cell")
 		play_btn.set_pressed_no_signal(false)
 		return
-	if level["goal"].is_empty():
-		_toast("No goal chain yet, so this level can't be won  ·  add one on the right")
 	_set_mode(Mode.PLAY)
 
 
@@ -1237,10 +1128,6 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("block", LevelState.NULL_BLOCK)
 		KEY_B:
 			_select_tool_by("block", LevelState.BLACK)
-		KEY_D:
-			_select_tool_by("diode", -1)
-		KEY_K:
-			_select_tool_by("gauge", -1)
 		KEY_O:
 			_select_tool_by("prism", -1)
 		KEY_Q:
@@ -1315,7 +1202,7 @@ func _layout() -> void:
 	if mode == Mode.EDIT:
 		area = Rect2(LEFT_W + GAP * 2, TOP_H + GAP, vp.x - LEFT_W - RIGHT_W - GAP * 4, vp.y - TOP_H - STATUS_H - GAP * 2)
 	else:
-		area = Rect2(GAP, TOP_H + GAP * 0.5, vp.x - GAP * 2, vp.y - TOP_H - STATUS_H - GAP)
+		area = Rect2(GAP, GAP, vp.x - GAP * 2, vp.y - GAP * 2)  # the whole screen
 	board_area.position = area.position
 	board_area.size = area.size
 	if not _view_custom:
@@ -1325,8 +1212,7 @@ func _layout() -> void:
 func _update_status() -> void:
 	if status_left == null or level.is_empty():
 		return
-	var info := "%d × %d   ·   %d colour%s" % [int(level["width"]), int(level["height"]),
-		int(level["colors"]), "" if int(level["colors"]) == 1 else "s"]
+	var info := "%d × %d" % [int(level["width"]), int(level["height"])]
 	if mode == Mode.PLAY:
 		status_left.text = "WASD / Arrows  move     E / Space  shift colours     Z  undo     R  restart     Esc  back to editor     Wheel / Middle-drag  zoom / pan     F  fit"
 		status_right.text = "Moves %d   ·   %s" % [play_undo.size(), info]
@@ -1363,68 +1249,12 @@ func _clear(node: Node) -> void:
 		c.queue_free()
 
 
-func _refresh_cycle_preview() -> void:
-	_clear(cycle_preview)
-	var n := int(level["colors"])
-	for c in range(1, n + 1):
-		cycle_preview.add_child(_swatch(Board.BLOCK_TEX[c], 28, LevelState.COLOR_NAMES[c]))
-		if c < n:
-			cycle_preview.add_child(_label("›", 16, UITheme.FAINT))
-	cycle_preview.add_child(_label(" ↺", 16, UITheme.FAINT))
-
-
-func _refresh_goal() -> void:
-	_clear(goal_chain)
-	var goal: Array = level["goal"]
-	if goal.is_empty():
-		var empty := _label("Empty", 15, UITheme.FAINT)
-		empty.custom_minimum_size.y = 46
-		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		goal_chain.add_child(empty)
-	for i in goal.size():
-		var b := Button.new()
-		b.icon = Board.BLOCK_TEX[int(goal[i])]
-		b.expand_icon = true
-		b.custom_minimum_size = Vector2(46, 46)
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s  ·  click to remove" % LevelState.COLOR_NAMES[int(goal[i])]
-		var flat := UITheme.box(Color.TRANSPARENT, 6, Color.TRANSPARENT, 0, Vector4(1, 1, 1, 1))
-		b.add_theme_stylebox_override("normal", flat)
-		b.add_theme_stylebox_override("hover", UITheme.box(Color(UITheme.DANGER, 0.25), 6, UITheme.DANGER, 2, Vector4(1, 1, 1, 1)))
-		b.add_theme_stylebox_override("pressed", flat)
-		b.pressed.connect(remove_goal.bind(i))
-		goal_chain.add_child(b)
-	_clear(goal_add)
-	for col in range(1, int(level["colors"]) + 1):
-		var b := Button.new()
-		b.icon = Board.BLOCK_TEX[col]
-		b.expand_icon = true
-		b.text = "+"
-		b.custom_minimum_size = Vector2(84, 42)
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "Add %s to the chain" % LevelState.COLOR_NAMES[col]
-		b.pressed.connect(add_goal.bind(col))
-		goal_add.add_child(b)
-
-
-func _fill_goal_display() -> void:
-	_clear(play_goal)
-	play_goal.add_child(_label("GOAL", 14, UITheme.MUTED))
-	var chain := HBoxContainer.new()
-	chain.add_theme_constant_override("separation", 0)
-	play_goal.add_child(chain)
-	for col in level["goal"]:
-		chain.add_child(_swatch(Board.BLOCK_TEX[int(col)], 46, LevelState.COLOR_NAMES[int(col)]))
-	if level["goal"].is_empty():
-		chain.add_child(_label("none", 15, UITheme.FAINT))
-
-
 # --------------------------------------------------------------- open dialog
 
 func open_levels() -> void:
 	_clear(open_list)
 	var any_bundled := false
-	for section in [["PUZZLES", ""], ["MECHANICS  ·  one trick each", "mechanics"], ["LAB  ·  hard levels", "lab"], ["LOGIC GATES  ·  play, then Show solution to tick the clock", "gates"]]:
+	for section in [["PUZZLES", ""]]:
 		var bundled := LevelData.list_bundled(section[1])
 		if bundled.is_empty():
 			continue
@@ -1519,6 +1349,8 @@ func _load_settings() -> void:
 	cfg.load(LevelData.SETTINGS_PATH)
 	grid_toggle.set_pressed_no_signal(cfg.get_value("view", "grid", true))
 	board.show_grid = grid_toggle.button_pressed
+	glass_toggle.set_pressed_no_signal(cfg.get_value("view", "glass", false))
+	board.glass = glass_toggle.button_pressed
 	var preset: String = cfg.get_value("view", "background", "aquarium")
 	var i := PixelSky.PRESET_ORDER.find(preset)
 	if i != -1:
@@ -1529,8 +1361,15 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("view", "grid", board.show_grid)
+	cfg.set_value("view", "glass", board.glass)
 	cfg.set_value("view", "background", sky.preset)
 	cfg.save(LevelData.SETTINGS_PATH)
+
+
+func _on_glass_toggled(on: bool) -> void:
+	board.glass = on
+	board.queue_redraw()
+	_save_settings()
 
 
 func _on_grid_toggled(on: bool) -> void:
@@ -1574,7 +1413,7 @@ func _build_ui() -> void:
 
 
 func _build_top_bar(root: Control) -> void:
-	var top_bar := PanelContainer.new()
+	top_bar = PanelContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.custom_minimum_size.y = TOP_H
 	top_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 10, 20, 10)))
@@ -1630,10 +1469,6 @@ func _build_top_bar(root: Control) -> void:
 	seg.add_child(edit_btn)
 	seg.add_child(play_btn)
 
-	play_goal = HBoxContainer.new()
-	play_goal.add_theme_constant_override("separation", 12)
-	play_goal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_child(play_goal)
 
 	var spacer_r := Control.new()
 	spacer_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1687,35 +1522,8 @@ func _build_right_panel(root: Control) -> void:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(col)
 
-	# Colours
-	var colors_card := _card(col, "COLOURS")
-	colors_card.add_child(_hint("How many colours coloured blocks cycle through. Grey and black blocks never change."))
-	var stepper := _stepper(func(): set_colors(int(level["colors"]) - 1), func(): set_colors(int(level["colors"]) + 1))
-	colors_value = stepper[1]
-	colors_card.add_child(stepper[0])
-	cycle_preview = HBoxContainer.new()
-	cycle_preview.add_theme_constant_override("separation", 2)
-	cycle_preview.alignment = BoxContainer.ALIGNMENT_CENTER
-	colors_card.add_child(cycle_preview)
-
-	# Goal
-	var goal_card := _card(col, "GOAL CHAIN")
-	goal_card.add_child(_hint("Players win by lining blocks up in this order, left to right or top to bottom."))
-	var chain_bg := PanelContainer.new()
-	chain_bg.add_theme_stylebox_override("panel", UITheme.box(Color(0, 0, 0, 0.25), 10, Color(UITheme.BORDER, 0.7), 1, Vector4(8, 6, 8, 6)))
-	goal_card.add_child(chain_bg)
-	goal_chain = HBoxContainer.new()
-	goal_chain.add_theme_constant_override("separation", 0)
-	goal_chain.alignment = BoxContainer.ALIGNMENT_CENTER
-	chain_bg.add_child(goal_chain)
-	goal_add = HFlowContainer.new()
-	goal_add.add_theme_constant_override("h_separation", 6)
-	goal_add.add_theme_constant_override("v_separation", 6)
-	goal_card.add_child(goal_add)
-	goal_card.add_child(_button("Clear chain", clear_goal))
-
 	# Board size
-	var size_card := _card(col, "BOARD SIZE")
+	var size_card := _card(col, "BOARD")
 	var size_row := VBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 8)
 	size_card.add_child(size_row)
@@ -1736,42 +1544,27 @@ func _build_right_panel(root: Control) -> void:
 	hbox.add_child(hst[0])
 	size_row.add_child(hbox)
 
-	# Rules
-	var rules_card := _card(col, "RULES")
-	sticky_toggle = CheckButton.new()
-	sticky_toggle.text = "Sticky pistons"
-	sticky_toggle.button_pressed = true
-	sticky_toggle.focus_mode = Control.FOCUS_NONE
-	sticky_toggle.toggled.connect(_on_sticky_toggled)
-	rules_card.add_child(sticky_toggle)
-	lamp_grey_toggle = CheckButton.new()
-	lamp_grey_toggle.text = "Stick to grey"
-	lamp_grey_toggle.tooltip_text = "Power and null blocks stick to grey. They always stick to a piston's front face; this also makes them stick to grey blocks"
-	lamp_grey_toggle.button_pressed = true
-	lamp_grey_toggle.focus_mode = Control.FOCUS_NONE
-	lamp_grey_toggle.toggled.connect(_on_lamp_grey_toggled)
-	rules_card.add_child(lamp_grey_toggle)
-	player_sticky_toggle = CheckButton.new()
-	player_sticky_toggle.text = "Player sticky"
-	player_sticky_toggle.tooltip_text = "The player obeys sticky laws for coloured blocks: when you push a red or blue block, its whole same-colour blob comes along"
-	player_sticky_toggle.focus_mode = Control.FOCUS_NONE
-	player_sticky_toggle.toggled.connect(_on_player_sticky_toggled)
-	rules_card.add_child(player_sticky_toggle)
 	roam_toggle = CheckButton.new()
-	roam_toggle.text = "Free roam (no edges)"
+	roam_toggle.text = "Free roam"
 	roam_toggle.tooltip_text = "The board has no edges: paint anywhere, and in play it grows as things move"
 	roam_toggle.focus_mode = Control.FOCUS_NONE
 	roam_toggle.toggled.connect(_on_roam_toggled)
-	rules_card.add_child(roam_toggle)
+	size_card.add_child(roam_toggle)
 
 	# View
 	var view_card := _card(col, "VIEW")
 	grid_toggle = CheckButton.new()
-	grid_toggle.text = "Show grid   [G]"
+	grid_toggle.text = "Show grid  [G]"
 	grid_toggle.button_pressed = true
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
+	glass_toggle = CheckButton.new()
+	glass_toggle.text = "Frosted glass"
+	glass_toggle.tooltip_text = "A translucent white board that blurs the background (not in free roam)"
+	glass_toggle.focus_mode = Control.FOCUS_NONE
+	glass_toggle.toggled.connect(_on_glass_toggled)
+	view_card.add_child(glass_toggle)
 	view_card.add_child(_label("Background", 14, UITheme.MUTED))
 	bg_option = OptionButton.new()
 	bg_option.focus_mode = Control.FOCUS_NONE
@@ -1783,20 +1576,20 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–7  blocks\nShift+1–7  holds\nH  wild hold\nI  piston\nN  power block\nM  null block\nB  black block\nD  diode\nK  gauge\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	var keys := _label("P  player\nS  select\nX  eraser\n1–3  blocks\nShift+1–3  holds\nH  wild hold\nI  piston\nN  power block\nM  null block\nB  black block\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size.x = 200
 	keys_card.add_child(keys)
 
 
 func _build_status_bar(root: Control) -> void:
-	var bar := PanelContainer.new()
-	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bar.offset_top = -STATUS_H
-	bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 0, 20, 0)))
-	root.add_child(bar)
+	status_bar = PanelContainer.new()
+	status_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	status_bar.offset_top = -STATUS_H
+	status_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 0, 20, 0)))
+	root.add_child(status_bar)
 	var h := HBoxContainer.new()
-	bar.add_child(h)
+	status_bar.add_child(h)
 	status_left = _label("", 14, UITheme.MUTED)
 	status_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_left.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1966,14 +1759,9 @@ func _segment(text: String, left: bool) -> Button:
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		var on: bool = st == "pressed" or st == "hover_pressed"
 		var bg := UITheme.ACCENT if on else (UITheme.RAISED_HOVER if st == "hover" else UITheme.RAISED)
-		var s := UITheme.box(bg, 12, UITheme.ACCENT if on else UITheme.BORDER, 1)
-		if left:
-			s.corner_radius_top_right = 0
-			s.corner_radius_bottom_right = 0
-		else:
-			s.corner_radius_top_left = 0
-			s.corner_radius_bottom_left = 0
-		b.add_theme_stylebox_override(st, s)
+		# The two halves join in the middle: square corners on the inside.
+		var sq := [false, true, true, false] if left else [true, false, false, true]
+		b.add_theme_stylebox_override(st, UITheme.box(bg, 12, UITheme.ACCENT if on else UITheme.BORDER, 2, Vector4(14, 8, 14, 8), sq))
 	return b
 
 
