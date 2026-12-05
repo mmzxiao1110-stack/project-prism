@@ -57,7 +57,8 @@ var play_btn: Button
 var file_actions: HBoxContainer
 var play_actions: HBoxContainer
 var left_panel: PanelContainer
-var right_panel: PanelContainer
+var board_popup: PopupPanel   # the Board settings (size, free roam, grid, background), from the top row
+var _board_btn: Button
 var tool_grid_root: VBoxContainer
 var tool_buttons: Array[Button] = []
 var width_value: Label
@@ -115,6 +116,7 @@ func _ready() -> void:
 	add_child(board)
 	_build_ui()
 	_load_settings()
+	_place_tool_bar()
 
 	level = LevelData.load_autosave()
 	if level.is_empty():
@@ -786,23 +788,55 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
 		"tex": Board.PRISM_ICON})
 
-	for c in tool_grid_root.get_children():
-		tool_grid_root.remove_child(c)
-		c.queue_free()
+	_clear(tool_grid_root)
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	for sec in [["PLAYER", "player"], ["PRISM", "prism"], ["BLOCKS", "block"], ["HOLDS", "hold"], ["PISTONS", "piston"], ["EDIT", "select"], ["ERASE", "erase"]]:
-		tool_grid_root.add_child(_section_label(sec[0]))
-		var grid := GridContainer.new()
-		grid.columns = 3
-		grid.add_theme_constant_override("h_separation", 8)
-		grid.add_theme_constant_override("v_separation", 8)
-		tool_grid_root.add_child(grid)
+	var sections := [["PLAYER", ["player"]], ["PRISM", ["prism"]], ["BLOCKS", ["block"]], ["HOLDS", ["hold"]],
+		["PISTONS", ["piston"]], ["EDIT", ["select", "erase"]]]
+	var bottom := dock == "bottom"
+	# The bar's own buttons: move it (left <-> bottom) and minimize it.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	if not bottom:
+		var title := _section_label("TOOLS")
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+	head.add_child(_bar_button("left" if bottom else "down", func(): set_dock("left" if bottom else "bottom"),
+		"Move the tools to the left" if bottom else "Move the tools to a single row at the bottom"))
+	var row: HBoxContainer = null
+	if bottom:
+		row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		tool_grid_root.add_child(row)
+		head.custom_minimum_size.x = 0
+		var hv := VBoxContainer.new()
+		hv.alignment = BoxContainer.ALIGNMENT_CENTER
+		hv.add_child(head)
+		row.add_child(hv)
+	else:
+		tool_grid_root.add_child(head)
+	for sec in sections:
+		var holder: Container
+		if bottom:
+			row.add_child(_vsep())
+			holder = row
+		else:
+			tool_grid_root.add_child(_section_label(sec[0]))
+			var grid := GridContainer.new()
+			grid.columns = 3
+			grid.add_theme_constant_override("h_separation", 8)
+			grid.add_theme_constant_override("v_separation", 8)
+			tool_grid_root.add_child(grid)
+			holder = grid
 		for i in tools.size():
-			if tools[i]["kind"] == sec[1]:
-				grid.add_child(_tool_button(tools[i], group))
-		if sec[1] == "block":
-			grid.add_child(_burns_button())
+			if tools[i]["kind"] in sec[1]:
+				var tb := _tool_button(tools[i], group)
+				if bottom:
+					tb.custom_minimum_size = Vector2(58, 58)
+				holder.add_child(tb)
+		if "block" in sec[1]:
+			holder.add_child(_burns_button())
 	# Keep the same tool selected when the palette changes, if it still exists.
 	_select_tool(1)
 	_select_tool_by(prev_kind, prev_color)
@@ -863,7 +897,8 @@ func _set_mode(m: int) -> void:
 	edit_btn.set_pressed_no_signal(not playing)
 	play_btn.set_pressed_no_signal(playing)
 	left_panel.visible = not playing
-	right_panel.visible = not playing
+	if board_popup:
+		board_popup.hide()
 	# Play mode shows only the level, like the real game: no bars at all.
 	top_bar.visible = not playing
 	status_bar.visible = not playing
@@ -1237,7 +1272,11 @@ func _layout() -> void:
 	var vp := get_viewport_rect().size
 	var area: Rect2
 	if mode == Mode.EDIT:
-		area = Rect2(LEFT_W + GAP * 2, TOP_H + GAP, vp.x - LEFT_W - RIGHT_W - GAP * 4, vp.y - TOP_H - STATUS_H - GAP * 2)
+		# The board gets everything the tool bar doesn't (all of it when the
+		# bar is minimized).
+		var left := LEFT_W + GAP if dock == "left" else GAP
+		var bottom := STATUS_H + GAP + (BOTTOM_H if dock == "bottom" else 0.0)
+		area = Rect2(left, TOP_H + GAP, vp.x - left - GAP, vp.y - TOP_H - GAP - bottom)
 	else:
 		area = Rect2(GAP, GAP, vp.x - GAP * 2, vp.y - GAP * 2)  # the whole screen
 	board_area.position = area.position
@@ -1536,6 +1575,7 @@ func _load_settings() -> void:
 	grid_toggle.set_pressed_no_signal(cfg.get_value("view", "grid", true))
 	board.show_grid = grid_toggle.button_pressed
 	level_folder = str(cfg.get_value("files", "folder", ""))
+	dock = str(cfg.get_value("view", "dock", "left"))
 	var preset: String = cfg.get_value("view", "background", "aquarium")
 	var i := PixelSky.PRESET_ORDER.find(preset)
 	if i != -1:
@@ -1548,6 +1588,7 @@ func _save_settings() -> void:
 	cfg.set_value("view", "grid", board.show_grid)
 	cfg.set_value("view", "background", sky.preset)
 	cfg.set_value("files", "folder", level_folder)
+	cfg.set_value("view", "dock", dock)
 	cfg.save(LevelData.SETTINGS_PATH)
 
 
@@ -1659,10 +1700,13 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_child(file_actions)
 	# The game menu is off for now (the app starts in the editor).
 	#file_actions.add_child(_button("Game", func(): get_tree().change_scene_to_file("res://scenes/game.tscn"), "Back to the game"))
+	_board_btn = _button("Board", show_board_settings, "Board size, free roam, grid and background")
+	file_actions.add_child(_board_btn)
 	var maps_btn := _button("Maps", open_maps, "The map creator: build the campaign maps")
 	maps_btn.add_theme_color_override("font_color", UITheme.SPECIAL)
 	file_actions.add_child(maps_btn)
 	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
+	file_actions.add_child(_button("Keys", show_keys, "Every keyboard shortcut"))
 	file_actions.add_child(_button("Copy JSON", _copy_level, "Copy this level as JSON text, to share or paste anywhere"))
 	file_actions.add_child(_button("Export JSON", export_level, "Save this level as a .json file on your computer"))
 	file_actions.add_child(_button("Open", open_levels, "Your saved levels   [Ctrl+O]"))
@@ -1687,24 +1731,21 @@ func _build_top_bar(root: Control) -> void:
 
 func _build_left_panel(root: Control) -> void:
 	left_panel = _side_panel(root, true)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_panel.add_child(scroll)
 	tool_grid_root = VBoxContainer.new()
-	tool_grid_root.add_theme_constant_override("separation", 10)
+	tool_grid_root.add_theme_constant_override("separation", 8)
 	tool_grid_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(tool_grid_root)
+	left_panel.add_child(tool_grid_root)
 
 
 func _build_right_panel(root: Control) -> void:
-	right_panel = _side_panel(root, false)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_panel.add_child(scroll)
+	board_popup = PopupPanel.new()
+	board_popup.theme = UITheme.build()
+	board_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 12, UITheme.BORDER, 1, Vector4(16, 16, 16, 16)))
+	root.add_child(board_popup)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(col)
+	col.custom_minimum_size.x = RIGHT_W - 32
+	board_popup.add_child(col)
 
 	# Board size
 	var size_card := _card(col, "BOARD")
@@ -1751,13 +1792,6 @@ func _build_right_panel(root: Control) -> void:
 		bg_option.add_icon_item(_dot_icon(Color(PixelSky.PRESETS[preset]["you"]), Color(PixelSky.PRESETS[preset]["special"])), preset.capitalize())
 	bg_option.item_selected.connect(_on_background_selected)
 	view_card.add_child(bg_option)
-
-	# Shortcuts
-	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–3  blocks\nShift+1–3  holds\nH  wild hold\nI  piston\nN  power block\nM  null block\nB  black block\nK  kill block\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
-	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	keys.custom_minimum_size.x = 200
-	keys_card.add_child(keys)
 
 
 func _build_status_bar(root: Control) -> void:
@@ -2030,7 +2064,8 @@ func _editor_panels(on: bool) -> void:
 	top_bar.visible = on
 	status_bar.visible = on
 	left_panel.visible = on and mode == Mode.EDIT
-	right_panel.visible = on and mode == Mode.EDIT
+	if not on and board_popup:
+		board_popup.hide()
 	board.visible = on
 
 
@@ -2172,3 +2207,110 @@ func _on_burn_toggled(on: bool, kind: String) -> void:
 	b[kind] = on
 	level["kill_burns"] = b
 	_level_changed()
+
+
+# ------------------------------------------------------------- tool bar dock
+
+## Where the tools live: "left" (a full-height sidebar, like vertical browser
+## tabs) or "bottom" (one row along the bottom of the screen).
+var dock := "left"
+const BOTTOM_H := 80.0
+
+
+func set_dock(where: String) -> void:
+	dock = where
+	_rebuild_tools()
+	_place_tool_bar()
+	_layout()
+	_save_settings()
+
+
+const BAR_ICONS := {
+	"down": ["..##..", "..##..", "..##..", "######", ".####.", "..##.."],
+	"left": ["..#...", ".##...", "######", "######", ".##...", "..#..."],
+}
+
+
+## A small pixel-icon button for the tool bar itself.
+func _bar_button(icon: String, cb: Callable, tip: String) -> Button:
+	var b := _button("", cb, tip)
+	b.icon = UITheme.pixel_icon(BAR_ICONS[icon], {"#": UITheme.TEXT}, 3)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(38, 34)
+	return b
+
+
+## The tools sit flush against the screen edge, from the top bar to the
+## status bar (left), or across the full width above the status bar (bottom).
+func _place_tool_bar() -> void:
+	if left_panel == null:
+		return
+	var s := StyleBoxFlat.new()
+	s.bg_color = UITheme.PANEL
+	s.border_color = UITheme.BORDER
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
+	if dock == "bottom":
+		s.border_width_top = 2
+		s.content_margin_top = 10
+		s.content_margin_bottom = 10
+		left_panel.anchor_left = 0
+		left_panel.anchor_right = 1
+		left_panel.anchor_top = 1
+		left_panel.anchor_bottom = 1
+		left_panel.offset_left = 0
+		left_panel.offset_right = 0
+		left_panel.offset_bottom = -STATUS_H
+		left_panel.offset_top = -STATUS_H - BOTTOM_H
+	else:
+		s.border_width_right = 2
+		left_panel.anchor_left = 0
+		left_panel.anchor_right = 0
+		left_panel.anchor_top = 0
+		left_panel.anchor_bottom = 1
+		left_panel.offset_left = 0
+		left_panel.offset_right = LEFT_W
+		left_panel.offset_top = TOP_H
+		left_panel.offset_bottom = -STATUS_H
+	left_panel.add_theme_stylebox_override("panel", s)
+
+
+## The Board button: size, free roam, grid and background, in a drop-down.
+func show_board_settings() -> void:
+	var at := _board_btn.global_position + Vector2(0, _board_btn.size.y + 6)
+	board_popup.reset_size()
+	var w := board_popup.size.x
+	var vp := get_viewport_rect().size
+	at.x = clampf(at.x + _board_btn.size.x - w, 8, vp.x - w - 8)
+	board_popup.popup(Rect2i(Vector2i(at), Vector2i(board_popup.size)))
+
+
+var _keys_popup: PopupPanel
+
+## The Keys button: every shortcut in a small window.
+func show_keys() -> void:
+	if _keys_popup == null:
+		_keys_popup = PopupPanel.new()
+		_keys_popup.theme = UITheme.build()
+		_keys_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 12, UITheme.BORDER, 1, Vector4(18, 16, 18, 16)))
+		add_child(_keys_popup)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 8)
+		_keys_popup.add_child(col)
+		col.add_child(_section_label("SHORTCUTS"))
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 24)
+		grid.add_theme_constant_override("v_separation", 6)
+		col.add_child(grid)
+		var keys := [["P", "player"], ["O", "prism"], ["1 – 3", "grey, red, blue block"], ["Shift+1 – 3", "black, red, blue hold"],
+			["H", "wild hold"], ["N", "power block"], ["M", "null block"], ["B", "black block"], ["K", "kill block"],
+			["I", "piston"], ["S", "select"], ["X", "eraser"], ["Q / E", "rotate"], ["Ctrl+C / V", "copy / paste"],
+			["Ctrl+Z / Y", "undo / redo"], ["Ctrl+S", "save"], ["Wheel", "zoom"], ["Middle-drag", "pan"], ["F", "fit"],
+			["[  ]", "cycle tools"], ["G", "grid"], ["Tab", "play"]]
+		for k in keys:
+			grid.add_child(_label(k[0], 16, UITheme.ACCENT))
+			grid.add_child(_label(k[1], 16, UITheme.TEXT))
+	_keys_popup.popup_centered()
