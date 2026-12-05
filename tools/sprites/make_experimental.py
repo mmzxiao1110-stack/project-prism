@@ -575,10 +575,12 @@ def power_linked_v3(lit):
 def belt_v3(frame, on):
     """The conveyor belt on the 12 grid: a steel plate (old piston style) with
     rivets and a chevron that slides 1 grid pixel per frame."""
-    if on:   # bright steel, a deep blue arrow
-        o, l, b, sh = (206, 226, 250), (240, 248, 255), (176, 202, 236), (140, 168, 210)
+    if on:   # brushed steel: lit rim, lighter top half, darker bottom half
+        o, l, b, sh = (176, 196, 226), (214, 226, 242), (138, 160, 194), (84, 102, 136)
+        b2 = (116, 138, 172)
     else:    # the same plate, much darker
-        o, l, b, sh = (98, 112, 140), (122, 138, 168), (78, 92, 120), (62, 74, 100)
+        o, l, b, sh = (92, 104, 130), (128, 142, 168), (70, 82, 106), (44, 52, 70)
+        b2 = (58, 68, 90)
     rows = [
         ".oooooooooo.",
         "ollllllllllo",
@@ -598,10 +600,14 @@ def belt_v3(frame, on):
     for y, row in enumerate(rows):
         for x, ch in enumerate(row):
             if ch in pal:
-                img.putpixel((x, y), pal[ch] + (255,))
+                col = b2 if (ch == "b" and y >= 6) else pal[ch]
+                img.putpixel((x, y), col + (255,))
+    # a metal glint along the top edge
+    img.putpixel((2, 1), (236, 242, 250, 255) if on else l + (255,))
+    img.putpixel((3, 1), (236, 242, 250, 255) if on else l + (255,))
     for (x, y) in ((2, 2), (9, 2), (2, 9), (9, 9)):
         img.putpixel((x, y), o + (255,))
-    chev = (34, 104, 220) if on else (52, 62, 86)
+    chev = (28, 84, 190) if on else (40, 48, 68)
     for y in range(3, 9):
         off = int(abs(y - 5.5))
         for x in range(2, 10):
