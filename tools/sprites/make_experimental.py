@@ -525,6 +525,9 @@ def player_cat():
 
 
 # ======================================================= 12 x 12 grid (v3)
+# The O shared by the null block, the sensor and the teleport block.
+SENSOR_O = [(4, 3), (5, 3), (6, 3), (7, 3), (3, 4), (8, 4), (3, 5), (8, 5), (3, 6), (8, 6), (3, 7), (8, 7),
+            (4, 8), (5, 8), (6, 8), (7, 8)]
 # Every block is drawn on a 12 x 12 grid only (each grid pixel = 8 screen
 # pixels), from rows of letters. Junctions and the prism are the exception.
 
@@ -549,26 +552,25 @@ def n_block(kind):
 
 
 def teleport_v3():
+    """The null block's design in dark purple; the slash's middle 2 pixels
+    are white."""
     img = tile12((26, 10, 44), (92, 42, 146), (50, 22, 82), (140, 82, 200), (196, 150, 240))
-    ring = (178, 92, 240)
-    for (x, y) in ((5, 2), (6, 2), (2, 5), (2, 6), (9, 5), (9, 6), (5, 9), (6, 9)):
-        img.putpixel((x, y), ring + (255,))
-    # The white middle is just an X.
-    for (x, y) in ((4, 4), (7, 4), (5, 5), (6, 5), (5, 6), (6, 6), (4, 7), (7, 7)):
-        img.putpixel((x, y), (255, 255, 255, 255))
+    sl = (178, 92, 240, 255)
+    for xy in SENSOR_O:
+        img.putpixel(xy, sl)
+    for k in range(4):
+        img.putpixel((7 - k, 4 + k), sl)
+    img.putpixel((6, 5), (255, 255, 255, 255))
+    img.putpixel((5, 6), (255, 255, 255, 255))
     return up12(img)
 
 
 def power_linked_v3(lit):
-    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
-    base = power_block(lit).resize((12, 12), Image.NEAREST)
-    img.paste(base)
+    """A sensor's power block: the power block with the sensor's O, filled."""
+    img = power_block(lit).resize((12, 12), Image.NEAREST)
     dot = (98, 82, 66, 255)
-    for y in range(3, 9):
-        for x in range(3, 9):
-            if not ((x in (3, 8)) and (y in (3, 8))) and not ((x in (3, 8)) and (y in (4, 7))) \
-                    and not ((y in (3, 8)) and (x in (4, 7))):
-                img.putpixel((x, y), dot)
+    for (x, y) in SENSOR_O + [(x, y) for x in range(4, 8) for y in range(4, 8)]:
+        img.putpixel((x, y), dot)
     return up12(img)
 
 
@@ -763,11 +765,9 @@ if __name__ == "__main__":
     for d, name in enumerate(["right", "left", "down", "up"]):
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
-        save(rot(piston_v3(), d), "piston_" + name)
-        save(rot(piston_head_v3(), d), "piston_head_" + name)
     for f in range(6):
-        save(belt_v3(f, False), "belt_off_%d" % f)
-        save(belt_v3(f, True), "belt_on_%d" % f)
+        save(belt_v2(f, False), "belt_off_%d" % f)
+        save(belt_v2(f, True), "belt_on_%d" % f)
     save(ball_v3(), "ball")
     for col in ITEM_ORDER:
         save(key_v3(col), "key_" + col)
