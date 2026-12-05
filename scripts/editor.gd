@@ -71,7 +71,6 @@ var _panning := false
 const ROT_CW := [2, 3, 1, 0]
 const ROT_CCW := [3, 2, 0, 1]
 var grid_toggle: CheckButton
-var glass_toggle: CheckButton
 var bg_option: OptionButton
 var status_left: Label
 var status_right: Label
@@ -83,6 +82,11 @@ var open_list: VBoxContainer
 var win_overlay: Control
 var top_bar: PanelContainer     # hidden in play mode, so a level looks like the real game
 var status_bar: PanelContainer
+var map_editor: MapEditor
+## Set while a level is being played from the map creator's test walk:
+## {"level": the level you were editing, "node": the stop's id}.
+var _map_play: Dictionary = {}
+var _map_win_timer := -1.0
 
 
 func _ready() -> void:
@@ -134,8 +138,11 @@ func _process(delta: float) -> void:
 				board.on_state_changed(false)
 				_update_status()
 				if not won and play_state.is_won():
-					won = true
-					win_overlay.visible = true
+					_on_won()
+	if _map_win_timer > 0.0:
+		_map_win_timer -= delta
+		if _map_win_timer <= 0.0:
+			_return_to_map(true)
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:
@@ -492,8 +499,11 @@ func delete_selection() -> void:
 # -------------------------------------------------------------- painting
 
 func _on_board_input(event: InputEvent) -> void:
-	# Pan and zoom work in both modes: wheel zooms around the cursor,
-	# middle-drag pans, F fits the view again.
+	# Pan and zoom only while editing (a played level stays put, like the real
+	# game): wheel zooms around the cursor, middle-drag pans, F fits again.
+	if mode != Mode.EDIT:
+		_panning = false
+		return
 	if event is InputEventMouseButton:
 		var wb := event as InputEventMouseButton
 		if wb.pressed and (wb.button_index == MOUSE_BUTTON_WHEEL_UP or wb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
@@ -908,9 +918,8 @@ func _play_interact() -> void:
 func _after_play_action(moved: bool) -> void:
 	board.on_state_changed(moved)
 	_update_status()
-	if play_state.is_won():
-		won = true
-		win_overlay.visible = true
+	if play_state.is_won() and not won:
+		_on_won()
 
 
 func play_undo_action() -> void:
@@ -1057,6 +1066,8 @@ func play_restart() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed:
 		return
+	if map_editor and map_editor.visible:
+		return  # the map creator handles its own keys
 	var k := event as InputEventKey
 	if open_dialog.visible:
 		if k.keycode == KEY_ESCAPE:
@@ -1079,7 +1090,8 @@ func _handle_common_key(k: InputEventKey) -> bool:
 		KEY_G:
 			grid_toggle.button_pressed = not grid_toggle.button_pressed
 		KEY_F:
-			fit_view()
+			if mode == Mode.EDIT:
+				fit_view()
 		_:
 			return false
 	return true
@@ -1164,7 +1176,10 @@ func _handle_play_key(k: InputEventKey) -> bool:
 	match k.keycode:
 		KEY_ESCAPE:
 			if not k.echo:
-				_set_mode(Mode.EDIT)
+				if not _map_play.is_empty():
+					_return_to_map(false)
+				else:
+					_set_mode(Mode.EDIT)
 		KEY_Z, KEY_BACKSPACE, KEY_U:
 			play_undo_action()
 		KEY_R:
@@ -1205,7 +1220,9 @@ func _layout() -> void:
 		area = Rect2(GAP, GAP, vp.x - GAP * 2, vp.y - GAP * 2)  # the whole screen
 	board_area.position = area.position
 	board_area.size = area.size
-	if not _view_custom:
+	if mode == Mode.PLAY:
+		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
+	elif not _view_custom:
 		board.fit(area.grow(-8))
 
 
@@ -1349,8 +1366,6 @@ func _load_settings() -> void:
 	cfg.load(LevelData.SETTINGS_PATH)
 	grid_toggle.set_pressed_no_signal(cfg.get_value("view", "grid", true))
 	board.show_grid = grid_toggle.button_pressed
-	glass_toggle.set_pressed_no_signal(cfg.get_value("view", "glass", false))
-	board.glass = glass_toggle.button_pressed
 	var preset: String = cfg.get_value("view", "background", "aquarium")
 	var i := PixelSky.PRESET_ORDER.find(preset)
 	if i != -1:
@@ -1361,15 +1376,8 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("view", "grid", board.show_grid)
-	cfg.set_value("view", "glass", board.glass)
 	cfg.set_value("view", "background", sky.preset)
 	cfg.save(LevelData.SETTINGS_PATH)
-
-
-func _on_glass_toggled(on: bool) -> void:
-	board.glass = on
-	board.queue_redraw()
-	_save_settings()
 
 
 func _on_grid_toggled(on: bool) -> void:
@@ -1480,6 +1488,9 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_child(file_actions)
 	# The game menu is off for now (the app starts in the editor).
 	#file_actions.add_child(_button("Game", func(): get_tree().change_scene_to_file("res://scenes/game.tscn"), "Back to the game"))
+	var maps_btn := _button("Maps", open_maps, "The map creator: build the campaign maps")
+	maps_btn.add_theme_color_override("font_color", UITheme.SPECIAL)
+	file_actions.add_child(maps_btn)
 	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
 	file_actions.add_child(_button("Open", open_levels, "Your saved levels   [Ctrl+O]"))
 	var save_b := _button("Save", save_level, "Save this level   [Ctrl+S]")
@@ -1559,12 +1570,6 @@ func _build_right_panel(root: Control) -> void:
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
-	glass_toggle = CheckButton.new()
-	glass_toggle.text = "Frosted glass"
-	glass_toggle.tooltip_text = "A translucent board that blurs the background (only with the grid off, not in free roam)"
-	glass_toggle.focus_mode = Control.FOCUS_NONE
-	glass_toggle.toggled.connect(_on_glass_toggled)
-	view_card.add_child(glass_toggle)
 	view_card.add_child(_label("Background", 14, UITheme.MUTED))
 	bg_option = OptionButton.new()
 	bg_option.focus_mode = Control.FOCUS_NONE
@@ -1836,3 +1841,85 @@ func _button(text: String, cb: Callable, tip := "") -> Button:
 		b.pressed.connect(cb)
 	b.pressed.connect(func(): Sfx.play("50-menu-pick"))
 	return b
+
+
+# ---------------------------------------------------------------- map creator
+
+func _on_won() -> void:
+	won = true
+	if not _map_play.is_empty():
+		_map_win_timer = 1.4  # let the win land, then back to the map
+	else:
+		win_overlay.visible = true
+
+
+func _editor_panels(on: bool) -> void:
+	top_bar.visible = on
+	status_bar.visible = on
+	left_panel.visible = on and mode == Mode.EDIT
+	right_panel.visible = on and mode == Mode.EDIT
+	board.visible = on
+
+
+func open_maps() -> void:
+	if mode == Mode.PLAY:
+		_set_mode(Mode.EDIT)
+	if map_editor == null:
+		map_editor = MapEditor.new()
+		map_editor.host = self
+		board_area.get_parent().add_child(map_editor)
+		board_area.get_parent().move_child(map_editor, board_area.get_index() + 1)
+		map_editor.closed.connect(_on_maps_closed)
+		map_editor.play_level.connect(_on_map_play_level)
+		map_editor.edit_level.connect(_on_map_edit_level)
+	_editor_panels(false)
+	board_area.visible = false
+	map_editor.open()
+
+
+func _on_maps_closed() -> void:
+	_editor_panels(true)
+	board_area.visible = true
+	var preset: String = PixelSky.PRESET_ORDER[maxi(0, bg_option.selected)]
+	sky.set_preset(preset)
+	_layout()
+
+
+## Plays a level from the map creator's test walk, then comes back to the map.
+func _on_map_play_level(path: String, node_id: String) -> void:
+	var lvl := LevelData.load_file(path)
+	if lvl.is_empty():
+		map_editor.level_result(node_id, false)
+		return
+	_map_play = {"level": LevelData.copy(level), "node": node_id}
+	level = lvl
+	_level_changed(false)
+	board.visible = true
+	board_area.visible = true
+	_set_mode(Mode.PLAY)
+
+
+func _return_to_map(won_it: bool) -> void:
+	_map_win_timer = -1.0
+	var back: Dictionary = _map_play
+	_map_play = {}
+	_set_mode(Mode.EDIT)
+	level = back["level"]
+	_level_changed(false)
+	_editor_panels(false)
+	board_area.visible = false
+	map_editor.level_result(str(back["node"]), won_it)
+
+
+## "Edit this level" in the map creator: open it here to change it.
+func _on_map_edit_level(path: String) -> void:
+	var lvl := LevelData.load_file(path)
+	if lvl.is_empty():
+		return
+	_push_undo()
+	level = lvl
+	_editor_panels(true)
+	board_area.visible = true
+	_level_changed()
+	_layout()
+	_toast("Editing “%s”  ·  Save, then Save in Maps to update the map" % level["name"])
