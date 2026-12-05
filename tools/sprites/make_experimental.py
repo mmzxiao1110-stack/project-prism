@@ -913,6 +913,34 @@ def junction24(name, style="A"):
     return img
 
 
+def belt_v4(frame, on):
+    """The conveyor belt (12 grid, facing right): a dark rubber track between
+    two steel rails, tread lines across it and amber arrows on it. Each E,
+    the treads and arrows slide one grid pixel per frame (6 frames)."""
+    if on:
+        o, r, k, t, t2, chev = (96, 104, 122), (182, 192, 210), (124, 132, 150), (36, 38, 48), (56, 59, 72), (255, 192, 64)
+    else:
+        o, r, k, t, t2, chev = (70, 76, 90), (124, 132, 148), (92, 98, 114), (30, 32, 40), (40, 42, 52), (92, 88, 76)
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    for y in range(12):
+        for x in range(12):
+            if (x in (0, 11)) and (y in (0, 11)):
+                continue  # corners cut
+            if x in (0, 11) or y in (0, 11):
+                col = o
+            elif y in (1, 10):
+                col = k if x % 3 == 2 else r   # rails, with rivets
+            else:
+                col = t2 if (x - frame) % 3 == 0 else t
+            img.putpixel((x, y), col + (255,))
+    for y in range(3, 9):
+        off = int(abs(y - 5.5))
+        for x in range(1, 11):
+            if (x - frame - (2 - off)) % 6 == 0:
+                img.putpixel((x, y), chev + (255,))
+    return up12(img)
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -925,8 +953,8 @@ if __name__ == "__main__":
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
     for f in range(6):
-        save(belt_v3(f, False), "belt_off_%d" % f)
-        save(belt_v3(f, True), "belt_on_%d" % f)
+        save(belt_v4(f, False), "belt_off_%d" % f)
+        save(belt_v4(f, True), "belt_on_%d" % f)
     save(small_block(), "small_block")
     # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
     # junction() / junction24() above were tries.

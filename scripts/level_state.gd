@@ -769,6 +769,64 @@ func _run_belts() -> void:
 				_move_piece(i, t)
 			moved[i] = true
 			progress = true
+	# Riders still stuck may be waiting on each other round a loop: a ring of
+	# 3 or more riders, each heading into the next one's cell. The whole ring
+	# moves together, so a full loop keeps turning. (Two riders heading
+	# straight into each other just block.)
+	var stuck := {}
+	for i in riders:
+		if not moved.has(i):
+			stuck[i] = true
+	for start in stuck.keys():
+		if moved.has(start):
+			continue
+		var ring: Array[int] = [start]
+		var cur: int = start
+		var closed := false
+		while true:
+			var to := cell(cur) + DIRS[floor_map[cur]]
+			if not in_bounds(to):
+				break
+			var t := idx(to)
+			if t == start:
+				closed = ring.size() >= 3
+				break
+			if not stuck.has(t) or moved.has(t) or ring.has(t) or not is_belt(t):
+				break
+			ring.append(t)
+			cur = t
+		if closed:
+			_turn_ring(ring)
+			for r in ring:
+				moved[r] = true
+
+
+## Moves every rider in `ring` (cells, each heading into the next) one step
+## along its belt, all at once.
+func _turn_ring(ring: Array[int]) -> void:
+	var saved := []
+	for r in ring:
+		var is_player := cell(r) == player and color_map[r] == EMPTY and hold_map[r] == EMPTY
+		saved.append([r, color_map[r], hold_map[r], id_map[r], is_player])
+		color_map[r] = EMPTY
+		hold_map[r] = EMPTY
+		id_map[r] = EMPTY
+		lock_mask[r] = 0
+		lock_dir[r] = NO_LOCK
+	var new_player := player
+	for item in saved:
+		var to := cell(item[0]) + DIRS[floor_map[item[0]]]
+		if item[4]:
+			new_player = to
+			anim_stage["player"] = _stage
+			continue
+		var t := idx(to)
+		color_map[t] = item[1]
+		hold_map[t] = item[2]
+		id_map[t] = item[3]
+		if item[3] != EMPTY:
+			anim_stage[item[3]] = _stage
+	player = new_player
 
 
 ## Moves the single piece on cell a to cell b (which must be empty).

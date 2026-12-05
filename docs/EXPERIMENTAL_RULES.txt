@@ -62,8 +62,8 @@ Z2  Kill blocks: still only the player can overlap them (only while off).
     (see the end of this file).
 
 
-CONVEYOR BELT  - rounded steel-blue plate with rivets and a chevron
-                 (the old piston style); the chevron glows cyan when on
+CONVEYOR BELT  - a dark rubber track between two riveted steel rails, with
+                 amber arrows (dim when off) that slide along on each E
 ------------------------------------------------------------------------
 B1  A belt is a floor tile with a direction (Q / E in the editor turns it).
     Belts never move (pistons can't push them).
@@ -79,6 +79,9 @@ B6  Each E press: every item, junction and the player on an ON belt moves one ce
     in that belt's direction. Riders don't push anything: a rider only moves
     into a free cell (or a cell a rider ahead of it just left). Every belt
     plays its slide animation.
+B6b Loops keep turning: a ring of 3 or more riders, each heading into the
+    next one's cell (a full loop of belts), all move one step together.
+    Two riders heading straight into each other just block.
 B7  Carried into things: the player carried onto the prism wins, onto a
     live kill block pops.
 B8  Walking on an ON belt in its direction moves you 2 cells per key press.
