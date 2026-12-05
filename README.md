@@ -4,7 +4,7 @@ A dreamy, colour-cycling block puzzle game with a built-in level editor, made wi
 Open the folder in Godot and press F5: it opens on the **main menu**: a big **Play** button (the campaign maps), **Editor** (the level editor, with every developer tool including the map creator) and **Online** (levels made by players) below it, and **Quit** and **Settings** (volume, fullscreen) at the bottom. The menu's background is the map you're on.
 
 ## The game
-- **Main menu:** Play; Editor, Online; Quit, Settings (grey buttons in the blocks' tile style). The editor's **◂ Menu** button (top left) comes back here.
+- **Main menu:** Play; Editor, Online; Quit, Settings (buttons in the black block's tile style). The editor's **◂ Menu** button (top left) comes back here.
 - **Online levels:** levels players made, beat and published. Beat your level in the editor's Play mode, then press **Publish Online** on the *Solved!* screen (like Geometry Dash, you can only publish a level you've beaten; your moves are saved with it as its solution). For now they're stored on this computer (`user://community`, plus any shipped in `levels/community`); **Paste level** adds a level someone shared as JSON text. An online server comes later (`scripts/community.gd`).
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
 - **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** opens the menu (resume, restart, back to the map, title).

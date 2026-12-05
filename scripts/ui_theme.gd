@@ -247,12 +247,12 @@ static func tile_box(outline: Color, frame: Color, inner: Color, light: Color, l
 	return sb
 
 
-## The grey tile button styles: normal, hover / focus, pressed.
+## The menu button styles, coloured like the black block: normal, hover /
+## focus, pressed.
 static func grey_tile(state: String, pad := Vector4(18, 10, 18, 10)) -> StyleBoxTexture:
 	match state:
 		"hover":
-			return tile_box(Color8(78, 78, 86), Color8(206, 206, 214), Color8(164, 164, 172), Color8(226, 226, 232), Color8(244, 244, 248), 4, pad)
+			return tile_box(Color8(30, 30, 36), Color8(104, 104, 114), Color8(70, 70, 78), Color8(132, 132, 142), Color8(160, 160, 170), 4, pad)
 		"pressed":
-			return tile_box(Color8(58, 58, 64), Color8(150, 150, 158), Color8(108, 108, 116), Color8(176, 176, 184), Color8(196, 196, 204), 4, pad)
-	return tile_box(Color8(66, 66, 72), Color8(180, 180, 188), Color8(138, 138, 146), Color8(208, 208, 216), Color8(232, 232, 238), 4, pad)
-
+			return tile_box(Color8(14, 14, 18), Color8(58, 58, 66), Color8(36, 36, 42), Color8(82, 82, 90), Color8(104, 104, 112), 4, pad)
+	return tile_box(Color8(22, 22, 26), Color8(76, 76, 84), Color8(50, 50, 56), Color8(104, 104, 112), Color8(132, 132, 140), 4, pad)
