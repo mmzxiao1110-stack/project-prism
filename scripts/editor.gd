@@ -108,6 +108,7 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
+	Board.load_round_corners()
 	RenderingServer.set_default_clear_color(UITheme.BG)
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = -10
@@ -1899,6 +1900,14 @@ func _build_right_panel(root: Control) -> void:
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
+	var round_toggle := CheckButton.new()
+	round_toggle.text = "Rounded corners"
+	round_toggle.button_pressed = Board.round_corners
+	round_toggle.focus_mode = Control.FOCUS_NONE
+	round_toggle.toggled.connect(func(on: bool):
+		Board.save_round_corners(on)
+		board.queue_redraw())
+	view_card.add_child(round_toggle)
 	view_card.add_child(_label("Background", 14, UITheme.MUTED))
 	bg_option = OptionButton.new()
 	bg_option.focus_mode = Control.FOCUS_NONE

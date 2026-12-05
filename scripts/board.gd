@@ -94,6 +94,46 @@ const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.35       # the teleport block's flash trail
 
 
+## Rounded corners: square blocks are drawn with their 4 corner grid pixels
+## cut off. A setting (Settings, or the editor's Board popup); on by default.
+const ROUND_KEY := ["view", "round_corners"]
+static var round_corners := true
+static var _round_cache := {}
+
+
+static func load_round_corners() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)
+	round_corners = bool(cfg.get_value(ROUND_KEY[0], ROUND_KEY[1], true))
+
+
+static func save_round_corners(on: bool) -> void:
+	round_corners = on
+	var cfg := ConfigFile.new()
+	cfg.load(LevelData.SETTINGS_PATH)
+	cfg.set_value(ROUND_KEY[0], ROUND_KEY[1], on)
+	cfg.save(LevelData.SETTINGS_PATH)
+
+
+## A square block's sprite, with its corners cut off when rounded corners
+## are on.
+static func corners(tex: Texture2D) -> Texture2D:
+	if not round_corners or tex == null:
+		return tex
+	if not _round_cache.has(tex):
+		var img := tex.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width()
+		var c := w / 12  # one grid pixel
+		for cx in [0, w - c]:
+			for cy in [0, w - c]:
+				img.fill_rect(Rect2i(cx, cy, c, c), Color(0, 0, 0, 0))
+		_round_cache[tex] = ImageTexture.create_from_image(img)
+	return _round_cache[tex]
+
+
 ## The sprite for a block / item code in color_map (experimental ones too).
 static func piece_tex(code: int) -> Texture2D:
 	match code:
@@ -449,7 +489,7 @@ func _draw() -> void:
 			var coloured := col >= LevelState.RED and col <= LevelState.ORANGE
 			# Coloured blocks are dark (off) until a power block powers their blob.
 			var shade := OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE
-			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
+			draw_texture_rect(corners(tex), Rect2(center - size * 0.5, size), false, shade)
 	_draw_links()
 	_draw_beams()
 	_draw_chain_glow()
@@ -675,7 +715,7 @@ func _draw_floor() -> void:
 			continue
 		var pos := _cell_px(state.cell(i))
 		if f == LevelState.FLOOR_TOGGLE:
-			draw_texture(TOGGLE_OFF_TEX, pos)
+			draw_texture(corners(TOGGLE_OFF_TEX), pos)
 			continue
 		var on := state.belt_on(i)
 		var tex: Texture2D = (BELT_ON_TEX if on else BELT_OFF_TEX)[frame if on else 0]
@@ -692,16 +732,16 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	var col := state.color_map[i]
 	var rect := Rect2(center - size * 0.5, size)
 	if col == LevelState.POWER:
-		draw_texture_rect(POWER_LINKED_ON_TEX if state.power_pulsing(i) else POWER_LINKED_TEX, rect, false)
+		draw_texture_rect(corners(POWER_LINKED_ON_TEX if state.power_pulsing(i) else POWER_LINKED_TEX), rect, false)
 		return
 	if col == LevelState.SENSOR:
 		var d := state.sensor_dir(i)
 		if d == LevelState.EMPTY:
-			draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
+			draw_texture_rect(corners(SENSOR_IDLE_TEX), rect, false)
 			return
 		var p := state.idx(state.cell(i) + LevelState.DIRS[d ^ 1])
 		var lit := state.power_pulsing(p)
-		draw_texture_rect((SENSOR_LIT_TEX if lit else SENSOR_TEX)[d], rect, false)
+		draw_texture_rect(corners((SENSOR_LIT_TEX if lit else SENSOR_TEX)[d]), rect, false)
 		return
 	var phase := float(id) * 1.7
 	if col == LevelState.BALL or LevelState.is_key(col) or LevelState.is_coin(col):
@@ -710,7 +750,8 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		var up := GRID_PX if sin(_time * 3.0 + phase) > 0.0 else 0
 		draw_texture_rect(piece_tex(col), Rect2(center - size * 0.5 - Vector2(0, up), size), false)
 		return
-	draw_texture_rect(piece_tex(col), rect, false)
+	var t := piece_tex(col)
+	draw_texture_rect(corners(t) if col != LevelState.SPIKE else t, rect, false)
 
 
 ## Gold sparkles where a door opened, a key was used or a coin collected.
