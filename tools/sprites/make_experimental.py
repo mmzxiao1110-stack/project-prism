@@ -803,22 +803,51 @@ HOLD_ROWS = [
 ]
 
 
-def junction(name):
-    a, b, c, w = HOLDS[name]
+def junction(name, style="A"):
+    """A metallic junction on the 12 grid. Style A: symmetric (a bright rim
+    all the way round, glints in its 4 corners). Style B: a bevel lit from
+    the top left. Both: a recessed, glowing middle square."""
+    a0, b0, c0, w = HOLDS[name]
+    base = mix(c0, (255, 255, 255), 0.18)[:3]
+    out = shade(c0, 0.5)[:3]
+    rim = mix(c0, (255, 255, 255), 0.7)[:3]
+    dark = shade(c0, 0.72)[:3]
+    white = (255, 255, 255)
     img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
     for y, row in enumerate(HOLD_ROWS):
         for x, ch in enumerate(row):
             if ch == ".":
                 continue
-            if ch == "w":
-                col = w
-                if isinstance(w[0], tuple):  # wild: a colour per quarter
-                    col = w[(1 if x >= 6 else 0) + (2 if y >= 6 else 0)]
-                ring = x in (4, 7) or y in (4, 7)
-                col = shade(col, 0.82)[:3] if ring else mix(col, (255, 255, 255), 0.25)[:3]
+            if ch == "a":
+                col = out
+            elif ch == "b":
+                if style == "A":
+                    col = rim
+                else:
+                    col = rim if (x <= 2 or y <= 2) and not (x >= 9 or y >= 9) else dark
+                    if (x == 2 and y == 9) or (x == 9 and y == 2):
+                        col = base
+            elif ch == "c":
+                col = base
             else:
-                col = {"a": a, "b": b, "c": c}[ch]
+                wc = w
+                if isinstance(w[0], tuple):
+                    wc = w[(1 if x >= 6 else 0) + (2 if y >= 6 else 0)]
+                ring = x in (4, 7) or y in (4, 7)
+                if ring:
+                    if style == "A":
+                        col = shade(wc, 0.62)[:3]
+                    else:
+                        col = shade(wc, 0.55)[:3] if (x == 4 or y == 4) and not (x == 7 or y == 7) else mix(wc, white, 0.35)[:3]
+                else:
+                    col = mix(wc, white, 0.45)[:3]
             img.putpixel((x, y), col + (255,))
+    if style == "A":
+        for xy in ((2, 2), (9, 2), (2, 9), (9, 9)):
+            img.putpixel(xy, white + (255,))
+    else:
+        for xy in ((2, 2), (3, 2), (2, 3)):
+            img.putpixel(xy, white + (255,))
     return up12(img)
 
 
