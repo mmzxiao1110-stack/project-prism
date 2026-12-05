@@ -35,7 +35,7 @@ Press **Maps** in the editor's top bar.
 - Top bar: switch, add, delete and reorder maps, Undo / Redo (Ctrl+Z / Y) and **Save** (Ctrl+S). Maps also **save themselves** a second after every change, when you leave Maps and when you quit, with a copy in your user folder (`user://maps.json`) so nothing is lost even in an exported build. Saving copies each chosen level into `levels/campaign/<map id>/` so the game ships with it; save the map again after changing a level to update the copy.
 
 ## The editor
-- **Left panel:** your brushes: the player start, the prism, grey, red and blue blocks, power, null and black blocks, black, red, blue and wild holds, the piston, select and the eraser. Left-click or drag to paint; right-click or drag to erase.
+- **Tools** (left): the player start, the prism, grey/red/blue/power/null/black/kill blocks (with the kill block's ⚙), black/red/blue/wild holds, the piston, and **Edit** (select and eraser). Left-click or drag to paint; right-click or drag to erase. The bar's own buttons move it to **one row along the bottom** (and back) and **minimize** it: it slides off screen and comes back while your mouse is at that edge. Both choices are remembered.
 - **Right panel:**
   - **Board:** width 4 to 24, height 3 to 14, and the **Free roam** toggle.
   - **View:** grid on/off and the background preset. With the grid off, the board sits on frosted glass (a translucent panel that blurs the background; not in free roam). There's no outline around the board.
@@ -43,7 +43,7 @@ Press **Maps** in the editor's top bar.
 - **Play** (Tab) tests the level with the real rules. All the UI hides and the level is framed like the real game: the longer side has exactly 2 empty cells to the screen edge, and you can't pan or zoom. Esc brings you back to exactly what you built.
 - Your work is autosaved, and the last level you had open comes back when you relaunch.
 - **Open** shows your levels in **folders**: make folders (and folders inside folders), rename or delete them, move a level to another folder with *Move to…*, and *Save here* to save into the folder you're looking at. **Save** (Ctrl+S) saves into the folder the level came from.
-- **Copy JSON** (top bar) copies the level as JSON text; **Export JSON** saves it as a `.json` file anywhere on your computer. *Paste level* in Open loads JSON from the clipboard.
+- **Keys** (top bar) lists every shortcut. **Copy JSON** (top bar) copies the level as JSON text; **Export JSON** saves it as a `.json` file anywhere on your computer. *Paste level* in Open loads JSON from the clipboard.
 - **Open → Puzzles** lists the puzzles that ship with the game (`levels/`). If a level has a known solution, play mode shows a **Show solution** button that plays it out step by step. Editing a level removes its stored solution, since the solution may no longer work.
 
 ### Shortcuts
