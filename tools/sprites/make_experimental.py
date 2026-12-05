@@ -576,7 +576,7 @@ def belt_v3(frame, on):
     """The conveyor belt on the 12 grid: a steel plate (old piston style) with
     rivets and a chevron that slides 1 grid pixel per frame."""
     if on:   # brushed steel: lit rim, lighter top half, darker bottom half
-        o, l, b, sh = (176, 196, 226), (232, 240, 252), (138, 160, 194), (84, 102, 136)
+        o, l, b, sh = (176, 196, 226), (214, 226, 242), (138, 160, 194), (84, 102, 136)
         b2 = (116, 138, 172)
     else:    # the same plate, much darker
         o, l, b, sh = (92, 104, 130), (128, 142, 168), (70, 82, 106), (44, 52, 70)
@@ -603,8 +603,8 @@ def belt_v3(frame, on):
                 col = b2 if (ch == "b" and y >= 6) else pal[ch]
                 img.putpixel((x, y), col + (255,))
     # a metal glint along the top edge
-    img.putpixel((2, 1), (255, 255, 255, 255) if on else l + (255,))
-    img.putpixel((3, 1), (255, 255, 255, 255) if on else l + (255,))
+    img.putpixel((2, 1), (236, 242, 250, 255) if on else l + (255,))
+    img.putpixel((3, 1), (236, 242, 250, 255) if on else l + (255,))
     for (x, y) in ((2, 2), (9, 2), (2, 9), (9, 9)):
         img.putpixel((x, y), o + (255,))
     chev = (28, 84, 190) if on else (40, 48, 68)
