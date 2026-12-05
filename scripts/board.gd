@@ -750,7 +750,7 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 
 
 ## A null block's indicators: on each side where it's nulling something, a
-## light strip 1 x 4 grid pixels along that edge,
+## light strip 1 x 6 grid pixels along that edge,
 ## coloured by what it touches: red, blue, green, purple (a toggle block
 ## that's off) or metal (a conveyor belt).
 const NULL_MARK := {
@@ -785,10 +785,10 @@ func _draw_null_marks(i: int, center: Vector2, size: Vector2) -> void:
 		if kind == "":
 			continue
 		# Cells for the right side, turned to side d.
-		for k in 4:
+		for k in 6:
 			for part in [[10, 1]]:
 				var x: int = part[0]
-				var y: int = 4 + k
+				var y: int = 3 + k
 				var p := Vector2i(x, y)
 				match d:
 					1:
