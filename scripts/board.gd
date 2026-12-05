@@ -424,6 +424,8 @@ func _draw() -> void:
 			# Coloured blocks are dark (off) until a power block powers their blob.
 			var shade := OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE
 			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
+			if col == LevelState.NULL_BLOCK:
+				_draw_null_marks(i, center, size)
 	_draw_links()
 	_draw_chain_glow()
 	_draw_puffs()
@@ -745,3 +747,54 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 					img.set_pixel(x, y, Color(1, 1, 1, 1))
 		_white_cache[tex] = ImageTexture.create_from_image(img)
 	return _white_cache[tex]
+
+
+## A null block's indicators, like the sensor's: on each side where it's
+## nulling something, a 2 x 2 mark and a lighter 1 x 2 strip on the outside,
+## coloured by what it touches: red, blue, green, purple (a toggle block
+## that's off) or metal (a conveyor belt).
+const NULL_MARK := {
+	"red": [Color8(220, 50, 60), Color8(255, 140, 140)],
+	"blue": [Color8(60, 110, 220), Color8(140, 180, 255)],
+	"green": [Color8(70, 190, 80), Color8(160, 240, 160)],
+	"purple": [Color8(130, 80, 190), Color8(190, 150, 240)],
+	"metal": [Color8(140, 132, 176), Color8(214, 210, 232)],
+}
+
+
+func _draw_null_marks(i: int, center: Vector2, size: Vector2) -> void:
+	var g := size.x / 12.0
+	var top_left := center - size * 0.5
+	for d in 4:
+		var nb := state.cell(i) + LevelState.DIRS[d]
+		if not state.in_bounds(nb):
+			continue
+		var j := state.idx(nb)
+		var c := state.color_map[j]
+		var kind := ""
+		if c == LevelState.RED:
+			kind = "red"
+		elif c == LevelState.BLUE:
+			kind = "blue"
+		elif c == LevelState.TOGGLE:
+			kind = "green"
+		elif state.floor_map[j] == LevelState.FLOOR_TOGGLE and c == LevelState.EMPTY:
+			kind = "purple"
+		elif state.is_belt(j) and state.belt_on(j):
+			kind = "metal"
+		if kind == "":
+			continue
+		# Cells for the right side, turned to side d.
+		for k in 2:
+			for part in [[8, 0], [9, 0], [10, 1]]:
+				var x: int = part[0]
+				var y: int = 5 + k
+				var p := Vector2i(x, y)
+				match d:
+					1:
+						p = Vector2i(11 - x, y)
+					2:
+						p = Vector2i(y, x)
+					3:
+						p = Vector2i(y, 11 - x)
+				draw_rect(Rect2(top_left + Vector2(p) * g, Vector2(g, g)), NULL_MARK[kind][part[1]])
