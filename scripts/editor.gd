@@ -783,6 +783,16 @@ func _apply_tool(world: Vector2i) -> bool:
 	return true
 
 
+## Is this tool a square block (its corners get rounded)?
+static func _rounds(t: Dictionary) -> bool:
+	var c := int(t["color"])
+	if t["kind"] == "floor":
+		return c == LevelState.FLOOR_TOGGLE
+	if t["kind"] != "block":
+		return false
+	return c != LevelState.KILL and c != LevelState.SPIKE and not _is_item_code(c)
+
+
 static func _is_item_code(v: int) -> bool:
 	return v == LevelState.BALL or LevelState.is_key(v) or LevelState.is_coin(v)
 
@@ -887,6 +897,10 @@ func _rebuild_tools() -> void:
 		"name": "%s coin (collect every %s coin to open %s coin doors)" % [cname, cname.to_lower(), cname.to_lower()],
 		"key": "Q / E colour", "tex": Board.COIN_TEX[ic]})
 
+	# Square blocks' icons follow the Rounded corners setting, like the board.
+	for t in tools:
+		if _rounds(t):
+			t["tex"] = Board.corners(t["tex"])
 	_clear(tool_grid_root)
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
@@ -1906,6 +1920,7 @@ func _build_right_panel(root: Control) -> void:
 	round_toggle.focus_mode = Control.FOCUS_NONE
 	round_toggle.toggled.connect(func(on: bool):
 		Board.save_round_corners(on)
+		_rebuild_tools()
 		board.queue_redraw())
 	view_card.add_child(round_toggle)
 	view_card.add_child(_label("Background", 14, UITheme.MUTED))

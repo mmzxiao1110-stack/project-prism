@@ -780,13 +780,8 @@ if __name__ == "__main__":
     save(toggle_off_v2(), "toggle_off")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):
         save(n_block(kind), name)
-    cat = grid12(CAT12, CAT_PAL)
-    cat.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(OUT, "..", "player_body.png"))
-    icon = cat.copy()
-    for ex in (3, 8):
-        for y in (5, 6):
-            for dx in (0, 1):
-                for dy in (0, 1):
-                    icon.putpixel((ex * 2 + dx, y * 2 + dy), (29, 27, 38, 255))
-    icon.resize((N * 4, N * 4), Image.NEAREST).save(os.path.join(OUT, "..", "ui", "icon_player.png"))
+    # The player: assets/player_cat.png (12 x 13, your drawing), at 8x.
+    cat = Image.open(os.path.join(OUT, "..", "player_cat.png")).convert("RGBA")
+    cat.resize((96, 104), Image.NEAREST).save(os.path.join(OUT, "..", "player_body.png"))
+    cat.resize((96, 104), Image.NEAREST).save(os.path.join(OUT, "..", "ui", "icon_player.png"))
     print("done")

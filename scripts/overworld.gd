@@ -314,9 +314,7 @@ func _draw_slime() -> void:
 	var hop := -18.0 * sin(t * PI) if t < 1.0 else 2.0 * sin(_time * 3.0)
 	var size := CELL * 0.5
 	var body := Rect2(pos - Vector2(size * 0.5, size * 0.78) + Vector2(0, hop), Vector2(size, size))
-	draw_texture_rect(Board.TEX_PLAYER, body, false)
-	# Eyes, as the board draws them (1 x 2 grid pixels), looking the way you go.
-	var px := size / 12.0
-	var look := Vector2(_face) * px
-	for ex in [3, 8]:
-		draw_rect(Rect2(body.position + Vector2(ex * px, 5 * px) + look, Vector2(px, 2 * px)), Board.EYE_COLOR)
+	var tex := Board.cat_tex(_face, false, false)
+	body.size.y = size * tex.get_height() / float(tex.get_width())
+	body.position.y -= body.size.y - size
+	draw_texture_rect(tex, body, false)
