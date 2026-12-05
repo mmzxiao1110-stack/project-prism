@@ -851,6 +851,59 @@ def junction(name, style="A"):
     return up12(img)
 
 
+def junction24(name, style="A"):
+    """The metallic junction on the 24 grid (same idea as junction(), with
+    finer steps): 20 x 20 inside a 2-pixel border, corners cut."""
+    a0, b0, c0, w = HOLDS[name]
+    base = mix(c0, (255, 255, 255), 0.18)[:3]
+    out = shade(c0, 0.5)[:3]
+    rim = mix(c0, (255, 255, 255), 0.7)[:3]
+    rim2 = mix(c0, (255, 255, 255), 0.4)[:3]
+    dark = shade(c0, 0.72)[:3]
+    dark2 = shade(c0, 0.86)[:3]
+    white = (255, 255, 255)
+    img = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
+    for y in range(2, 22):
+        for x in range(2, 22):
+            if (x in (2, 21)) and (y in (2, 21)):
+                continue  # corners cut
+            d = min(x - 2, 21 - x, y - 2, 21 - y)  # rings from the outside in
+            if d == 0:
+                col = out
+            elif d in (1, 2):
+                if style == "A":
+                    col = rim if d == 1 else rim2
+                else:
+                    lit = (x - 2 == d or y - 2 == d) and not (21 - x == d or 21 - y == d)
+                    col = (rim if d == 1 else rim2) if lit else (dark if d == 1 else dark2)
+            elif d < 6:
+                col = base
+            else:
+                wc = w
+                if isinstance(w[0], tuple):
+                    wc = w[(1 if x >= 12 else 0) + (2 if y >= 12 else 0)]
+                if d == 6:
+                    if style == "A":
+                        col = shade(wc, 0.6)[:3]
+                    else:
+                        top_left = (x - 2 == d or y - 2 == d) and not (21 - x == d or 21 - y == d)
+                        col = shade(wc, 0.55)[:3] if top_left else mix(wc, white, 0.4)[:3]
+                elif d == 7:
+                    col = shade(wc, 0.85)[:3] if style == "A" else wc
+                elif d == 8:
+                    col = mix(wc, white, 0.4)[:3]
+                else:
+                    col = mix(wc, white, 0.7)[:3]
+            img.putpixel((x, y), col + (255,))
+    if style == "A":
+        for (x, y) in ((3, 3), (4, 3), (3, 4), (20, 3), (19, 3), (20, 4), (3, 20), (4, 20), (3, 19), (20, 20), (19, 20), (20, 19)):
+            img.putpixel((x, y), white + (255,))
+    else:
+        for (x, y) in ((3, 3), (4, 3), (5, 3), (3, 4), (3, 5), (4, 4)):
+            img.putpixel((x, y), white + (255,))
+    return img
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
