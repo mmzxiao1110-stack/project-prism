@@ -112,7 +112,8 @@ T1  When it's pushed one cell (by the player, a block or a piston), it keeps
     item, junction, piston, piston head, the player, a conveyor belt) or the
     board ends. Belts and purple (off) toggle blocks stop it too.
 T2  Zero momentum: it never pushes what it stops against.
-T3  It zooms instantly, with a bright streak and a flash.
+T3  It zooms instantly, leaving white afterimages of itself along the way
+    (a dash) that fade out fast.
 T4  Sensors whose watched cell it zooms through fire (S5).
 T5  Sticks to nothing (so pistons can push it, never pull it).
 T6  Burns on a live kill block.
