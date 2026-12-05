@@ -674,7 +674,8 @@ func _draw_floor() -> void:
 			draw_texture(TOGGLE_OFF_TEX, pos)
 			continue
 		var on := state.belt_on(i)
-		var tex: Texture2D = (BELT_ON_TEX if on else BELT_OFF_TEX)[frame if on else 0]
+		var f2 := frame if state.belt_running(i) else 0   # a paused belt's arrows stay still
+		var tex: Texture2D = (BELT_ON_TEX if on else BELT_OFF_TEX)[f2 if on else 0]
 		var centre := pos + Vector2(TILE, TILE) * 0.5
 		var angle: float = [0.0, PI, PI * 0.5, -PI * 0.5][f]
 		draw_set_transform(centre, angle, Vector2.ONE)
@@ -689,6 +690,12 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	var rect := Rect2(center - size * 0.5, size)
 	if col == LevelState.POWER:
 		draw_texture_rect(POWER_LINKED_ON_TEX if state.power_pulsing(i) else POWER_LINKED_TEX, rect, false)
+		return
+	if LevelState.is_belt_block(col):
+		# An off belt, standing up as a pushable block.
+		draw_set_transform(center, [0.0, PI, PI * 0.5, -PI * 0.5][col - LevelState.BELT_BLOCK], Vector2.ONE)
+		draw_texture_rect(BELT_OFF_TEX[0], Rect2(-size * 0.5, size), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	if col == LevelState.SENSOR:
 		var d := state.sensor_dir(i)
