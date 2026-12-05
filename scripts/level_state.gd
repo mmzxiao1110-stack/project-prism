@@ -82,6 +82,7 @@ var _kill_on := PackedByteArray()
 var _burn_movers := {}   # pieces that burn instead of moving (they moved into a live kill block)
 var _burn_targets := {}  # pieces a live kill block moves into, burned before the move
 var _kill_player := false
+var _by_piston := false  # the move being worked out is a piston's (push or pull)
 var color_map := PackedInt32Array()
 var hold_map := PackedInt32Array()
 var piston_map := PackedInt32Array()
@@ -336,6 +337,7 @@ func interact() -> void:
 ## or the board edge.
 func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 	_reset_contest()
+	_by_piston = false
 	var group: Array[int] = [start if start == PLAYER else anchor(start)]
 	var k := 0
 	while k < group.size():
@@ -462,11 +464,13 @@ func _reset_contest() -> void:
 
 ## Piece `a` is about to move into the cell of piece `o`. While a kill block is
 ## on, that's a contest: whichever of them isn't the kill block burns, if the
-## level's burn list says so. Otherwise it's an ordinary push.
+## burn table says so. A kill block a piston drives into a piece burns it even
+## while the kill block is off. Otherwise it's an ordinary push.
 func _contest(a: int, o: int) -> int:
 	if kill_live(o) and burns_piece(a):
 		return CONTEST_BURN_MOVER
-	if kill_live(a) and burns_piece(o):
+	# A kill block a piston drives into a piece burns it even while it's off.
+	if color_map[a] == KILL and (kill_live(a) or _by_piston) and burns_piece(o):
 		return CONTEST_BURN_TARGET
 	return CONTEST_NONE
 
@@ -929,6 +933,7 @@ func _pieces_stick(a: int, b: int) -> bool:
 ## immovable chained grey block.
 func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 	_reset_contest()
+	_by_piston = true
 	var group: Array[int] = [anchor(start)]
 	if cell(start) == player:
 		group.append(PLAYER)  # the player standing on a kill block the head moves into
@@ -991,6 +996,7 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 ## sticky clusters like this on retraction. Empty if any piece in it can't move.
 func _cluster(start: int, skip: int) -> Array[int]:
 	_reset_contest()
+	_by_piston = true
 	var group: Array[int] = [anchor(start)]
 	var k := 0
 	while k < group.size():
