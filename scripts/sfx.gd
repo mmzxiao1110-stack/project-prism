@@ -1,7 +1,8 @@
 class_name Sfx
 extends Node
 ## Sound effects, repurposed from Tesella Zero-G, snappy version (assets/sfx).
-## The combo sounds (combo 1-7, combo-end jingles) are left out.
+## The combo sounds (combo 1-7, combo-end jingles) are left out, and the
+## all-clear (reaching the prism) is the original Tesella one.
 ##
 ## major/ is every sound in A major; minor/ has the musical ones again in a
 ## minor key. Farewell (the sad map) plays the minor versions; everything
