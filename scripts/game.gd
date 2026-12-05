@@ -349,6 +349,8 @@ func _level_key(k: InputEventKey) -> void:
 	if won:
 		return
 	var d := _dir_of(k)
+	if d != Vector2i.ZERO and state.dead:
+		return  # popped: only undo (Z) or restart (R)
 	if d != Vector2i.ZERO:
 		var ahead := state.player + d
 		var pushing := state.in_bounds(ahead) and state.occupied(state.idx(ahead))
@@ -359,7 +361,7 @@ func _level_key(k: InputEventKey) -> void:
 		return
 	match k.keycode:
 		KEY_E, KEY_SPACE:
-			if not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:
+			if not k.echo and not state.dead and _game_time - _last_interact >= INTERACT_COOLDOWN:
 				_last_interact = _game_time
 				_act(func():
 					state.interact()

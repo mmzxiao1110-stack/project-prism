@@ -24,6 +24,25 @@ const BLOCK_TEX := {
 	LevelState.NULL_BLOCK: preload("res://assets/blocks/null_off.png"),
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
+## Kill block: black diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
+## pixel 2 x 2 art pixels), sliding right. Drawn faint while it's off.
+const KILL_FPS := 6.0
+const KILL_OFF_ALPHA := 0.3
+static var _kill_frames: Array[Texture2D] = []
+
+
+static func kill_tex(frame: int) -> Texture2D:
+	if _kill_frames.is_empty():
+		for k in 4:
+			var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+			img.fill(Color(0, 0, 0, 0))
+			for y in 12:
+				for x in 12:
+					if posmod(x - k + y, 4) < 2:
+						img.set_pixel(x, y, Color(0, 0, 0, 1))
+			img.resize(TILE, TILE, Image.INTERPOLATE_NEAREST)
+			_kill_frames.append(ImageTexture.create_from_image(img))
+	return _kill_frames[posmod(frame, 4)]
 const NULL_ON_TEX := preload("res://assets/blocks/null_on.png")
 ## The Prism: 12-frame glass animations, dark and lit (96 px frames).
 const PRISM_DARK := preload("res://assets/blocks/prism_dark.png")
@@ -101,6 +120,8 @@ var _time := 0.0
 var _blink := 0.0
 var _next_blink := 2.5
 var _win_glow := 0.0
+var _puffs: Array = []      # [centre, age] for each piece that just burned
+var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -131,6 +152,9 @@ func set_state(s: LevelState, snap := true) -> void:
 
 ## Call after every logical change so colour changes "pop".
 func on_state_changed(moved: bool) -> void:
+	for c in state.burned_cells:
+		_puffs.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
+	state.burned_cells.clear()
 	var colors := _colors_by_id()
 	for i in colors.size():
 		if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
@@ -237,6 +261,13 @@ func _process(delta: float) -> void:
 		_blink = 0.13
 		_next_blink = randf_range(2.0, 4.5)
 	_blink = maxf(0.0, _blink - delta)
+	for p in _puffs:
+		p[1] += delta
+	_puffs = _puffs.filter(func(p): return p[1] < PUFF_TIME)
+	if state.dead:
+		_dead_t = 0.0 if _dead_t < 0.0 else _dead_t + delta
+	else:
+		_dead_t = -1.0
 	_update_glass()
 	queue_redraw()
 
@@ -301,6 +332,12 @@ func _draw() -> void:
 			var size := Vector2(TILE, TILE) * s
 			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
 			var col := state.color_map[i]
+			if col == LevelState.KILL:
+				var frame := int(_time * KILL_FPS)
+				var live := state.kill_live(i)
+				draw_texture_rect(kill_tex(frame), Rect2(center - size * 0.5, size), false,
+					Color.WHITE if live else Color(1, 1, 1, KILL_OFF_ALPHA))
+				continue
 			var tex: Texture2D = BLOCK_TEX[col]
 			if state.lamp_lit(i):
 				tex = LAMP_ON_TEX if col == LevelState.POWER else NULL_ON_TEX
@@ -311,8 +348,12 @@ func _draw() -> void:
 	_draw_links()
 	_draw_beams()
 	_draw_chain_glow()
+	_draw_puffs()
 	if state.has_player():
-		_draw_player()
+		if state.dead:
+			_draw_pop()
+		else:
+			_draw_player()
 		_draw_prism_over()
 	if edit_mode:
 		_draw_selection()
@@ -460,6 +501,40 @@ func _draw_hover() -> void:
 	var col := Color("e88fb4") if hover_erase else Color("f2e8d2")
 	col.a = 0.6 + 0.3 * sin(_time * 6.0)
 	draw_rect(r.grow(ART_PX), col, false, ART_PX)
+
+
+const PUFF_TIME := 0.45
+const POP_TIME := 0.5
+
+
+## Pixel bits flying out of a piece that burned on a kill block.
+func _draw_puffs() -> void:
+	for p in _puffs:
+		var t: float = p[1] / PUFF_TIME
+		var centre: Vector2 = p[0]
+		for k in 8:
+			var ang := k * TAU / 8.0 + 0.4
+			var dist := TILE * (0.15 + 0.5 * t)
+			var sz := ART_PX * 3.0 * (1.0 - t)
+			var pos := centre + Vector2(cos(ang), sin(ang)) * dist
+			draw_rect(Rect2(pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0.1, 0.1, 0.12, 1.0 - t))
+
+
+## The player popping: a white burst of pixels where they stood.
+func _draw_pop() -> void:
+	var t := clampf(_dead_t / POP_TIME, 0.0, 1.0)
+	if t >= 1.0:
+		return
+	var centre := _vis_player + Vector2(TILE, TILE) * 0.5
+	var sq := ART_PX * 3.0 * (1.0 - t)
+	for k in 10:
+		var ang := k * TAU / 10.0
+		var dist := TILE * (0.1 + 0.55 * t)
+		var pos := centre + Vector2(cos(ang), sin(ang)) * dist
+		draw_rect(Rect2(pos - Vector2(sq, sq) * 0.5, Vector2(sq, sq)), Color(1, 1, 1, 1.0 - t))
+	if t < 0.25:
+		var r := TILE * 0.3 * (1.0 - t * 4.0)
+		draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.9))
 
 
 func _draw_player() -> void:

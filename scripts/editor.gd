@@ -772,6 +772,8 @@ func _rebuild_tools() -> void:
 		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK]})
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
 		"tex": Board.BLOCK_TEX[LevelState.BLACK]})
+	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (pops you while it's on; ⚙ sets what it burns)",
+		"key": "K", "tex": _kill_icon()})
 	for c in n + 1:
 		tools.append({"kind": "hold", "color": c, "name": "%s hold" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
@@ -799,6 +801,8 @@ func _rebuild_tools() -> void:
 		for i in tools.size():
 			if tools[i]["kind"] == sec[1]:
 				grid.add_child(_tool_button(tools[i], group))
+		if sec[1] == "block":
+			grid.add_child(_burns_button())
 	# Keep the same tool selected when the palette changes, if it still exists.
 	_select_tool(1)
 	_select_tool_by(prev_kind, prev_color)
@@ -1030,7 +1034,8 @@ func _walk_step(to: Vector2i) -> Vector2i:
 			break
 		for d in LevelState.DIRS:
 			var n: Vector2i = c + d
-			if s.in_bounds(n) and not prev.has(n) and (not s.occupied(s.idx(n)) or s.hold_map[s.idx(n)] == LevelState.PRISM):
+			if s.in_bounds(n) and not prev.has(n) and (not s.occupied(s.idx(n)) or s.hold_map[s.idx(n)] == LevelState.PRISM
+					or (s.color_map[s.idx(n)] == LevelState.KILL and not s.kill_live(s.idx(n)))):
 				prev[n] = c
 				q.append(n)
 	if not prev.has(to):
@@ -1155,6 +1160,8 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 			_select_tool_by("block", LevelState.NULL_BLOCK)
 		KEY_B:
 			_select_tool_by("block", LevelState.BLACK)
+		KEY_K:
+			_select_tool_by("block", LevelState.KILL)
 		KEY_O:
 			_select_tool_by("prism", -1)
 		KEY_Q:
@@ -1201,20 +1208,20 @@ func _handle_play_key(k: InputEventKey) -> bool:
 			if not k.echo:
 				play_restart()
 		KEY_W, KEY_UP:
-			if not won:
+			if not won and not play_state.dead:
 				_play_move(Vector2i.UP)
 		KEY_S, KEY_DOWN:
-			if not won:
+			if not won and not play_state.dead:
 				_play_move(Vector2i.DOWN)
 		KEY_A, KEY_LEFT:
-			if not won:
+			if not won and not play_state.dead:
 				_play_move(Vector2i.LEFT)
 		KEY_D, KEY_RIGHT:
-			if not won:
+			if not won and not play_state.dead:
 				_play_move(Vector2i.RIGHT)
 		KEY_E, KEY_SPACE:
 			# At most 4 presses a second: extra presses inside the cooldown are ignored.
-			if not won and not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:
+			if not won and not play_state.dead and not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:
 				_last_interact = _game_time
 				_play_interact()
 		_:
@@ -1747,7 +1754,7 @@ func _build_right_panel(root: Control) -> void:
 
 	# Shortcuts
 	var keys_card := _card(col, "SHORTCUTS")
-	var keys := _label("P  player\nS  select\nX  eraser\n1–3  blocks\nShift+1–3  holds\nH  wild hold\nI  piston\nN  power block\nM  null block\nB  black block\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
+	var keys := _label("P  player\nS  select\nX  eraser\n1–3  blocks\nShift+1–3  holds\nH  wild hold\nI  piston\nN  power block\nM  null block\nB  black block\nK  kill block\nO  prism\nQ / E  rotate\nCtrl+C / V  copy / paste\nWheel  zoom\nMiddle-drag  pan\nF  fit\n[ ]  cycle tools\nTab  play\nG  grid", 16, UITheme.MUTED)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	keys.custom_minimum_size.x = 200
 	keys_card.add_child(keys)
@@ -2089,3 +2096,79 @@ func _on_map_edit_level(path: String) -> void:
 	_level_changed()
 	_layout()
 	_toast("Editing “%s”  ·  Save, then Save in Maps to update the map" % level["name"])
+
+
+# ---------------------------------------------------------------- kill blocks
+
+## Tool icon: the kill block's stripes on a light tile so they show on a button.
+func _kill_icon() -> Texture2D:
+	var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.72, 0.7, 0.78))
+	for y in 12:
+		for x in 12:
+			if posmod(x + y, 4) < 2:
+				img.set_pixel(x, y, Color(0, 0, 0))
+	img.resize(96, 96, Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(img)
+
+
+var _burns_popup: PopupPanel
+var _burns_checks := {}
+
+## The small ⚙ button next to the kill block: which pieces a live kill block burns.
+func _burns_button() -> Button:
+	var b := Button.new()
+	b.text = "⚙"
+	b.tooltip_text = "Kill block: choose what it burns (this level)"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(40, 40)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func():
+		_build_burns_popup()
+		_refresh_burns_popup()
+		_burns_popup.popup(Rect2i(Vector2i(b.global_position + Vector2(b.size.x + 8, 0)), Vector2i(260, 0))))
+	return b
+
+
+func _build_burns_popup() -> void:
+	if _burns_popup:
+		return
+	_burns_popup = PopupPanel.new()
+	_burns_popup.theme = UITheme.build()  # pop-ups are their own window: give them the pixel look
+	_burns_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 12, UITheme.BORDER, 1, Vector4(16, 14, 16, 14)))
+	add_child(_burns_popup)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	_burns_popup.add_child(col)
+	col.add_child(_section_label("KILL BLOCK BURNS"))
+	col.add_child(_hint("A live kill block burns these when they'd share its cell. Unticked pieces push or get pushed instead. The player always pops."))
+	var names := {"red": "Red blocks", "blue": "Blue blocks", "grey": "Grey blocks", "black": "Black blocks",
+		"power": "Power blocks", "null": "Null blocks", "kill": "Kill blocks", "piston": "Pistons",
+		"hold": "Holds", "prism": "The prism"}
+	for kind in LevelState.BURN_KINDS:
+		var c := CheckButton.new()
+		c.text = names[kind]
+		c.focus_mode = Control.FOCUS_NONE
+		c.toggled.connect(_on_burn_toggled.bind(kind))
+		col.add_child(c)
+		_burns_checks[kind] = c
+	col.add_child(_button("Reset to default", func():
+		_push_undo()
+		level.erase("kill_burns")
+		_level_changed()
+		_refresh_burns_popup()))
+
+
+func _refresh_burns_popup() -> void:
+	var b: Dictionary = level.get("kill_burns", {})
+	for kind in _burns_checks:
+		(_burns_checks[kind] as CheckButton).set_pressed_no_signal(bool(b.get(kind, LevelState.BURN_DEFAULT[kind])))
+
+
+func _on_burn_toggled(on: bool, kind: String) -> void:
+	_push_undo()
+	var b: Dictionary = level.get("kill_burns", {}).duplicate()
+	b[kind] = on
+	level["kill_burns"] = b
+	_level_changed()

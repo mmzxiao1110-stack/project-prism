@@ -21,7 +21,8 @@ extends RefCounted
 ## Holds: 0 black, 1 red, 2 blue, 100 wild, 300 the Prism (the goal).
 ## Block 7 is the power block: red/blue blobs touching it are on (others are
 ## off). Block 9 is the null block: it stops the same-colour blobs touching it
-## from changing colour on E (see LevelState).
+## from changing colour on E. Block 10 is the kill block; "kill_burns" (optional)
+## lists the pieces it burns where they differ from the default (see LevelState).
 
 const LEVEL_DIR := "user://levels"
 const BUNDLED_DIR := "res://levels"   # puzzles that ship with the game
@@ -165,6 +166,12 @@ static func to_json(level: Dictionary) -> String:
 		lines.append('\t"%s": %d,' % [key, int(level[key])])
 	if bool(level.get("infinite", false)):
 		lines.append('\t"infinite": true,')
+	var burns := {}
+	for k in level.get("kill_burns", {}):
+		if LevelState.BURN_DEFAULT.has(k) and bool(level["kill_burns"][k]) != LevelState.BURN_DEFAULT[k]:
+			burns[k] = bool(level["kill_burns"][k])
+	if not burns.is_empty():
+		lines.append('\t"kill_burns": %s,' % JSON.stringify(burns))
 	var org: Array = level.get("origin", [0, 0])
 	if int(org[0]) != 0 or int(org[1]) != 0:
 		lines.append('\t"origin": [%d, %d],' % [int(org[0]), int(org[1])])
@@ -204,6 +211,13 @@ static func from_json(text: String) -> Dictionary:
 	level["name"] = str(data.get("name", "Untitled"))
 	if roam:
 		level["infinite"] = true
+	var kb = data.get("kill_burns", {})
+	if typeof(kb) == TYPE_DICTIONARY and not kb.is_empty():
+		var burns := {}
+		for k in kb:
+			if LevelState.BURN_DEFAULT.has(k):
+				burns[k] = bool(kb[k])
+		level["kill_burns"] = burns
 	var org = data.get("origin", [0, 0])
 	if typeof(org) == TYPE_ARRAY and org.size() == 2:
 		level["origin"] = [int(org[0]), int(org[1])]
