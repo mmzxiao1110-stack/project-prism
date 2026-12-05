@@ -90,6 +90,8 @@ var toast_tween: Tween
 var open_dialog: Control
 var open_list: VBoxContainer
 var win_overlay: Control
+var top_bar: PanelContainer     # hidden in play mode, so a level looks like the real game
+var status_bar: PanelContainer
 
 
 func _ready() -> void:
@@ -943,6 +945,9 @@ func _set_mode(m: int) -> void:
 	play_btn.set_pressed_no_signal(playing)
 	left_panel.visible = not playing
 	right_panel.visible = not playing
+	# Play mode shows only the level, like the real game: no bars at all.
+	top_bar.visible = not playing
+	status_bar.visible = not playing
 	file_actions.visible = not playing
 	play_actions.visible = playing
 	play_goal.visible = playing
@@ -977,8 +982,6 @@ func toggle_play() -> void:
 		_toast("Place the player first  ·  pick the Player tool (P) and click a cell")
 		play_btn.set_pressed_no_signal(false)
 		return
-	if level["goal"].is_empty():
-		_toast("No goal chain yet, so this level can't be won  ·  add one on the right")
 	_set_mode(Mode.PLAY)
 
 
@@ -1315,7 +1318,7 @@ func _layout() -> void:
 	if mode == Mode.EDIT:
 		area = Rect2(LEFT_W + GAP * 2, TOP_H + GAP, vp.x - LEFT_W - RIGHT_W - GAP * 4, vp.y - TOP_H - STATUS_H - GAP * 2)
 	else:
-		area = Rect2(GAP, TOP_H + GAP * 0.5, vp.x - GAP * 2, vp.y - TOP_H - STATUS_H - GAP)
+		area = Rect2(GAP, GAP, vp.x - GAP * 2, vp.y - GAP * 2)  # the whole screen
 	board_area.position = area.position
 	board_area.size = area.size
 	if not _view_custom:
@@ -1574,7 +1577,7 @@ func _build_ui() -> void:
 
 
 func _build_top_bar(root: Control) -> void:
-	var top_bar := PanelContainer.new()
+	top_bar = PanelContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.custom_minimum_size.y = TOP_H
 	top_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 10, 20, 10)))
@@ -1790,13 +1793,13 @@ func _build_right_panel(root: Control) -> void:
 
 
 func _build_status_bar(root: Control) -> void:
-	var bar := PanelContainer.new()
-	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bar.offset_top = -STATUS_H
-	bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 0, 20, 0)))
-	root.add_child(bar)
+	status_bar = PanelContainer.new()
+	status_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	status_bar.offset_top = -STATUS_H
+	status_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(20, 0, 20, 0)))
+	root.add_child(status_bar)
 	var h := HBoxContainer.new()
-	bar.add_child(h)
+	status_bar.add_child(h)
 	status_left = _label("", 14, UITheme.MUTED)
 	status_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_left.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
