@@ -157,7 +157,10 @@ func _init():
 	check("and retracts after it", not s.is_extended(s.idx(Vector2i(0, 1))), s)
 	s = mk([".PO...", "......"], [], Vector2i(0, 0), false)
 	s.try_move(R)
-	check("sensor moved along its line of sight triggers", s.power_pulsing(s.idx(Vector2i(2, 0))), s)
+	check("a sensor pushed from its power side sends no pulse", s._pulsing.is_empty(), s)
+	s = LevelState.from_level(lvl([".....", ".PO..", "....."], [], Vector2i(3, 1))); s.auto_settle = false
+	s.try_move(L)
+	check("a sensor pushed from its sensor side sends no pulse", s._pulsing.is_empty(), s)
 	s = mk(["....", ".PO.", "...."], [], Vector2i(2, 2), false)
 	s.try_move(U)
 	check("sensor pushed sideways away from its power: no pulse (unlinked)", s._pulsing.is_empty(), s)
@@ -184,6 +187,20 @@ func _init():
 	check("the prism rides a belt", s.hold_map[s.idx(Vector2i(3, 0))] == LevelState.PRISM, s)
 	s = mk(["hrP..", "v....", ".....", "c...."], [], Vector2i(0, 2))
 	check("piston shoves the player into a coin: collected", at(s, 0, 3) == -1 and s.player == Vector2i(0, 3), s)
+	# ---- Z-floor: belts and off toggle blocks take only the player, items and junctions
+	s = mk([".r...", "....."], ["..a..", "....."], Vector2i(0, 0))
+	check("a block can't be pushed onto an off toggle block", not s.try_move(R), s)
+	s = mk([".o...", "....."], ["..a..", "....."], Vector2i(0, 0))
+	check("an item can", s.try_move(R) and at(s, 2, 0) == LevelState.BALL, s)
+	var L5 := lvl([".....", "..P..", "....."], [".>>>.", ".....", "....."], Vector2i(4, 2))
+	L5["holds"][0][1] = 100
+	s = LevelState.from_level(L5)
+	s.interact()
+	check("a junction rides a conveyor belt", s.hold_map[s.idx(Vector2i(2, 0))] == LevelState.HOLD_WILD, s)
+	var L6 := lvl(["hrP..", "v....", "w....", "....."], ["....", "....", "....", ">..."], Vector2i(4, 3))
+	L6["holds"][2][0] = 100
+	s = LevelState.from_level(L6)
+	check("a piston pushes a junction onto a belt", s.hold_map[s.idx(Vector2i(0, 3))] == LevelState.HOLD_WILD, s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()

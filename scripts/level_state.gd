@@ -589,13 +589,24 @@ static func item_color(c: int) -> int:
 	return (c - KEY) % ITEM_COLORS
 
 
-## Items: the ball, keys, coins and the prism. Only items and the player can
-## go onto conveyor belts, and items stick to nothing.
+## Items: the ball, keys, coins and the prism. Items stick to nothing. Items,
+## holds and the player are the only things that go onto Z-floor tiles.
 func is_item(a: int) -> bool:
 	if a < 0:
 		return false
 	var c := color_map[a]
 	return c == BALL or is_key(c) or is_coin(c) or hold_map[a] == PRISM
+
+
+## Can piece `a` share a cell with a Z-floor tile (a conveyor belt or an off
+## toggle block)? Only items, holds (junctions) and the player can.
+func is_rider(a: int) -> bool:
+	return a == PLAYER or is_item(a) or (a >= 0 and hold_map[a] != EMPTY)
+
+
+## A conveyor belt or an off toggle block: Z-floor tiles nothing else goes onto.
+func is_z_floor(i: int) -> bool:
+	return i >= 0 and i < floor_map.size() and floor_map[i] != EMPTY
 
 
 func is_belt(i: int) -> bool:
@@ -609,7 +620,7 @@ func belt_on(i: int) -> bool:
 
 ## Can piece `a` (an anchor cell, or PLAYER) go onto cell `to`?
 func _floor_lets(a: int, to: Vector2i) -> bool:
-	return a == PLAYER or not is_belt(idx(to)) or is_item(a)
+	return not is_z_floor(idx(to)) or is_rider(a)
 
 
 ## Pieces the player can share a cell with: an off kill block slides under them,
@@ -715,26 +726,21 @@ func _begin_step(clear_fx := true) -> void:
 
 
 ## Sensors that saw a change since _begin_step. Returns the power-block ids
-## they pulse. A sensor is triggered when:
-## - what's on the cell it watches changed (a piece or the player came or
-##   went, a block changed colour, a piston head came out...), or a zooming
-##   teleport block went through that cell; or
-## - it was moved along the line it looks down (towards or away from what it
-##   watches). Moved sideways, it only triggers if it now sees something else.
+## they pulse. A sensor that didn't move is triggered when what's on the cell
+## it watches changed (a piece or the player came or went, a block changed
+## colour, a piston head came out...), or a zooming teleport block went
+## through that cell. A sensor that moved (pushed or pulled, any way) sends
+## nothing.
 func _sensor_pulses() -> Dictionary:
 	var out := {}
 	for i in color_map.size():
 		if color_map[i] != SENSOR or not _watch.has(id_map[i]) or sensor_dir(i) == EMPTY:
 			continue
 		var w: Array = _watch[id_map[i]]
-		var moved: Vector2i = cell(i) - w[0]
-		var look: Vector2i = DIRS[w[1]]
-		var hit := false
-		if moved != Vector2i.ZERO and moved.x * look.y - moved.y * look.x == 0:
-			hit = true  # moved along its line of sight
+		if cell(i) != w[0] or sensor_dir(i) != w[1]:
+			continue  # a sensor only works standing still: moved, it sends nothing
 		var seen := cell(i) + DIRS[sensor_dir(i)]
-		if not hit and (_sig(seen) != w[2] or (in_bounds(seen) and _passed.has(idx(seen)))):
-			hit = true
+		var hit: bool = _sig(seen) != w[2] or (in_bounds(seen) and _passed.has(idx(seen)))
 		if hit:
 			var p := idx(cell(i) + DIRS[sensor_dir(i) ^ 1])
 			if id_map[p] != EMPTY:
@@ -786,7 +792,7 @@ func _run_belts() -> void:
 		if not belt_on(i):
 			continue
 		any = true
-		if is_item(i) or cell(i) == player:
+		if is_item(i) or hold_map[i] != EMPTY or cell(i) == player:
 			riders.append(i)
 	if any:
 		belt_ticks += 1
@@ -797,7 +803,7 @@ func _run_belts() -> void:
 		for i in riders:
 			if moved.has(i):
 				continue
-			var is_player := cell(i) == player and not is_item(i)
+			var is_player := cell(i) == player and not is_item(i) and hold_map[i] == EMPTY
 			var d := floor_map[i]
 			var to := cell(i) + DIRS[d]
 			if not in_bounds(to) or to == player:
@@ -896,7 +902,7 @@ func _zoom(at: int, d: int) -> void:
 		if not in_bounds(nxt) or nxt == player:
 			break
 		var ni := idx(nxt)
-		if occupied(ni) or is_belt(ni):
+		if occupied(ni) or is_z_floor(ni):
 			break
 		_move_piece(idx(c), ni)
 		_passed[ni] = true
@@ -1307,8 +1313,8 @@ func _tick_pistons() -> bool:
 			if not in_bounds(front):
 				continue
 			var fi := idx(front)
-			if is_belt(fi):
-				continue  # a piston head can't go onto a conveyor belt
+			if is_z_floor(fi):
+				continue  # a piston head can't go onto a belt or an off toggle block
 			if front == player and not occupied(fi):
 				var pg := _push_group(PLAYER, d, true)
 				if pg.is_empty() or pg.has(base):

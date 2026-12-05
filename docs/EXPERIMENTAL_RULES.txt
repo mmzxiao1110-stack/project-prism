@@ -22,10 +22,11 @@ SENSOR (the observer)  - the null tile in dark blue: a ring, and a red indicator
 ------------------------------------------------------------------------
 S1  A sensor works only while it touches exactly ONE power block. That power
     block is its output. Touching none, or two or more, it's idle: it does
-    nothing and shows its symmetric "off" face.
+    nothing and shows just the ring (no red indicator).
 S2  It watches the ONE cell on the opposite side from its power block (power
-    on its left, it watches the cell on its right). A red dot sits on the
-    side of its ring facing the watched cell; it lights up on a pulse.
+    on its left, it watches the cell on its right). A 3 x 2 red indicator
+    sits on the side of its ring facing the watched cell (2 x 2 red, plus a
+    lighter 1 x 2 nearer the watched cell); it lights up on a pulse.
 S3  Any power block touching a sensor becomes that sensor's output block:
     it takes the power block look with a filled circle, and is OFF at all
     times. It powers nothing (red/blue blobs, conveyor belts) except
@@ -40,14 +41,25 @@ S5  The sensor fires a pulse when what's on the watched cell changes:
       - a piston head comes out onto it or goes back
       - a toggle block there turns on or off
       - a teleport block zooms THROUGH it (even without stopping there).
-S6  Moved along its line of sight (towards or away from the cell it watches)
-    it always fires. A piston stuck to its sensor side fires it both when
-    pushing and when pulling.
-S7  Moved sideways (power block and watched cell both moving across), it
-    only fires if it now sees something different from before.
+S6  A sensor only works standing still. If it moved during that step
+    (pushed or pulled, from its sensor side, its power side or sideways,
+    by you or a piston) it sends NO pulse, whatever it sees.
+S7  (Gone: moving a sensor used to fire it. See S6.)
 S8  Same physical rules as a power block: pushable; sticks only to a
     piston's front face and to grey; burns on a live kill block, and burning
     it also burns that kill block.
+
+
+Z-BLOCKS  - green / purple toggle blocks, kill blocks, conveyor belts
+------------------------------------------------------------------------
+Z1  Nothing can overlap a Z-block except the player, items (ball, keys,
+    coins, the prism) and junctions. For the floor kind (belts and purple,
+    off toggle blocks) every other piece treats them as a wall: blocks can't
+    be pushed onto them, piston heads can't extend onto them, a teleport
+    block stops before them.
+Z2  Kill blocks: still only the player can overlap them (only while off).
+    Letting items and junctions overlap them is a question to settle first
+    (see the end of this file).
 
 
 CONVEYOR BELT  - rounded steel-blue plate with rivets and a chevron
@@ -55,14 +67,15 @@ CONVEYOR BELT  - rounded steel-blue plate with rivets and a chevron
 ------------------------------------------------------------------------
 B1  A belt is a floor tile with a direction (Q / E in the editor turns it).
     Belts never move (pistons can't push them).
-B2  Only items and the player can go onto a belt. Every other block (and a
-    piston head) treats a belt as a wall.
+B2  A belt is a Z-block (see Z-BLOCKS): only the player, items and
+    junctions can go onto it. Everything else (and a piston head) treats it
+    as a wall.
 B3  Belts touching each other (up, down, left, right) form a chain.
 B4  A chain is ON while a working power block touches any of its belts from
     the SIDE. A power block at a belt's input or output end doesn't power
     it. A sensor's output power block only powers it during a pulse.
 B5  Off belts do nothing: you can walk on them freely.
-B6  Each E press: every item and the player on an ON belt moves one cell
+B6  Each E press: every item, junction and the player on an ON belt moves one cell
     in that belt's direction. Riders don't push anything: a rider only moves
     into a free cell (or a cell a rider ahead of it just left). Every belt
     plays its slide animation.
@@ -121,7 +134,7 @@ TELEPORT BLOCK  - dark purple tile, glowing core
 T1  When it's pushed one cell (by the player, a block or a piston), it keeps
     zooming in that direction until the next cell holds ANYTHING (a block,
     item, junction, piston, piston head, the player, a conveyor belt) or the
-    board ends. Off toggle blocks don't stop it (no hitbox).
+    board ends. Belts and purple (off) toggle blocks stop it too.
 T2  Zero momentum: it never pushes what it stops against.
 T3  It zooms instantly, with a bright streak and a flash.
 T4  Sensors whose watched cell it zooms through fire (S5).
@@ -142,23 +155,35 @@ X5  Burns on a live kill block.
 
 
 TOGGLE BLOCKS  - green (on) / purple (off): the tile pattern, 4 pins each
+                 (official now: in the editor's Z-BLOCKS)
 ------------------------------------------------------------------------
-G1  Every E press flips every toggle block: green -> amethyst, amethyst ->
-    green. Green is ON, amethyst is OFF.
+G1  Every E press flips every toggle block: green -> purple, purple ->
+    green. Green is ON, purple is OFF.
 G2  ON (green): a real block, like red / blue: pushable, sticks to green,
     grey and a piston's front face, burns on a live kill block.
-G3  OFF (amethyst): no hitbox, it never moves. Anything can go over it (the
-    player, blocks, items, piston heads, teleport blocks).
+G3  OFF (purple): a Z-block (Z1). It never moves. Only the player, items
+    and junctions can be on it; everything else treats it as a wall.
 G4  An off toggle block with anything on it (including you) can't turn on:
     it stays off until the cell is free on an E press.
 G5  Inert: power blocks don't power it, null blocks don't freeze it,
     junctions don't hold it.
-G6  The editor has both: "starts on" (green) and "starts off" (amethyst).
+G6  The editor has both: green (starts on) and purple (starts off).
 
 
 NULL BLOCK (redesign)
 ------------------------------------------------------------------------
 N1  New look only: dark red tile with the null sign. Rules unchanged.
+
+
+EDITOR CATEGORIES
+------------------------------------------------------------------------
+LEVEL BLOCKS     player, prism
+N-BLOCKS         grey, black, red, blue
+FUNCTION BLOCKS  power, null, sensor, teleport
+Z-BLOCKS         green, purple, kill, conveyor belt
+JUNCTIONS        black, red, blue, wild
+EDIT             select, eraser
+EXPERIMENTAL     piston, spike, key door, coin door, ball, key, coin
 
 
 NOT YET
@@ -167,3 +192,4 @@ NOT YET
   pieces yet (they still check all the normal levels).
 - Community levels are stored on this computer for now (plus copy / paste
   sharing); the online server comes later.
+- Kill blocks overlapped by items and junctions (Z2): needs a decision first.

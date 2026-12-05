@@ -730,7 +730,7 @@ func _apply_tool(world: Vector2i) -> bool:
 	var is_player: bool = int(level["player"][0]) == c.x and int(level["player"][1]) == c.y
 	var t := tools[tool_index]
 	var kind: String = "erase" if _stroke_erase else t["kind"]
-	var on_belt := int(floors[c.y][c.x]) >= 0 and int(floors[c.y][c.x]) < 4
+	var on_z_floor := int(floors[c.y][c.x]) != -1   # a belt or an off toggle block
 	match kind:
 		"erase":
 			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1 and floors[c.y][c.x] == -1:
@@ -746,12 +746,10 @@ func _apply_tool(world: Vector2i) -> bool:
 			if floors[c.y][c.x] == fv:
 				return false
 			floors[c.y][c.x] = fv
-			if fv < 4:
-				if not _is_item_code(int(blocks[c.y][c.x])):
-					blocks[c.y][c.x] = -1
-				if holds[c.y][c.x] != LevelState.PRISM:
-					holds[c.y][c.x] = -1
-				pistons[c.y][c.x] = -1
+			# Only the player, items and junctions can be on a Z-floor tile.
+			if not _is_item_code(int(blocks[c.y][c.x])):
+				blocks[c.y][c.x] = -1
+			pistons[c.y][c.x] = -1
 		"player":
 			if is_player:
 				return false
@@ -770,10 +768,10 @@ func _apply_tool(world: Vector2i) -> bool:
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
 			layer[c.y][c.x] = value
-			# Only items go on a conveyor belt; a green toggle block replaces
-			# an off one under it.
-			var item := kind == "prism" or (kind == "block" and _is_item_code(value))
-			if (on_belt and not item) or value == LevelState.TOGGLE:
+			# Only the player, items and junctions can be on a Z-floor tile
+			# (a belt or an off toggle block); anything else replaces it.
+			var rider := kind == "prism" or kind == "hold" or (kind == "block" and _is_item_code(value))
+			if on_z_floor and not rider:
 				floors[c.y][c.x] = -1
 			# One key per colour.
 			if kind == "block" and LevelState.is_key(value):
@@ -827,65 +825,72 @@ func _rebuild_tools() -> void:
 	var prev_color: int = tools[tool_index]["color"] if tool_index < tools.size() else 1
 	var n := int(level["colors"])
 	tools.clear()
-	tools.append({"kind": "player", "color": -1, "name": "Player start", "key": "P", "tex": ICON_PLAYER})
-	for c in n + 1:
-		tools.append({"kind": "block", "color": c, "name": "%s block" % LevelState.COLOR_NAMES[c],
-			"key": str(c + 1), "tex": Board.BLOCK_TEX[c]})
-	tools.append({"kind": "block", "color": LevelState.POWER, "name": "Power block", "key": "N",
-		"tex": Board.BLOCK_TEX[LevelState.POWER]})
-	tools.append({"kind": "block", "color": LevelState.NULL_BLOCK, "name": "Null block", "key": "M",
-		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK]})
+	# LEVEL BLOCKS
+	tools.append({"kind": "player", "color": -1, "name": "Player start", "key": "P", "tex": ICON_PLAYER, "section": "level"})
+	# N-BLOCKS: grey, black, then the colours.
+	tools.append({"kind": "block", "color": LevelState.OFF, "name": "Grey block", "key": "1", "tex": Board.BLOCK_TEX[LevelState.OFF],
+		"section": "n"})
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
-		"tex": Board.BLOCK_TEX[LevelState.BLACK]})
-	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (on while it touches an on junction: pops you, burns what it touches)",
-		"key": "K", "tex": _kill_icon(), "section": "device"})
-	for c in n + 1:
-		tools.append({"kind": "hold", "color": c, "name": "%s junction" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
-			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
-	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild junction", "key": "H",
-		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
-	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "device",
-		"tex": Board.PISTON_TEX[_piston_dir]})
-	# Experimental pieces (rules: docs/EXPERIMENTAL_RULES.txt).
-	var ic := _item_color
-	var cname: String = LevelState.ITEM_COLOR_NAMES[ic]
-	tools.append({"kind": "block", "color": LevelState.SENSOR, "section": "experimental",
+		"tex": Board.BLOCK_TEX[LevelState.BLACK], "section": "n"})
+	for c in range(1, n + 1):
+		tools.append({"kind": "block", "color": c, "name": "%s block" % LevelState.COLOR_NAMES[c],
+			"key": str(c + 1), "tex": Board.BLOCK_TEX[c], "section": "n"})
+	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
+		"tex": Board.PRISM_ICON, "section": "level"})
+	# FUNCTION BLOCKS
+	tools.append({"kind": "block", "color": LevelState.POWER, "name": "Power block", "key": "N",
+		"tex": Board.BLOCK_TEX[LevelState.POWER], "section": "function"})
+	tools.append({"kind": "block", "color": LevelState.NULL_BLOCK, "name": "Null block", "key": "M",
+		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK], "section": "function"})
+	tools.append({"kind": "block", "color": LevelState.SENSOR, "section": "function",
 		"name": "Sensor (watches the cell opposite its power block; pulses that power block when it changes)",
 		"key": "", "tex": Board.SENSOR_IDLE_TEX})
-	tools.append({"kind": "floor", "color": _belt_dir, "section": "experimental",
-		"name": "Conveyor belt (power it from the side; E carries items and you)", "key": "Q / E to rotate",
-		"tex": _belt_icon(_belt_dir)})
-	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "experimental",
+	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "function",
 		"name": "Teleport block (zooms until it touches something when pushed)", "key": "", "tex": Board.TELEPORT_TEX})
+	# Z-BLOCKS: only the player, items and junctions go onto belts and off toggle blocks.
+	tools.append({"kind": "block", "color": LevelState.TOGGLE, "section": "z",
+		"name": "Green block (a toggle block, starts on; E flips it)", "key": "", "tex": Board.TOGGLE_ON_TEX})
+	tools.append({"kind": "floor", "color": LevelState.FLOOR_TOGGLE, "section": "z",
+		"name": "Purple block (a toggle block, starts off; E flips it)", "key": "", "tex": Board.TOGGLE_OFF_TEX})
+	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (on while it touches an on junction: pops you, burns what it touches)",
+		"key": "K", "tex": _kill_icon(), "section": "z"})
+	tools.append({"kind": "floor", "color": _belt_dir, "section": "z",
+		"name": "Conveyor belt (power it from the side; E carries items, junctions and you)", "key": "Q / E to rotate",
+		"tex": _belt_icon(_belt_dir)})
+	# JUNCTIONS
+	for c in n + 1:
+		tools.append({"kind": "hold", "color": c, "name": "%s junction" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
+			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c], "section": "hold"})
+	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild junction", "key": "H",
+		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD], "section": "hold"})
+	# EDIT
+	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
+	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
+	# EXPERIMENTAL (rules: docs/EXPERIMENTAL_RULES.txt)
+	var ic := _item_color
+	var cname: String = LevelState.ITEM_COLOR_NAMES[ic]
+	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "experimental",
+		"tex": Board.PISTON_TEX[_piston_dir]})
 	tools.append({"kind": "block", "color": LevelState.SPIKE, "section": "experimental",
 		"name": "Spike block (pops you on touch)", "key": "", "tex": Board.SPIKE_TEX})
-	tools.append({"kind": "block", "color": LevelState.TOGGLE, "section": "experimental",
-		"name": "Toggle block, starts on (green; E flips it)", "key": "", "tex": Board.TOGGLE_ON_TEX})
-	tools.append({"kind": "floor", "color": LevelState.FLOOR_TOGGLE, "section": "experimental",
-		"name": "Toggle block, starts off (amethyst; E flips it)", "key": "", "tex": Board.TOGGLE_OFF_TEX})
 	tools.append({"kind": "block", "color": LevelState.KEY_DOOR + ic, "section": "experimental", "colored": true,
 		"name": "%s key door" % cname, "key": "Q / E colour", "tex": Board.KEY_DOOR_TEX[ic]})
 	tools.append({"kind": "block", "color": LevelState.COIN_DOOR + ic, "section": "experimental", "colored": true,
 		"name": "%s coin door" % cname, "key": "Q / E colour", "tex": Board.COIN_DOOR_TEX[ic]})
-	tools.append({"kind": "block", "color": LevelState.BALL, "section": "items",
+	tools.append({"kind": "block", "color": LevelState.BALL, "section": "experimental",
 		"name": "Ball (an item: rides conveyor belts)", "key": "", "tex": Board.BALL_TEX})
-	tools.append({"kind": "block", "color": LevelState.KEY + ic, "section": "items", "colored": true,
+	tools.append({"kind": "block", "color": LevelState.KEY + ic, "section": "experimental", "colored": true,
 		"name": "%s key (one per colour; push it into a %s key door)" % [cname, cname.to_lower()],
 		"key": "Q / E colour", "tex": Board.KEY_TEX[ic]})
-	tools.append({"kind": "block", "color": LevelState.COIN + ic, "section": "items", "colored": true,
+	tools.append({"kind": "block", "color": LevelState.COIN + ic, "section": "experimental", "colored": true,
 		"name": "%s coin (collect every %s coin to open %s coin doors)" % [cname, cname.to_lower(), cname.to_lower()],
 		"key": "Q / E colour", "tex": Board.COIN_TEX[ic]})
-	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
-	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
-	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
-		"tex": Board.PRISM_ICON})
 
 	_clear(tool_grid_root)
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	var sections := [["PLAYER", ["player"]], ["PRISM", ["prism"]], ["BLOCKS", ["block"]], ["JUNCTIONS", ["hold"]],
-		["DEVICES", ["device"]], ["EXPERIMENTAL", ["experimental"]], ["ITEMS", ["items"]],
-		["EDIT", ["select", "erase"]]]
+	var sections := [["LEVEL BLOCKS", ["level"]], ["N-BLOCKS", ["n"]], ["FUNCTION BLOCKS", ["function"]],
+		["Z-BLOCKS", ["z"]], ["JUNCTIONS", ["hold"]], ["EDIT", ["edit"]], ["EXPERIMENTAL", ["experimental"]]]
 	var bottom := dock == "bottom"
 	# The bar's own buttons: move it (left <-> bottom) and minimize it.
 	var head := HBoxContainer.new()
