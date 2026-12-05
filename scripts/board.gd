@@ -228,6 +228,8 @@ var _bump := 0.0
 var _time := 0.0
 var _blink := 0.0
 var _next_blink := 2.5
+var _twitch := 0.0
+var _next_twitch := 4.0
 var _win_glow := 0.0
 var _puffs: Array = []      # [centre, age] for each piece that just burned
 var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
@@ -395,6 +397,11 @@ func _process(delta: float) -> void:
 		_blink = 0.13
 		_next_blink = randf_range(2.0, 4.5)
 	_blink = maxf(0.0, _blink - delta)
+	_next_twitch -= delta
+	if _next_twitch <= 0.0:
+		_twitch = 0.18
+		_next_twitch = randf_range(3.0, 7.0)
+	_twitch = maxf(0.0, _twitch - delta)
 	for p in _puffs:
 		p[1] += delta
 	_puffs = _puffs.filter(func(p): return p[1] < PUFF_TIME)
@@ -685,20 +692,66 @@ func _draw_pop() -> void:
 
 
 func _draw_player() -> void:
-	# Pixel perfect: the cat is drawn on the 12 x 12 grid at its own size
-	# (no squash), and only ever moved, never stretched.
+	# Pixel perfect: the cat (assets/player_cat.png, 12 x 13) is drawn at 8
+	# screen pixels per sprite pixel and never stretched; it pokes one sprite
+	# pixel above its cell. Animation is whole sprite pixels only: its eyes
+	# look the way it faces, it blinks, and its ear twitches now and then.
 	var hop_y := -10.0 * sin(_hop * PI)
 	var bump_off := Vector2(state.facing) * 10.0 * sin(_bump * PI)
 	var pos := (_vis_player + bump_off + Vector2(0, hop_y)).round()
-	draw_texture_rect(TEX_PLAYER, Rect2(pos, Vector2(TILE, TILE)), false)
-	# Eyes: 1 x 2 grid pixels each (grid columns 3 and 8, rows 5-6), looking
-	# one grid pixel the way you face; a blink is 1 grid pixel tall.
-	var g := float(GRID_PX)
-	var look := Vector2(state.facing) * g
-	var blink := _blink > 0.0
-	for ex in [3, 8]:
-		var r := Rect2(pos + Vector2(ex * g, (6 if blink else 5) * g) + look, Vector2(g, g if blink else g * 2))
-		draw_rect(r, EYE_COLOR)
+	var tex := cat_tex(state.facing, _blink > 0.0, _twitch > 0.0)
+	var sz := Vector2(tex.get_width(), tex.get_height())
+	draw_texture_rect(tex, Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz), false)
+
+
+## The player sprite, one frame: its black pixels (the eyes) moved one
+## sprite pixel towards `look` (if they stay on the face), squeezed to their
+## bottom row for a blink, and the left ear's tip folded for a twitch.
+static var _cat_cache := {}
+static func cat_tex(look: Vector2i, blink: bool, twitch: bool) -> Texture2D:
+	var key := [look, blink, twitch]
+	if _cat_cache.has(key):
+		return _cat_cache[key]
+	var big := TEX_PLAYER.get_image()
+	if big.is_compressed():
+		big.decompress()
+	big.convert(Image.FORMAT_RGBA8)
+	var w := big.get_width() / GRID_PX
+	var h := big.get_height() / GRID_PX
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			img.set_pixel(x, y, big.get_pixel(x * GRID_PX, y * GRID_PX))
+	var eyes: Array[Vector2i] = []
+	var face := Color.WHITE
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			if c.a > 0.5 and c.r < 0.2 and c.g < 0.2 and c.b < 0.2:
+				eyes.append(Vector2i(x, y))
+	var bottom := 0
+	for e in eyes:
+		bottom = maxi(bottom, e.y)
+	for e in eyes:
+		img.set_pixel(e.x, e.y, face)
+	var ok := true
+	for e in eyes:
+		var t := e + look
+		if t.x < 0 or t.y < 0 or t.x >= w or t.y >= h or img.get_pixelv(t) != face:
+			ok = false
+	var shift := look if ok else Vector2i.ZERO
+	for e in eyes:
+		if blink and e.y != bottom:
+			continue
+		var t := e + shift
+		img.set_pixel(t.x, t.y, Color.BLACK)
+	if twitch:
+		for x in w / 2:
+			img.set_pixel(x, 0, Color(0, 0, 0, 0))
+	img.resize(w * GRID_PX, h * GRID_PX, Image.INTERPOLATE_NEAREST)
+	var tex := ImageTexture.create_from_image(img)
+	_cat_cache[key] = tex
+	return tex
 
 # ------------------------------------------------------- experimental pieces
 
