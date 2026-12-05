@@ -21,19 +21,30 @@ extends RefCounted
 ## to another map). Older files may still have "gate" nodes: they act as ends.
 
 const PATH := "res://levels/campaign/maps.json"
+## A copy in your user folder too, so maps survive even where the game folder
+## can't be written (an exported game). Whichever is newer is loaded.
+const USER_PATH := "user://maps.json"
 const LEVEL_ROOT := "res://levels/campaign"
 const STYLES := ["dotted", "dashed"]
 
 
 static func load_all() -> Array:
-	if not FileAccess.file_exists(PATH):
+	var path := PATH
+	if FileAccess.file_exists(USER_PATH) and (not FileAccess.file_exists(PATH)
+			or FileAccess.get_modified_time(USER_PATH) > FileAccess.get_modified_time(PATH)):
+		path = USER_PATH
+	if not FileAccess.file_exists(path):
 		return []
-	var data = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if typeof(data) != TYPE_DICTIONARY:
 		return []
 	var maps: Array = data.get("maps", [])
 	for m in maps:
 		normalize(m)
+		var links := []
+		for l in m["links"]:
+			links.append([int(l[0]), int(l[1])])
+		m["links"] = links
 	return maps
 
 
@@ -55,6 +66,11 @@ static func normalize(m: Dictionary) -> void:
 	if not m.has("links"):
 		m["links"] = []
 	for n in m["nodes"]:
+		# JSON numbers load as floats: keep cells as whole numbers.
+		var c: Array = n.get("cell", [0, 0])
+		n["cell"] = [int(c[0]), int(c[1])]
+		if n.has("needs"):
+			n["needs"] = int(n["needs"])
 		if str(n.get("kind", "level")) == "gate":
 			n["kind"] = "end"
 		if not n.has("kind"):
@@ -71,6 +87,10 @@ static func new_map(id: String, name: String) -> Dictionary:
 ## copied next to the map (levels/campaign/<map id>/<node id>.json) so the game
 ## can ship them. Returns "" on success, or an error message.
 static func save_all(maps: Array) -> String:
+	var copy := FileAccess.open(USER_PATH, FileAccess.WRITE)
+	if copy:
+		copy.store_string(JSON.stringify({"maps": maps}, "\t"))
+		copy.close()
 	for m in maps:
 		for n in m["nodes"]:
 			var file := str(n.get("file", ""))
@@ -92,6 +112,11 @@ static func save_all(maps: Array) -> String:
 		return "Couldn't write %s" % PATH
 	out.store_string(JSON.stringify({"maps": maps}, "\t"))
 	out.close()
+	# Refresh the user copy too (level paths may have changed above).
+	var again := FileAccess.open(USER_PATH, FileAccess.WRITE)
+	if again:
+		again.store_string(JSON.stringify({"maps": maps}, "\t"))
+		again.close()
 	return ""
 
 

@@ -22,7 +22,8 @@ extends Node
 ##   E that turns holds on        16/17/18 spin single..triple (1, 2, 3+ holds)
 ##   reach the prism              30-all-clear
 ##   level finished (game)        40-finish-40-lines
-##   restart                      41-top-out
+##   restart, popping on a kill   41-top-out
+##   a piece burns on a kill block 45-garbage-land-1
 ##   a piston shoves the player   42-danger-alarm
 ##   a black wall becomes bedrock 43-garbage-incoming-1
 ##   a bedrock wall comes loose   44-garbage-incoming-6
@@ -106,7 +107,7 @@ static func measure(s: LevelState) -> Dictionary:
 			prism = i
 		if s.head_map[i] != LevelState.EMPTY:
 			heads += 1
-	return {"holds": holds, "rock": rock, "prism": prism, "heads": heads, "player": s.player}
+	return {"holds": holds, "rock": rock, "prism": prism, "heads": heads, "player": s.player, "dead": s.dead}
 
 
 static func _holds_changed(m0: Dictionary, m1: Dictionary) -> Vector2i:
@@ -121,7 +122,12 @@ static func _holds_changed(m0: Dictionary, m1: Dictionary) -> Vector2i:
 	return Vector2i(on, off)
 
 
-static func _common(m0: Dictionary, m1: Dictionary, ch: Vector2i) -> void:
+static func _common(m0: Dictionary, m1: Dictionary, ch: Vector2i, s: LevelState = null) -> void:
+	if s != null:
+		if s.dead and not bool(m0.get("dead", false)):
+			play("41-top-out")         # popped on a kill block
+		if not s.burned_cells.is_empty():
+			play("45-garbage-land-1")  # something burned
 	if ch.y > 0 and ch.x == 0:
 		play("45-garbage-land-1" if ch.y == 1 else "46-garbage-land-8")
 	if m1["rock"] > m0["rock"]:
@@ -152,7 +158,7 @@ static func after_action(kind: String, m0: Dictionary, s: LevelState) -> void:
 				play("15-spin-no-lines")
 			else:
 				play(["16-spin-single", "17-spin-double", "18-spin-triple"][min(ch.x, 3) - 1])
-	_common(m0, m1, ch)
+	_common(m0, m1, ch, s)
 
 
 ## After a piston round that changed something.
@@ -166,7 +172,7 @@ static func after_round(m0: Dictionary, s: LevelState) -> void:
 		play("47-key-preview")
 	if m1["player"] != m0["player"]:
 		play("42-danger-alarm")
-	_common(m0, m1, _holds_changed(m0, m1))
+	_common(m0, m1, _holds_changed(m0, m1), s)
 	if s.is_won() and m0["player"] != m1["player"] or s.is_won() and m0["prism"] != m1["prism"]:
 		play("30-all-clear")
 

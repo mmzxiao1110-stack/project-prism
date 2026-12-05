@@ -31,6 +31,17 @@ const LAMP := 7   # the power block (was the lamp), stored in color_map
 const POWER := 7  # same as LAMP: powers the red/blue blobs touching it
 const NULL_BLOCK := 9  # the null block: stops touching blobs changing colour on E
 const BLACK := 8  # black block: sticks only to black, locked by black and wild holds
+## Kill block: on while any block of its chain (kill blocks joined up, down,
+## left, right) touches an on hold. Only the player can share its cell, and
+## only while it's off; on, it pops the player. Every other piece treats it as
+## solid in both states (it gets pushed, and pistons push and pull whole
+## chains). While it's on, a piece and a kill block that would end up in the
+## same cell "contest" it: the piece burns (is removed) if the level's burn
+## list says so, otherwise it just pushes / gets pushed as usual.
+const KILL := 10
+const BURN_KINDS := ["red", "blue", "grey", "black", "power", "null", "kill", "piston", "hold", "prism"]
+const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": false, "power": true,
+	"null": true, "kill": true, "piston": true, "hold": true, "prism": false}
 const HOLD_WILD := 100
 ## The Prism (hold_map value PRISM) is the goal: step onto it to win.
 const PRISM := 300
@@ -60,6 +71,13 @@ const ROAM_GROW := 8     # grow by this many cells at a time
 ## action. Play mode sets it to false and runs pistons on a clock instead, one
 ## round per tick (see step_round), so loops and machines keep running.
 var auto_settle := true
+var burns: Dictionary = BURN_DEFAULT.duplicate()  # which pieces a live kill block burns
+var dead := false                    # the player popped on a kill block
+var burned_cells: Array[Vector2i] = []  # pieces burned by the last action / round (for the board)
+var _kill_on := PackedByteArray()
+var _burn_movers := {}   # pieces that burn instead of moving (they moved into a live kill block)
+var _burn_targets := {}  # pieces a live kill block moves into, burned before the move
+var _kill_player := false
 var color_map := PackedInt32Array()
 var hold_map := PackedInt32Array()
 var piston_map := PackedInt32Array()
@@ -91,6 +109,10 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	s.height = int(level["height"])
 	s.num_colors = clampi(int(level.get("colors", 3)), 1, MAX_COLORS)
 	s.infinite = bool(level.get("infinite", false))
+	var burn_list: Dictionary = level.get("kill_burns", {})
+	for k in burn_list:
+		if s.burns.has(k):
+			s.burns[k] = bool(burn_list[k])
 	var org: Array = level.get("origin", [0, 0])
 	s.origin = Vector2i(int(org[0]), int(org[1]))
 	var n := s.width * s.height
@@ -145,7 +167,7 @@ static func is_lamp_like(c: int) -> bool:
 ## Is a coloured (red, blue, ...) block on cell i?
 func _coloured(i: int) -> bool:
 	var c := color_map[i]
-	return c != EMPTY and c != OFF and c != BLACK and not is_lamp_like(c)
+	return c != EMPTY and c != OFF and c != BLACK and c != KILL and not is_lamp_like(c)
 
 
 ## Is there a power or null block on cell i?
@@ -241,8 +263,8 @@ func is_extended(base: int) -> bool:
 
 ## The colour after `c` in the cycle (OFF -> 1 -> ... -> num_colors -> OFF).
 func next_color(c: int) -> int:
-	if c == OFF or c == BLACK or is_lamp_like(c):
-		return c  # grey, black, power and null blocks never change
+	if c == OFF or c == BLACK or c == KILL or is_lamp_like(c):
+		return c  # grey, black, power, null and kill blocks never change
 	return (c % num_colors) + 1
 
 
@@ -250,6 +272,8 @@ func next_color(c: int) -> int:
 
 ## Tries to move (and push) one step. Returns true if anything moved.
 func try_move(dir: Vector2i) -> bool:
+	if dead:
+		return false
 	ensure_margin()
 	facing = dir
 	var target := player + dir
@@ -258,8 +282,17 @@ func try_move(dir: Vector2i) -> bool:
 	var d := DIRS.find(dir)
 	anim_stage.clear()
 	_stage = 0
+	burned_cells.clear()
 	if hold_map[idx(target)] == PRISM:
 		player = target  # step onto the prism: that's the goal
+		return true
+	if color_map[idx(target)] == KILL:
+		# You walk over a kill block that's off; one that's on pops you.
+		player = target
+		if kill_live(idx(target)):
+			dead = true
+		elif auto_settle:
+			settle()
 		return true
 	var pushed := occupied(idx(target))
 	if pushed:
@@ -281,6 +314,9 @@ func try_move(dir: Vector2i) -> bool:
 ## holds let go of blocks that no longer match and grab ones that now do, and
 ## then the pistons settle.
 func interact() -> void:
+	if dead:
+		return
+	burned_cells.clear()
 	anim_stage.clear()
 	_stage = 0
 	var frozen := frozen_cells()
@@ -299,6 +335,7 @@ func interact() -> void:
 ## PLAYER standing for the player. Empty if the push is blocked by a locked black block
 ## or the board edge.
 func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
+	_reset_contest()
 	var group: Array[int] = [start if start == PLAYER else anchor(start)]
 	var k := 0
 	while k < group.size():
@@ -333,9 +370,31 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 				return []
 			if not push_player and nxt == player:
 				return []  # a stuck-together group can't fold back onto the player
-			var other := PLAYER if (push_player and nxt == player) else anchor(idx(nxt))
-			if other != EMPTY and other != a and not group.has(other):
+			if push_player and nxt == player:
+				if a != PLAYER and color_map[a] == KILL:
+					# A kill block never shoves the player: an off one slides
+					# under them, an on one pops them.
+					if kill_live(a):
+						_kill_player = true
+				elif not group.has(PLAYER):
+					group.append(PLAYER)
+			var other := anchor(idx(nxt))
+			if other == EMPTY or other == a or group.has(other):
+				continue
+			if a == PLAYER:
+				if color_map[other] == KILL:
+					if kill_live(other):
+						_kill_player = true
+					continue  # the player can be on a kill block
 				group.append(other)
+				continue
+			match _contest(a, other):
+				CONTEST_BURN_MOVER:
+					_burn_movers[a] = true
+				CONTEST_BURN_TARGET:
+					_burn_targets[other] = true
+				_:
+					group.append(other)
 	return group
 
 
@@ -349,6 +408,9 @@ var _stage := 0
 
 ## Moves every piece in `group` one cell in direction d.
 func _move_group(group: Array[int], d: int) -> void:
+	for o in _burn_targets:
+		if not group.has(o):
+			_burn(o)  # a live kill block is moving into it
 	var saved := []
 	for a in group:
 		if a == PLAYER:
@@ -356,7 +418,7 @@ func _move_group(group: Array[int], d: int) -> void:
 		var head := EMPTY
 		if piston_map[a] != EMPTY and is_extended(a):
 			head = idx(cell(a) + DIRS[piston_map[a]])
-		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_mask[a], head])
+		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_mask[a], head, _burn_movers.has(a)])
 		color_map[a] = EMPTY
 		hold_map[a] = EMPTY
 		piston_map[a] = EMPTY
@@ -367,6 +429,9 @@ func _move_group(group: Array[int], d: int) -> void:
 			head_map[head] = EMPTY
 	for item in saved:
 		var to := idx(cell(item[0]) + DIRS[d])
+		if item[7]:
+			burned_cells.append(cell(to))  # it moved into a live kill block and burned
+			continue
 		_moved_into[to] = true
 		if item[4] != EMPTY:
 			anim_stage[item[4]] = _stage
@@ -380,6 +445,108 @@ func _move_group(group: Array[int], d: int) -> void:
 	if group.has(PLAYER):
 		player += DIRS[d]
 		anim_stage["player"] = _stage
+	if _kill_player:
+		dead = true
+	_reset_contest()
+
+
+# ------------------------------------------------------------ kill blocks
+
+const CONTEST_NONE := 0
+const CONTEST_BURN_MOVER := 1
+const CONTEST_BURN_TARGET := 2
+
+
+func _reset_contest() -> void:
+	_burn_movers.clear()
+	_burn_targets.clear()
+	_kill_player = false
+
+
+## Piece `a` is about to move into the cell of piece `o`. While a kill block is
+## on, that's a contest: whichever of them isn't the kill block burns, if the
+## level's burn list says so. Otherwise it's an ordinary push.
+func _contest(a: int, o: int) -> int:
+	if kill_live(o) and burns_piece(a):
+		return CONTEST_BURN_MOVER
+	if kill_live(a) and burns_piece(o):
+		return CONTEST_BURN_TARGET
+	return CONTEST_NONE
+
+
+func kill_live(i: int) -> bool:
+	return i >= 0 and i < color_map.size() and color_map[i] == KILL and i < _kill_on.size() and _kill_on[i] == 1
+
+
+## The burn-list name of the piece on cell a.
+func burn_kind(a: int) -> String:
+	if piston_map[a] != EMPTY:
+		return "piston"
+	if hold_map[a] == PRISM:
+		return "prism"
+	if hold_map[a] != EMPTY:
+		return "hold"
+	match color_map[a]:
+		OFF: return "grey"
+		RED: return "red"
+		BLUE: return "blue"
+		BLACK: return "black"
+		POWER: return "power"
+		NULL_BLOCK: return "null"
+		KILL: return "kill"
+	return "red"  # other colours burn like red
+
+
+func burns_piece(a: int) -> bool:
+	return bool(burns.get(burn_kind(a), false))
+
+
+## Removes the piece on cell a (it burned).
+func _burn(a: int) -> void:
+	burned_cells.append(cell(a))
+	if piston_map[a] != EMPTY and is_extended(a):
+		head_map[idx(cell(a) + DIRS[piston_map[a]])] = EMPTY
+	color_map[a] = EMPTY
+	hold_map[a] = EMPTY
+	piston_map[a] = EMPTY
+	id_map[a] = EMPTY
+	lock_mask[a] = 0
+	lock_dir[a] = NO_LOCK
+
+
+## A kill chain is on while any of its blocks touches an on hold. The player
+## standing on one that's on pops.
+func _update_kill() -> void:
+	var n := color_map.size()
+	_kill_on.resize(n)
+	_kill_on.fill(0)
+	var seen := PackedByteArray()
+	seen.resize(n)
+	for i in n:
+		if color_map[i] != KILL or seen[i] == 1:
+			continue
+		var chain: Array[int] = [i]
+		seen[i] = 1
+		var on := false
+		var k := 0
+		while k < chain.size():
+			var j := chain[k]
+			k += 1
+			for dd in 4:
+				var nb := cell(j) + DIRS[dd]
+				if not in_bounds(nb):
+					continue
+				var ni := idx(nb)
+				if hold_on(ni):
+					on = true
+				if color_map[ni] == KILL and seen[ni] == 0:
+					seen[ni] = 1
+					chain.append(ni)
+		if on:
+			for j in chain:
+				_kill_on[j] = 1
+	if in_bounds(player) and kill_live(idx(player)):
+		dead = true
 
 
 ## Recomputes which blocks are held, supporting multiple holds per block.
@@ -472,6 +639,7 @@ func update_locks() -> void:
 	lock_mask = mask
 	_update_bedrock()
 	_update_networks()
+	_update_kill()
 
 
 ## Black blobs touching a black hold or a wild hold can't move. The blob is
@@ -552,7 +720,7 @@ static func hold_takes(hold: int, block: int) -> bool:
 		return false  # the prism holds nothing
 	if hold == OFF:
 		return block == BLACK
-	if block == OFF or block == BLACK or is_lamp_like(block):
+	if block == OFF or block == BLACK or block == KILL or is_lamp_like(block):
 		return false
 	if hold == HOLD_WILD:
 		return true
@@ -591,6 +759,7 @@ func settle() -> void:
 ## One clock tick of piston time: a single settle round. Returns true if any
 ## piston extended or retracted. Play mode calls this 10 times a second.
 func step_round() -> bool:
+	burned_cells.clear()
 	ensure_margin()
 	anim_stage.clear()
 	_stage = 0
@@ -625,7 +794,7 @@ func _tick_pistons() -> bool:
 			if not in_bounds(front):
 				continue
 			var fi := idx(front)
-			if front == player:
+			if front == player and not occupied(fi):
 				var pg := _push_group(PLAYER, d, true)
 				if pg.is_empty() or pg.has(base):
 					continue
@@ -696,6 +865,16 @@ func _pieces_stick(a: int, b: int) -> bool:
 		return false  # the prism never sticks to anything
 	var ca := color_map[a]
 	var cb := color_map[b]
+	if ca == KILL or cb == KILL:
+		# Kill blocks stick to each other (a chain moves as one) and to a
+		# piston's front face.
+		if ca == cb:
+			return true
+		var k := a if ca == KILL else b
+		var o := b if k == a else a
+		if piston_map[o] != EMPTY:
+			return cell(k) == _piston_front(o)
+		return false
 	if ca == BLACK or cb == BLACK:
 		return ca == cb
 	if is_lamp_like(ca) or is_lamp_like(cb):
@@ -733,7 +912,10 @@ func _pieces_stick(a: int, b: int) -> bool:
 ## with their sticky clusters). Empty if blocked by the edge, `skip`, or an
 ## immovable chained grey block.
 func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
+	_reset_contest()
 	var group: Array[int] = [anchor(start)]
+	if cell(start) == player:
+		group.append(PLAYER)  # the player standing on a kill block the head moves into
 	var k := 0
 	while k < group.size():
 		var a := group[k]
@@ -745,6 +927,10 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 			var po := anchor(idx(pto))
 			if po == skip:
 				return []
+			if po != EMPTY and color_map[po] == KILL:
+				if kill_live(po):
+					_kill_player = true
+				continue  # the player can be on a kill block
 			if po != EMPTY and not group.has(po):
 				group.append(po)
 			continue
@@ -762,13 +948,22 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 			if not in_bounds(nxt):
 				return []
 			if nxt == player:
-				if not group.has(PLAYER):
+				if color_map[a] == KILL:
+					if kill_live(a):
+						_kill_player = true  # it never shoves the player
+				elif not group.has(PLAYER):
 					group.append(PLAYER)
-			else:
-				var front_o := anchor(idx(nxt))
-				if front_o == skip:
-					return []
-				if front_o != EMPTY and not group.has(front_o):
+			var front_o := anchor(idx(nxt))
+			if front_o == skip:
+				return []
+			if front_o == EMPTY or group.has(front_o):
+				continue
+			match _contest(a, front_o):
+				CONTEST_BURN_MOVER:
+					_burn_movers[a] = true
+				CONTEST_BURN_TARGET:
+					_burn_targets[front_o] = true
+				_:
 					group.append(front_o)
 	# Head to head: two pistons firing against each other in the same tick
 	# cancel out. Nothing moves if the group holds a piston that faces back
@@ -784,6 +979,7 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 ## or right), leaving out the piston on cell `skip`. Pistons pull whole
 ## sticky clusters like this on retraction. Empty if any piece in it can't move.
 func _cluster(start: int, skip: int) -> Array[int]:
+	_reset_contest()
 	var group: Array[int] = [anchor(start)]
 	var k := 0
 	while k < group.size():
@@ -813,7 +1009,10 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 				return false
 			if to == vacated:
 				continue
-			if to == player:
+			if to == player and a != PLAYER and color_map[a] == KILL:
+				if kill_live(a):
+					_kill_player = true  # a live kill block pulled onto the player pops them
+			elif to == player:
 				if not push_player:
 					return false
 				var pto := player + DIRS[d]
@@ -827,6 +1026,14 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 				continue
 			var o := anchor(idx(to))
 			if o != EMPTY and (o == skip or not group.has(o)):
+				if o != skip:
+					match _contest(a, o):
+						CONTEST_BURN_MOVER:
+							_burn_movers[a] = true
+							continue
+						CONTEST_BURN_TARGET:
+							_burn_targets[o] = true
+							continue
 				return false
 	return true
 
@@ -837,7 +1044,7 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 func is_won() -> bool:
 	var prism := hold_map.find(PRISM)
 	if prism >= 0:
-		return has_player() and cell(prism) == player
+		return has_player() and not dead and cell(prism) == player
 	chain_cells = find_chain()
 	return not chain_cells.is_empty()
 
@@ -950,6 +1157,7 @@ func snapshot() -> Dictionary:
 		"id": id_map.duplicate(),
 		"lock_dir": lock_dir.duplicate(),
 		"lock_mask": lock_mask.duplicate(),
+		"dead": dead,
 	}
 
 
@@ -968,6 +1176,8 @@ func restore(snap: Dictionary) -> void:
 	id_map = snap["id"].duplicate()
 	lock_dir = snap["lock_dir"].duplicate()
 	lock_mask = snap.get("lock_mask", _filled(color_map.size(), 0)).duplicate()
+	dead = bool(snap.get("dead", false))
+	burned_cells.clear()
 	chain_cells = []
 	anim_stage.clear()
 	update_locks()

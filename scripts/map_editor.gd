@@ -91,7 +91,7 @@ func open() -> void:
 
 func close() -> void:
 	if dirty:
-		host._toast("Map changes aren't saved yet  ·  open Maps and press Save")
+		autosave()
 	visible = false
 	world.visible = false
 	closed.emit()
@@ -108,7 +108,30 @@ func _snapshot() -> void:
 	if _undo.size() > 200:
 		_undo.pop_front()
 	_redo.clear()
+	_changed()
+
+
+## Every change saves itself a moment later (and when you leave or quit).
+func _changed() -> void:
 	dirty = true
+	_autosave_t = 1.0
+
+
+var _autosave_t := -1.0
+func _process(delta: float) -> void:
+	if _autosave_t > 0.0:
+		_autosave_t -= delta
+		if _autosave_t <= 0.0:
+			autosave()
+
+
+func autosave() -> void:
+	_autosave_t = -1.0
+	if not dirty:
+		return
+	MapData.save_all(maps)   # writes the user copy even if the game folder is read-only
+	dirty = false
+	_update_status()
 
 
 func undo() -> void:
@@ -482,6 +505,7 @@ func _on_canvas_input(event: InputEvent) -> void:
 					_snapshot()
 					_drag_moved = true
 				cur()["nodes"][_dragging]["cell"] = [c.x, c.y]
+				_changed()
 
 
 func _zoom(at: Vector2, factor: float) -> void:
@@ -758,7 +782,7 @@ func _snapshot_once(key: String) -> void:
 	if _once_key != key:
 		_snapshot()
 		_once_key = key
-	dirty = true
+	_changed()
 
 
 func _set_style(s: String) -> void:
@@ -868,7 +892,10 @@ func _refresh_selection() -> void:
 		_sel_level.add_item("— no level —")
 		var current := str(n.get("source", n.get("file", "")))
 		var found := 0
-		var entries := LevelData.list()
+		var entries := []
+		for e in LevelData.list_all():
+			var label := str(e["name"]) if str(e["folder"]) == "" else "%s / %s" % [str(e["folder"]).replace("/", " / "), e["name"]]
+			entries.append({"path": e["path"], "name": label})
 		if current != "" and not current.begins_with("user://"):
 			entries = [{"path": current, "name": "%s  (in the game)" % str(LevelData.load_file(current).get("name", current.get_file()))}] + entries
 		for e in entries:
@@ -936,7 +963,7 @@ func _update_status() -> void:
 	var m := cur()
 	var levels := MapData.numbers(m).size()
 	var info := "%d level%s  ·  %d road%s%s" % [levels, "" if levels == 1 else "s", m["links"].size(),
-		"" if m["links"].size() == 1 else "s", "  ·  unsaved" if dirty else ""]
+		"" if m["links"].size() == 1 else "s", "  ·  saving…" if dirty else "  ·  saved"]
 	for t in TOOLS:
 		if t[0] == tool:
 			_status.text = "%s  ·  %s        %s" % [t[1], t[3], info]

@@ -31,7 +31,8 @@ static func _region(s: LevelState) -> PackedByteArray:
 		var c: Vector2i = stack.pop_back()
 		for d in DIRS:
 			var nb := c + d
-			if s.in_bounds(nb) and seen[s.idx(nb)] == 0 and (not s.occupied(s.idx(nb)) or s.hold_map[s.idx(nb)] == LevelState.PRISM):
+			if s.in_bounds(nb) and seen[s.idx(nb)] == 0 and (not s.occupied(s.idx(nb)) or s.hold_map[s.idx(nb)] == LevelState.PRISM
+					or (s.color_map[s.idx(nb)] == LevelState.KILL and not s.kill_live(s.idx(nb)))):
 				seen[s.idx(nb)] = 1
 				stack.append(nb)
 	return seen
@@ -151,12 +152,14 @@ static func _moves(s: LevelState, snap: Dictionary, region: PackedByteArray) -> 
 			if not s.in_bounds(t):
 				continue
 			s.restore(snap)
-			if not s.occupied(s.idx(t)) or s.hold_map[s.idx(t)] != LevelState.EMPTY:
-				continue  # nothing there, or a hold (the player can't push holds)
+			if not s.occupied(s.idx(t)) or s.hold_map[s.idx(t)] != LevelState.EMPTY or s.color_map[s.idx(t)] == LevelState.KILL:
+				continue  # nothing there, a hold (the player can't push holds), or a kill block (walk / pop)
 			s.player = c
 			if not s.try_move(DIRS[d]):
 				continue
 			_settle(s)
+			if s.dead:
+				continue  # popped on a kill block: not a way forward
 			var r := _region(s)
 			var won := _touches(s, r)
 			_canonical(s, r)
@@ -171,6 +174,8 @@ static func _moves(s: LevelState, snap: Dictionary, region: PackedByteArray) -> 
 		var before := s.color_map.duplicate()
 		s.interact()
 		_settle(s)
+		if s.dead:
+			continue
 		var r2 := _region(s)
 		var won_e := _touches(s, r2)
 		if s.color_map != before or r2 != region:
