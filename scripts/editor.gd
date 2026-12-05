@@ -108,6 +108,7 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
+	Board.load_round_corners()
 	RenderingServer.set_default_clear_color(UITheme.BG)
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = -10
@@ -869,7 +870,7 @@ func _rebuild_tools() -> void:
 	# EXPERIMENTAL (rules: docs/EXPERIMENTAL_RULES.txt)
 	var ic := _item_color
 	var cname: String = LevelState.ITEM_COLOR_NAMES[ic]
-	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "experimental",
+	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "z",
 		"tex": Board.PISTON_TEX[_piston_dir]})
 	tools.append({"kind": "block", "color": LevelState.SPIKE, "section": "experimental",
 		"name": "Spike block (pops you on touch)", "key": "", "tex": Board.SPIKE_TEX})
@@ -1899,6 +1900,14 @@ func _build_right_panel(root: Control) -> void:
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
+	var round_toggle := CheckButton.new()
+	round_toggle.text = "Rounded corners"
+	round_toggle.button_pressed = Board.round_corners
+	round_toggle.focus_mode = Control.FOCUS_NONE
+	round_toggle.toggled.connect(func(on: bool):
+		Board.save_round_corners(on)
+		board.queue_redraw())
+	view_card.add_child(round_toggle)
 	view_card.add_child(_label("Background", 14, UITheme.MUTED))
 	bg_option = OptionButton.new()
 	bg_option.focus_mode = Control.FOCUS_NONE

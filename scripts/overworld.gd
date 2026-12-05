@@ -315,10 +315,8 @@ func _draw_slime() -> void:
 	var size := CELL * 0.5
 	var body := Rect2(pos - Vector2(size * 0.5, size * 0.78) + Vector2(0, hop), Vector2(size, size))
 	draw_texture_rect(Board.TEX_PLAYER, body, false)
-	# Eyes, as the board draws them (2 x 3 art pixels), looking the way you go.
-	var px := size / 24.0
+	# Eyes, as the board draws them (1 x 2 grid pixels), looking the way you go.
+	var px := size / 12.0
 	var look := Vector2(_face) * px
-	for ex in [7, 14]:
-		var r := Rect2(body.position + Vector2(ex * px, 11 * px) + look, Vector2(2 * px, 3 * px))
-		draw_rect(r, Board.EYE_COLOR)
-		draw_rect(Rect2(r.position, Vector2(px, px)), Color.WHITE)
+	for ex in [3, 8]:
+		draw_rect(Rect2(body.position + Vector2(ex * px, 5 * px) + look, Vector2(px, 2 * px)), Board.EYE_COLOR)

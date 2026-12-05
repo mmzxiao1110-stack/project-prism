@@ -62,6 +62,7 @@ const SETTINGS := "user://settings.cfg"
 
 
 func _ready() -> void:
+	Board.load_round_corners()
 	RenderingServer.set_default_clear_color(Color("0b0a18"))
 	var bg := CanvasLayer.new()
 	bg.layer = -10
@@ -753,6 +754,19 @@ func _build_settings() -> void:
 		_apply_fullscreen(on)
 		_save_game_settings())
 	frow.add_child(_fullscreen_check)
+	var rrow := HBoxContainer.new()
+	rrow.add_theme_constant_override("separation", 16)
+	box.add_child(rrow)
+	var rl := _text("Rounded corners", 18, UITheme.MUTED)
+	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rrow.add_child(rl)
+	var round_check := CheckButton.new()
+	round_check.button_pressed = Board.round_corners
+	round_check.toggled.connect(func(on: bool):
+		Board.save_round_corners(on)
+		if board:
+			board.queue_redraw())
+	rrow.add_child(round_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
