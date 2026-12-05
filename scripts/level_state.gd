@@ -46,17 +46,18 @@ const SENSOR := 11    # the observer: watches one cell, pulses its power block
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
 const TELEPORT := 13  # zooms on until it touches something when pushed
 const TOGGLE := 15    # green toggle block (on). Off it's the amethyst floor tile.
+const BELT_BLOCK := 40  # 40..43: a conveyor belt that's off, as a pushable block (direction = code - 40)
 ## Removed pieces: 14 (spike) and 20..35 (keys, coins, doors). Old levels
 ## load with them gone (LevelData.from_json).
 ## Floor layer (floor_map): things you can stand on. Conveyor belts are their
 ## direction (DIRS index 0..3); FLOOR_TOGGLE is a toggle block that's off.
 const FLOOR_TOGGLE := 4
 const BURN_KINDS := ["red", "blue", "grey", "black", "power", "null", "kill", "piston", "hold", "prism",
-	"sensor", "small", "teleport", "green"]
+	"sensor", "small", "teleport", "green", "belt"]
 ## What a live kill block burns (fixed for every level).
 const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": true, "power": true,
 	"null": true, "kill": false, "piston": true, "hold": false, "prism": true,
-	"sensor": true, "small": true, "teleport": true, "green": true}
+	"sensor": true, "small": true, "teleport": true, "green": true, "belt": true}
 ## Burning these also burns the kill block that did it (just that one block).
 const KILL_DIES := {"power": true, "null": true, "piston": true, "prism": true, "sensor": true}
 const HOLD_WILD := 100
@@ -118,6 +119,7 @@ var _pulsing := {}
 var _linked := PackedByteArray()      # power blocks touching a sensor (off unless pulsing)
 var _sensor_dir := PackedInt32Array() # per sensor cell: the side it watches (DIRS index), or EMPTY
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
+var _belt_frozen := PackedByteArray() # powered belts paused by a null block
 var _watch := {}                      # sensor id -> [cell, watched side, what it saw]
 var _passed := {}                     # cells a zooming teleport block went through this step
 ## For the board: effects from the last action or round.
@@ -181,9 +183,8 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 				continue
 			var i := y * s.width + x
 			s.floor_map[i] = f
-			if f == FLOOR_TOGGLE:
-				s.floor_id[i] = s.entity_count
-				s.entity_count += 1
+			s.floor_id[i] = s.entity_count   # belts and off toggles keep an id
+			s.entity_count += 1
 	var pl: Array = level.get("player", [-1, -1])
 	s.player = Vector2i(int(pl[0]), int(pl[1]))
 	for c in level.get("goal", []):
@@ -200,6 +201,15 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 ## Power blocks and null blocks look alike and share every rule except what
 ## they do: they never change colour, holds never take them, and they stick
 ## only to a piston's front face (and to grey, with the level toggle).
+## Glue: grey, and (experimental) green. Sticks to everything but black.
+static func is_glue(c: int) -> bool:
+	return c == OFF or c == TOGGLE
+
+
+static func is_belt_block(c: int) -> bool:
+	return c >= BELT_BLOCK and c < BELT_BLOCK + 4
+
+
 static func is_lamp_like(c: int) -> bool:
 	return c == POWER or c == NULL_BLOCK
 
@@ -322,7 +332,7 @@ func try_move(dir: Vector2i) -> bool:
 	_begin_step()
 	var d := DIRS.find(dir)
 	var start := player
-	var riding := in_bounds(start) and belt_on(idx(start)) and floor_map[idx(start)] == d
+	var riding := in_bounds(start) and belt_running(idx(start)) and floor_map[idx(start)] == d
 	var ok := _step(dir, false)
 	if ok and riding and not dead and not is_won():
 		ensure_margin()
@@ -350,9 +360,9 @@ func _step(dir: Vector2i, second: bool) -> bool:
 		burned_cells.clear()
 	var ti := idx(target)
 	# Powered belts are one way: no walking against them, on them or onto them.
-	if in_bounds(player) and belt_on(idx(player)) and floor_map[idx(player)] == (d ^ 1):
+	if in_bounds(player) and belt_running(idx(player)) and floor_map[idx(player)] == (d ^ 1):
 		return false
-	if belt_on(ti) and floor_map[ti] == (d ^ 1):
+	if belt_running(ti) and floor_map[ti] == (d ^ 1):
 		return false
 	if hold_map[ti] == PRISM:
 		player = target  # step onto the prism: that's the goal
@@ -428,7 +438,7 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 				return []  # the player can't push holds: only pistons can
 			# The prism can be pushed with another block (walking straight into
 			# it is the win, handled in try_move, so it's never first in line).
-			if not push_player and color_map[a] == OFF:
+			if not push_player and is_glue(color_map[a]):
 				# Grey blocks are the only blocks that stay sticky when the
 				# player pushes: whatever they stick to comes along.
 				for sd in 4:
@@ -629,13 +639,23 @@ func _update_belts() -> void:
 	var n := floor_map.size()
 	_belt_on.resize(n)
 	_belt_on.fill(0)
+	_belt_frozen.resize(n)
+	_belt_frozen.fill(0)
+	# Every belt, on the floor or as a block (an off one), with its direction.
+	var dir := PackedInt32Array()
+	dir.resize(n)
+	dir.fill(EMPTY)
+	for i in n:
+		if is_belt(i):
+			dir[i] = floor_map[i]
+		elif is_belt_block(color_map[i]):
+			dir[i] = color_map[i] - BELT_BLOCK
 	var stack: Array[int] = []
 	for i in n:
-		if not is_belt(i):
+		if dir[i] == EMPTY:
 			continue
-		var bd := floor_map[i]
 		for d in 4:
-			if d == bd or d == (bd ^ 1):
+			if d == dir[i] or d == (dir[i] ^ 1):
 				continue  # the ends of a belt don't take power
 			var nb := cell(i) + DIRS[d]
 			if in_bounds(nb) and power_working(idx(nb)):
@@ -646,9 +666,72 @@ func _update_belts() -> void:
 		var j: int = stack.pop_back()
 		for d in 4:
 			var nb := cell(j) + DIRS[d]
-			if in_bounds(nb) and is_belt(idx(nb)) and _belt_on[idx(nb)] == 0:
+			if in_bounds(nb) and dir[idx(nb)] != EMPTY and _belt_on[idx(nb)] == 0:
 				_belt_on[idx(nb)] = 1
 				stack.append(idx(nb))
+	# On belts lie on the floor; off ones stand up as pushable blocks (once
+	# nothing is on them).
+	for i in n:
+		if dir[i] == EMPTY:
+			continue
+		if _belt_on[i] == 1 and is_belt_block(color_map[i]):
+			floor_map[i] = dir[i]
+			floor_id[i] = id_map[i]
+			color_map[i] = EMPTY
+			id_map[i] = EMPTY
+		elif _belt_on[i] == 0 and is_belt(i) and not occupied(i) and cell(i) != player:
+			color_map[i] = BELT_BLOCK + dir[i]
+			if floor_id[i] == EMPTY:
+				floor_id[i] = _new_id()
+			id_map[i] = floor_id[i]
+			floor_id[i] = EMPTY
+			floor_map[i] = EMPTY
+	# A null block touching a chain of on belts pauses it: still on, but E
+	# carries nothing and you walk on it freely.
+	var seen := PackedByteArray()
+	seen.resize(n)
+	for i in n:
+		if not belt_on(i) or seen[i] == 1:
+			continue
+		var chain: Array[int] = [i]
+		seen[i] = 1
+		var nulled := false
+		var k := 0
+		while k < chain.size():
+			var j := chain[k]
+			k += 1
+			for d in 4:
+				var nb := cell(j) + DIRS[d]
+				if not in_bounds(nb):
+					continue
+				var ni := idx(nb)
+				if color_map[ni] == NULL_BLOCK:
+					nulled = true
+				if belt_on(ni) and seen[ni] == 0:
+					seen[ni] = 1
+					chain.append(ni)
+		if nulled:
+			for j in chain:
+				_belt_frozen[j] = 1
+
+
+## An id for a piece that comes into being in play (an off belt standing up).
+## Board arrays are sized by entity_count, so ids come from a reserved pool.
+func _new_id() -> int:
+	var id := entity_count
+	entity_count += 1
+	return id
+
+
+## Is the belt on cell i on, but paused by a null block?
+func belt_paused(i: int) -> bool:
+	return i < _belt_frozen.size() and _belt_frozen[i] == 1
+
+
+## Does the belt on cell i run (on and not paused)? Only running belts carry
+## things on E and make one-way paths.
+func belt_running(i: int) -> bool:
+	return belt_on(i) and not belt_paused(i)
 
 
 ## What a sensor sees on cell c.
@@ -707,12 +790,13 @@ func _end_step() -> void:
 ## floor tile (off: no hitbox, anything can go over it), and back. An off
 ## tile with anything on it stays off.
 func _flip_toggles() -> void:
+	var stay := _null_toggle_chains()
 	var turn_on: Array[int] = []
 	for i in floor_map.size():
-		if floor_map[i] == FLOOR_TOGGLE and not occupied(i) and cell(i) != player:
+		if floor_map[i] == FLOOR_TOGGLE and not occupied(i) and cell(i) != player and not stay.has(i):
 			turn_on.append(i)
 	for i in color_map.size():
-		if color_map[i] == TOGGLE:
+		if color_map[i] == TOGGLE and not stay.has(i):
 			floor_map[i] = FLOOR_TOGGLE
 			floor_id[i] = id_map[i]
 			color_map[i] = EMPTY
@@ -726,6 +810,40 @@ func _flip_toggles() -> void:
 		floor_id[i] = EMPTY
 
 
+## Toggle blocks that don't switch this E: every chain of green blocks (joined
+## up, down, left or right), and every chain of purple ones, that touches a
+## null block.
+func _null_toggle_chains() -> Dictionary:
+	var stay := {}
+	var seen := {}
+	for i in color_map.size():
+		var green := color_map[i] == TOGGLE
+		if seen.has(i) or not (green or floor_map[i] == FLOOR_TOGGLE):
+			continue
+		var chain: Array[int] = [i]
+		seen[i] = true
+		var nulled := false
+		var k := 0
+		while k < chain.size():
+			var j := chain[k]
+			k += 1
+			for d in 4:
+				var nb := cell(j) + DIRS[d]
+				if not in_bounds(nb):
+					continue
+				var ni := idx(nb)
+				if color_map[ni] == NULL_BLOCK:
+					nulled = true
+				var same := (color_map[ni] == TOGGLE) if green else (floor_map[ni] == FLOOR_TOGGLE)
+				if same and not seen.has(ni):
+					seen[ni] = true
+					chain.append(ni)
+		if nulled:
+			for j in chain:
+				stay[j] = true
+	return stay
+
+
 ## Powered conveyor belts carry the items and the player on them one cell in
 ## their direction. Nothing gets pushed: a rider only moves into a free cell
 ## (or one a rider ahead just left).
@@ -733,7 +851,7 @@ func _run_belts() -> void:
 	var riders: Array[int] = []
 	var any := false
 	for i in floor_map.size():
-		if not belt_on(i):
+		if not belt_running(i):
 			continue
 		any = true
 		if is_item(i) or hold_map[i] != EMPTY or cell(i) == player:
@@ -941,6 +1059,8 @@ func burn_kind(a: int) -> String:
 		SMALL: return "small"
 		TELEPORT: return "teleport"
 		TOGGLE: return "green"
+	if is_belt_block(color_map[a]):
+		return "belt"
 	return "red"  # other colours burn like red
 
 
@@ -1338,6 +1458,11 @@ func _pieces_stick(a: int, b: int) -> bool:
 		if piston_map[o] != EMPTY:
 			return cell(k) == _piston_front(o)
 		return false
+	# Green (experimental) is glue, exactly like grey.
+	if ca == TOGGLE:
+		ca = OFF
+	if cb == TOGGLE:
+		cb = OFF
 	if ca >= SENSOR or cb >= SENSOR:
 		return _special_sticks(a, b)
 	if ca == BLACK or cb == BLACK:
@@ -1347,7 +1472,7 @@ func _pieces_stick(a: int, b: int) -> bool:
 		var other := b if lamp == a else a
 		if piston_map[other] != EMPTY:
 			return cell(lamp) == _piston_front(other)
-		return color_map[other] == OFF
+		return is_glue(color_map[other])
 	if ca == OFF or cb == OFF:
 		return true
 	var a_piston := piston_map[a] != EMPTY
@@ -1381,20 +1506,15 @@ func _special_sticks(a: int, b: int) -> bool:
 	var ca := color_map[a]
 	var cb := color_map[b]
 	for c in [ca, cb]:
-		if c == SMALL or c == TELEPORT:
+		if c == SMALL or c == TELEPORT or is_belt_block(c):
 			return false
 	var mine := a if ca >= SENSOR else b
 	var other := b if mine == a else a
 	if color_map[mine] == SENSOR:
 		if piston_map[other] != EMPTY:
 			return cell(mine) == _piston_front(other)
-		return color_map[other] == OFF
-	# Green toggle block.
-	if piston_map[other] != EMPTY:
-		return cell(mine) == _piston_front(other)
-	if hold_map[other] != EMPTY:
-		return false
-	return color_map[other] == TOGGLE or color_map[other] == OFF
+		return is_glue(color_map[other])
+	return is_glue(color_map[other])
 
 
 ## Extending push: gathers the sticky cluster starting at `start` AND shoves any

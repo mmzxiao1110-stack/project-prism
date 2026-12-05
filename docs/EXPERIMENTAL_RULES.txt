@@ -79,6 +79,13 @@ B6  Each E press: every item, junction and the player on an ON belt moves one ce
     in that belt's direction. Riders don't push anything: a rider only moves
     into a free cell (or a cell a rider ahead of it just left). Every belt
     plays its slide animation.
+B11 An OFF belt stands up as a block: you (and pistons) push it like any
+    block, and nothing rides it. Once it's powered (a power block on its
+    side, or joined to a powered chain) it lies back down as floor. A belt
+    with something on it stays down until that's gone.
+B12 A null block touching a chain of ON belts pauses it: it stays on, but E
+    carries nothing, its arrows don't move, and you can walk on it freely
+    (no one-way, no double step).
 B6b Loops keep turning: a ring of 3 or more riders, each heading into the
     next one's cell (a full loop of belts), all move one step together.
     Two riders heading straight into each other just block.
@@ -131,14 +138,21 @@ G3  OFF (purple): a Z-block (Z1). It never moves. Only the player, items
     and junctions can be on it; everything else treats it as a wall.
 G4  An off toggle block with anything on it (including you) can't turn on:
     it stays off until the cell is free on an E press.
-G5  Inert: power blocks don't power it, null blocks don't freeze it,
-    junctions don't hold it.
+G5  Power blocks don't power it and junctions don't hold it. A null block
+    touching a chain of green blocks (or a chain of purple ones) stops that
+    whole chain switching on E.
+G7  Experiment: green is glue, exactly like grey: it sticks to everything
+    grey sticks to, and pushing it drags what's stuck to it.
 G6  The editor has both: green (starts on) and purple (starts off).
 
 
 NULL BLOCK (redesign)
 ------------------------------------------------------------------------
 N1  New look only: dark red tile with the null sign. Rules unchanged.
+N2  Indicators: on each side where a null block is
+    nulling something it shows a light strip (1 x 2, one pixel in) coloured by what.s there: red,
+    blue, green, purple (a toggle block that's off) or metal (a belt that's
+    on). Up to all 4 sides at once. Null blocks are never sticky.
 
 
 EDITOR CATEGORIES
