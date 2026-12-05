@@ -690,7 +690,8 @@ func _update_bedrock() -> void:
 
 
 ## Each hold is its own "wire": it's on while it's holding a block (touching
-## holds don't join up). A piston is active while the hold at its back is on.
+## holds don't join up). Black holds (hold_map == OFF) lock black blocks as
+## bedrock, but never power pistons or kill blocks.
 var _net_on := PackedByteArray()
 
 
@@ -713,7 +714,7 @@ func _update_networks() -> void:
 	_net_on.resize(n)
 	_net_on.fill(0)
 	for h in n:
-		if _plain_hold(h) and hold_is_holding(h):
+		if _plain_hold(h) and hold_map[h] != OFF and hold_is_holding(h):
 			_net_on[h] = 1
 
 
