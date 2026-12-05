@@ -90,7 +90,7 @@ The editor is where the app starts. Its **Game** button is hidden while the game
 
 ## Sound
 
-The sound effects are from Tesella Zero-G (the softer "dreamy" version), in `assets/sfx/`. `major/` has every sound in A major, and `minor/` has the musical ones again in a minor key. The Farewell map plays the minor versions. `scripts/sfx.gd` plays them:
+The sound effects are from Tesella Zero-G (the short, dry "snappy" version), in `assets/sfx/`. The combo sounds are left out. `major/` has every sound in A major, and `minor/` has the musical ones again in a minor key. The Farewell map plays the minor versions. `scripts/sfx.gd` plays them:
 
 | Event | Sound |
 | --- | --- |
@@ -99,8 +99,6 @@ The sound effects are from Tesella Zero-G (the softer "dreamy" version), in `ass
 | Piston extends / retracts | hard drop / hold |
 | A push turns on 1, 2, 3 or 4+ holds | clear single, double, triple, quad (quad back-to-back if it happens twice in a row) |
 | E | spin with no lines, or spin single / double / triple for the holds it turns on |
-| Each extra round of a piston chain | combo 1 to 7, one note higher each round |
-| A chain of 3-4, 5-6 or 7+ rounds settles | combo-end small / medium / big |
 | Reach the prism / finish a level | all clear / finish 40 lines |
 | Restart / leave play | top out / forfeit |
 | A piston shoves the player / moves the prism | danger alarm / key preview |
