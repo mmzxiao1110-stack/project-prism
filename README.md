@@ -27,7 +27,7 @@ On a map you're the slime. Levels are squares joined by white roads (dotted or d
 
 ### The map creator
 Press **Maps** in the editor's top bar.
-- **Tools** (left): Move (V: select and drag stops), Level (L: add a square), Start (S: where the slime starts, one per map), End (G: the way out), Road (R: click one stop, then the next; click a pair again to remove the road), Erase (X, or right-click).
+- **Tools** (left, a full-height sidebar like vertical browser tabs): the player start, the prism, grey/red/blue/power/null/black/kill blocks (with the kill block's ⚙), black/red/blue/wild holds, the piston, and **Edit** (select and eraser). Left-click or drag to paint; right-click or drag to erase. The arrow button at the top moves the tools to **one row along the bottom** (and back); the editor remembers where.
 - **Map** card: name, subtitle, background, road style (**Dotted / Dashed**) and whether names show.
 - **Selected** card: the stop's name, which of your saved levels the square opens (Edit this level opens it in the level editor), and for an end, which map it leads to.
 - **Level order** card: the squares' numbers; ↑ ↓ reorder them.
@@ -36,9 +36,7 @@ Press **Maps** in the editor's top bar.
 
 ## The editor
 - **Tools** (left): the player start, the prism, grey/red/blue/power/null/black/kill blocks (with the kill block's ⚙), black/red/blue/wild holds, the piston, and **Edit** (select and eraser). Left-click or drag to paint; right-click or drag to erase. The bar's own buttons move it to **one row along the bottom** (and back) and **minimize** it: it slides off screen and comes back while your mouse is at that edge. Both choices are remembered.
-- **Right panel:**
-  - **Board:** width 4 to 24, height 3 to 14, and the **Free roam** toggle.
-  - **View:** grid on/off and the background preset. With the grid off, the board sits on frosted glass (a translucent panel that blurs the background; not in free roam). There's no outline around the board.
+- **Board** (top bar) opens the board settings: width 4 to 24, height 3 to 14, **Free roam**, the grid and the background preset. With the grid off, the board sits on frosted glass (not in free roam).
 - **Top bar:** level name, **Edit / Play** switch, New, Open, Save, Undo and Redo.
 - **Play** (Tab) tests the level with the real rules. All the UI hides and the level is framed like the real game: the longer side has exactly 2 empty cells to the screen edge, and you can't pan or zoom. Esc brings you back to exactly what you built.
 - Your work is autosaved, and the last level you had open comes back when you relaunch.

@@ -57,7 +57,8 @@ var play_btn: Button
 var file_actions: HBoxContainer
 var play_actions: HBoxContainer
 var left_panel: PanelContainer
-var right_panel: PanelContainer
+var board_popup: PopupPanel   # the Board settings (size, free roam, grid, background), from the top row
+var _board_btn: Button
 var tool_grid_root: VBoxContainer
 var tool_buttons: Array[Button] = []
 var width_value: Label
@@ -115,7 +116,6 @@ func _ready() -> void:
 	add_child(board)
 	_build_ui()
 	_load_settings()
-	_dock_show = 0.0 if dock_min else 1.0
 	_place_tool_bar()
 
 	level = LevelData.load_autosave()
@@ -140,7 +140,6 @@ var _piston_clock := 0.0
 
 func _process(delta: float) -> void:
 	_game_time += delta
-	_update_dock_reveal(delta)
 	if mode == Mode.PLAY and play_state:
 		if not _autoplay_queue.is_empty():
 			_autoplay_tick(delta)
@@ -804,8 +803,6 @@ func _rebuild_tools() -> void:
 		head.add_child(title)
 	head.add_child(_bar_button("left" if bottom else "down", func(): set_dock("left" if bottom else "bottom"),
 		"Move the tools to the left" if bottom else "Move the tools to a single row at the bottom"))
-	head.add_child(_bar_button("plus" if dock_min else "minus", func(): set_dock_min(not dock_min),
-		"Keep the tools on screen" if dock_min else "Minimize: the tools hide until your mouse reaches that edge"))
 	var row: HBoxContainer = null
 	if bottom:
 		row = HBoxContainer.new()
@@ -900,7 +897,8 @@ func _set_mode(m: int) -> void:
 	edit_btn.set_pressed_no_signal(not playing)
 	play_btn.set_pressed_no_signal(playing)
 	left_panel.visible = not playing
-	right_panel.visible = not playing
+	if board_popup:
+		board_popup.hide()
 	# Play mode shows only the level, like the real game: no bars at all.
 	top_bar.visible = not playing
 	status_bar.visible = not playing
@@ -1276,9 +1274,9 @@ func _layout() -> void:
 	if mode == Mode.EDIT:
 		# The board gets everything the tool bar doesn't (all of it when the
 		# bar is minimized).
-		var left := GAP if (dock_min or dock == "bottom") else LEFT_W + GAP * 2
-		var bottom := STATUS_H + GAP + (BOTTOM_H + GAP if (dock == "bottom" and not dock_min) else GAP)
-		area = Rect2(left, TOP_H + GAP, vp.x - left - RIGHT_W - GAP * 2, vp.y - TOP_H - GAP - bottom)
+		var left := LEFT_W + GAP if dock == "left" else GAP
+		var bottom := STATUS_H + GAP + (BOTTOM_H if dock == "bottom" else 0.0)
+		area = Rect2(left, TOP_H + GAP, vp.x - left - GAP, vp.y - TOP_H - GAP - bottom)
 	else:
 		area = Rect2(GAP, GAP, vp.x - GAP * 2, vp.y - GAP * 2)  # the whole screen
 	board_area.position = area.position
@@ -1578,7 +1576,6 @@ func _load_settings() -> void:
 	board.show_grid = grid_toggle.button_pressed
 	level_folder = str(cfg.get_value("files", "folder", ""))
 	dock = str(cfg.get_value("view", "dock", "left"))
-	dock_min = bool(cfg.get_value("view", "dock_min", false))
 	var preset: String = cfg.get_value("view", "background", "aquarium")
 	var i := PixelSky.PRESET_ORDER.find(preset)
 	if i != -1:
@@ -1592,7 +1589,6 @@ func _save_settings() -> void:
 	cfg.set_value("view", "background", sky.preset)
 	cfg.set_value("files", "folder", level_folder)
 	cfg.set_value("view", "dock", dock)
-	cfg.set_value("view", "dock_min", dock_min)
 	cfg.save(LevelData.SETTINGS_PATH)
 
 
@@ -1704,6 +1700,8 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_child(file_actions)
 	# The game menu is off for now (the app starts in the editor).
 	#file_actions.add_child(_button("Game", func(): get_tree().change_scene_to_file("res://scenes/game.tscn"), "Back to the game"))
+	_board_btn = _button("Board", show_board_settings, "Board size, free roam, grid and background")
+	file_actions.add_child(_board_btn)
 	var maps_btn := _button("Maps", open_maps, "The map creator: build the campaign maps")
 	maps_btn.add_theme_color_override("font_color", UITheme.SPECIAL)
 	file_actions.add_child(maps_btn)
@@ -1740,11 +1738,14 @@ func _build_left_panel(root: Control) -> void:
 
 
 func _build_right_panel(root: Control) -> void:
-	right_panel = _side_panel(root, false)
+	board_popup = PopupPanel.new()
+	board_popup.theme = UITheme.build()
+	board_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 12, UITheme.BORDER, 1, Vector4(16, 16, 16, 16)))
+	root.add_child(board_popup)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.add_child(col)
+	col.custom_minimum_size.x = RIGHT_W - 32
+	board_popup.add_child(col)
 
 	# Board size
 	var size_card := _card(col, "BOARD")
@@ -2063,7 +2064,8 @@ func _editor_panels(on: bool) -> void:
 	top_bar.visible = on
 	status_bar.visible = on
 	left_panel.visible = on and mode == Mode.EDIT
-	right_panel.visible = on and mode == Mode.EDIT
+	if not on and board_popup:
+		board_popup.hide()
 	board.visible = on
 
 
@@ -2209,14 +2211,10 @@ func _on_burn_toggled(on: bool, kind: String) -> void:
 
 # ------------------------------------------------------------- tool bar dock
 
-## Where the tools live: "left" (a column) or "bottom" (one row along the
-## bottom). Minimized, the bar hides off screen and slides back in while the
-## mouse is at that edge of the screen.
+## Where the tools live: "left" (a full-height sidebar, like vertical browser
+## tabs) or "bottom" (one row along the bottom of the screen).
 var dock := "left"
-var dock_min := false
-var _dock_show := 1.0   # 1 = fully on screen, 0 = hidden
-const BOTTOM_H := 86.0
-const EDGE_REVEAL := 18.0
+const BOTTOM_H := 80.0
 
 
 func set_dock(where: String) -> void:
@@ -2227,23 +2225,13 @@ func set_dock(where: String) -> void:
 	_save_settings()
 
 
-func set_dock_min(on: bool) -> void:
-	dock_min = on
-	_rebuild_tools()
-	_place_tool_bar()
-	_layout()
-	_save_settings()
-
-
 const BAR_ICONS := {
 	"down": ["..##..", "..##..", "..##..", "######", ".####.", "..##.."],
 	"left": ["..#...", ".##...", "######", "######", ".##...", "..#..."],
-	"minus": ["......", "......", "######", "######", "......", "......"],
-	"plus": ["..##..", "..##..", "######", "######", "..##..", "..##.."],
 }
 
 
-## A small pixel-icon button for the tool bar itself (move / minimize).
+## A small pixel-icon button for the tool bar itself.
 func _bar_button(icon: String, cb: Callable, tip: String) -> Button:
 	var b := _button("", cb, tip)
 	b.icon = UITheme.pixel_icon(BAR_ICONS[icon], {"#": UITheme.TEXT}, 3)
@@ -2252,47 +2240,51 @@ func _bar_button(icon: String, cb: Callable, tip: String) -> Button:
 	return b
 
 
-## Puts the bar on the left or along the bottom, slid out by how hidden it is.
+## The tools sit flush against the screen edge, from the top bar to the
+## status bar (left), or across the full width above the status bar (bottom).
 func _place_tool_bar() -> void:
 	if left_panel == null:
 		return
-	var hide := 1.0 - _dock_show
+	var s := StyleBoxFlat.new()
+	s.bg_color = UITheme.PANEL
+	s.border_color = UITheme.BORDER
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 12
+	s.content_margin_bottom = 12
 	if dock == "bottom":
+		s.border_width_top = 2
+		s.content_margin_top = 10
+		s.content_margin_bottom = 10
 		left_panel.anchor_left = 0
 		left_panel.anchor_right = 1
 		left_panel.anchor_top = 1
 		left_panel.anchor_bottom = 1
-		var drop := (BOTTOM_H + STATUS_H + GAP * 2) * hide
-		left_panel.offset_left = GAP
-		left_panel.offset_right = -GAP * 2 - RIGHT_W
-		left_panel.offset_bottom = -STATUS_H - GAP + drop
-		left_panel.offset_top = left_panel.offset_bottom - BOTTOM_H
+		left_panel.offset_left = 0
+		left_panel.offset_right = 0
+		left_panel.offset_bottom = -STATUS_H
+		left_panel.offset_top = -STATUS_H - BOTTOM_H
 	else:
+		s.border_width_right = 2
 		left_panel.anchor_left = 0
 		left_panel.anchor_right = 0
 		left_panel.anchor_top = 0
 		left_panel.anchor_bottom = 1
-		var slide := (LEFT_W + GAP * 2) * hide
-		left_panel.offset_left = GAP - slide
-		left_panel.offset_right = GAP + LEFT_W - slide
-		left_panel.offset_top = TOP_H + GAP
-		left_panel.offset_bottom = -STATUS_H - GAP
+		left_panel.offset_left = 0
+		left_panel.offset_right = LEFT_W
+		left_panel.offset_top = TOP_H
+		left_panel.offset_bottom = -STATUS_H
+	left_panel.add_theme_stylebox_override("panel", s)
 
 
-## Minimized bar: shows while the mouse is at its edge (or over the bar).
-func _update_dock_reveal(delta: float) -> void:
-	if left_panel == null or not left_panel.visible:
-		return
-	var target := 1.0
-	if dock_min:
-		var m := get_viewport().get_mouse_position()
-		var vp := get_viewport_rect().size
-		var near := m.x <= EDGE_REVEAL if dock == "left" else m.y >= vp.y - EDGE_REVEAL
-		var over := _dock_show > 0.5 and left_panel.get_global_rect().grow(12).has_point(m)
-		target = 1.0 if (near or over) else 0.0
-	if not is_equal_approx(_dock_show, target):
-		_dock_show = move_toward(_dock_show, target, delta * 6.0)
-		_place_tool_bar()
+## The Board button: size, free roam, grid and background, in a drop-down.
+func show_board_settings() -> void:
+	var at := _board_btn.global_position + Vector2(0, _board_btn.size.y + 6)
+	board_popup.reset_size()
+	var w := board_popup.size.x
+	var vp := get_viewport_rect().size
+	at.x = clampf(at.x + _board_btn.size.x - w, 8, vp.x - w - 8)
+	board_popup.popup(Rect2i(Vector2i(at), Vector2i(board_popup.size)))
 
 
 var _keys_popup: PopupPanel
