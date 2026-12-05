@@ -460,14 +460,12 @@ def belt_v2(frame, on):
     chev2 = (120, 230, 250) if on else (72, 90, 120)
     for y in range(N):
         for x in range(N):
-            if not rounded(x, y, 0, 1, 23, 22, 3):
-                continue
-            edge = not all(rounded(x + dx, y + dy, 0, 1, 23, 22, 3) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            if edge:
+            # A plain square plate, edge to edge.
+            if x in (0, 23) or y in (0, 23):
                 c = outline
-            elif y == 2 or x == 1:
+            elif y == 1 or x == 1:
                 c = light
-            elif y == 21 or x == 22:
+            elif y == 22 or x == 22:
                 c = shadow
             else:
                 c = body
