@@ -14,6 +14,9 @@ const PROGRESS := "user://progress.cfg"
 const EDITOR_SCENE := "res://scenes/main.tscn"
 const PISTON_TICK := 0.1
 const INTERACT_COOLDOWN := 0.25
+## Holding a direction key walks one step every MOVE_REPEAT seconds (the
+## first repeat comes after the same 0.25 s: no longer first delay).
+const MOVE_REPEAT := 0.25
 const TITLE_TIME := 5.0
 const WIN_DELAY := 2.4
 
@@ -36,6 +39,8 @@ var _won_timer := 0.0
 var _piston_clock := 0.0
 var _game_time := 0.0
 var _last_interact := -1.0
+var _held_dir := Vector2i.ZERO   # the direction key being held in a level
+var _held_t := 0.0
 
 var fx: CanvasLayer
 var transition: ColorRect
@@ -260,7 +265,16 @@ func _process(delta: float) -> void:
 			_finish_level()
 		return
 	if menu_open:
+		_held_dir = Vector2i.ZERO
 		return
+	if _held_dir != Vector2i.ZERO:
+		if not dir_held(_held_dir) or state.dead or _busy:
+			_held_dir = Vector2i.ZERO
+		else:
+			_held_t += delta
+			if _held_t >= MOVE_REPEAT:
+				_held_t -= MOVE_REPEAT
+				_step(_held_dir)
 	_piston_clock += delta
 	while _piston_clock >= PISTON_TICK:
 		_piston_clock -= PISTON_TICK
@@ -378,6 +392,29 @@ func _map_key(k: InputEventKey) -> void:
 			_go(func(): _show_level(n))
 
 
+func _step(d: Vector2i) -> void:
+	var ahead := state.player + d
+	var pushing := state.in_bounds(ahead) and state.occupied(state.idx(ahead))
+	var snap_player := state.player
+	_act(func(): return state.try_move(d), "push" if pushing else "walk")
+	if state.player == snap_player:
+		Sfx.play("04-rotate-180")
+
+
+## Is a key for direction d still held down?
+static func dir_held(d: Vector2i) -> bool:
+	match d:
+		Vector2i.UP:
+			return Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+		Vector2i.DOWN:
+			return Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+		Vector2i.LEFT:
+			return Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
+		Vector2i.RIGHT:
+			return Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
+	return false
+
+
 func _level_key(k: InputEventKey) -> void:
 	if won:
 		return
@@ -385,12 +422,11 @@ func _level_key(k: InputEventKey) -> void:
 	if d != Vector2i.ZERO and state.dead:
 		return  # popped: only undo (Z) or restart (R)
 	if d != Vector2i.ZERO:
-		var ahead := state.player + d
-		var pushing := state.in_bounds(ahead) and state.occupied(state.idx(ahead))
-		var snap_player := state.player
-		_act(func(): return state.try_move(d), "push" if pushing else "walk")
-		if state.player == snap_player:
-			Sfx.play("04-rotate-180")
+		if k.echo:
+			return  # held keys repeat on our own clock (see _process)
+		_held_dir = d
+		_held_t = 0.0
+		_step(d)
 		return
 	match k.keycode:
 		KEY_E, KEY_SPACE:

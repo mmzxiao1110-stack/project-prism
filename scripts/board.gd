@@ -73,7 +73,8 @@ const TELEPORT_TEX := preload("res://assets/blocks/teleport.png")
 const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
-const ZOOM_TIME := 0.35       # the teleport block's flash trail
+const ZOOM_TIME := 0.35       # the teleport block's dash afterimages
+const DASH_COLOR := Color8(26, 10, 44)  # their colour: the teleport block's outline
 
 
 ## Rounded corners: square blocks are drawn with their 4 corner grid pixels
@@ -745,23 +746,37 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	draw_texture_rect(corners(t, 1 if col == LevelState.SMALL else 0), rect, false)
 
 
-## The teleport block's zoom: a bright streak from where it was pushed to
-## where it stopped, and a flash there.
+## The teleport block's dash: dark purple afterimages of it in every cell it
+## passed through, faint at the start and strongest near where it stopped,
+## fading out fast (no laser, no flash).
 func _draw_zooms() -> void:
+	var ghost := white_silhouette(corners(TELEPORT_TEX))
 	for z in _zooms:
 		var t: float = z[2] / ZOOM_TIME
-		var a: Vector2 = z[0] + Vector2(TILE, TILE) * 0.5
-		var b: Vector2 = z[1] + Vector2(TILE, TILE) * 0.5
-		var fade := 1.0 - t
-		var horizontal := absf(b.x - a.x) > absf(b.y - a.y)
-		for k in 3:
-			var w := TILE * (0.7 - k * 0.22) * fade
-			var c: Color = [Color(0.55, 0.25, 0.9, 0.35 * fade), Color(0.85, 0.5, 1.0, 0.55 * fade), Color(1, 1, 1, 0.85 * fade)][k]
-			var r := Rect2(a.min(b), (b - a).abs())
-			if horizontal:
-				r = Rect2(Vector2(r.position.x, a.y - w * 0.5), Vector2(r.size.x, w))
-			else:
-				r = Rect2(Vector2(a.x - w * 0.5, r.position.y), Vector2(w, r.size.y))
-			draw_rect(r, c)
-		var f := TILE * 0.6 * (1.0 + t)
-		draw_rect(Rect2(b - Vector2(f, f) * 0.5, Vector2(f, f)), Color(1, 0.85, 1, 0.6 * fade), false, ART_PX)
+		var a: Vector2 = z[0]
+		var b: Vector2 = z[1]
+		var steps := int(round(a.distance_to(b) / CELL))
+		if steps <= 0:
+			continue
+		var dir := (b - a) / float(steps)
+		for k in steps:
+			var near := float(k + 1) / float(steps)   # 1 = right behind it
+			var c := DASH_COLOR
+			c.a = (1.0 - t) * (0.2 + 0.7 * near)
+			draw_texture(ghost, a + dir * k, c)
+
+
+## A sprite's shape in plain white (for afterimages).
+static var _white_cache := {}
+static func white_silhouette(tex: Texture2D) -> Texture2D:
+	if not _white_cache.has(tex):
+		var img := tex.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0.0:
+					img.set_pixel(x, y, Color(1, 1, 1, 1))
+		_white_cache[tex] = ImageTexture.create_from_image(img)
+	return _white_cache[tex]
