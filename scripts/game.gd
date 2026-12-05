@@ -43,12 +43,9 @@ var _held_dir := Vector2i.ZERO   # the direction key being held in a level
 var _held_t := 0.0
 
 var fx: CanvasLayer
-var transition: ColorRect
-var _busy := false             # a transition is running
 var title_label: Label
 var subtitle_label: Label
 var _title_tween: Tween
-var bubbles: CPUParticles2D
 
 var menu_root: Control
 var menu_box: VBoxContainer
@@ -56,7 +53,7 @@ var menu_items: Array = []     # [label, callable]
 var menu_index := 0
 var menu_open := false
 var title_screen: Control
-var title_buttons: VBoxContainer   # Play, Settings, Editor, Community, Quit
+var title_buttons: VBoxContainer   # Play, Editor, Online, Quit, Settings
 var play_button: Button
 var settings_panel: Control
 var community_panel: Control
@@ -67,7 +64,6 @@ const SETTINGS := "user://settings.cfg"
 
 
 func _ready() -> void:
-	Board.load_round_corners()
 	RenderingServer.set_default_clear_color(Color("0b0a18"))
 	var bg := CanvasLayer.new()
 	bg.layer = -10
@@ -137,11 +133,18 @@ func _show_title() -> void:
 	screen = Screen.TITLE
 	_clear_world()
 	_close_menu()
-	sky.set_preset("dream")
+	sky.set_preset(_map_theme())
 	title_screen.visible = true
 	community_panel.visible = false
 	settings_panel.visible = false
 	play_button.grab_focus.call_deferred()
+
+
+## The background of the map you're on (the menus use it too).
+func _map_theme() -> String:
+	if maps.is_empty():
+		return "dream"
+	return str(maps[clampi(map_index, 0, maps.size() - 1)].get("theme", "dream"))
 
 
 func _play() -> void:
@@ -209,33 +212,13 @@ func _layout() -> void:
 		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
 	if overworld:
 		overworld.fit(area)
-	if transition:
-		transition.size = vp
-		(transition.material as ShaderMaterial).set_shader_parameter("rect_size", vp)
 
 
 # ------------------------------------------------------------ transitions
 
-## Runs `then` hidden behind a dreamy tide sweeping over the screen.
+## Runs `then` hidden behind the pixel wave (WaveTransition).
 func _go(then: Callable) -> void:
-	if _busy:
-		return
-	_busy = true
-	var mat := transition.material as ShaderMaterial
-	var m: Dictionary = maps[map_index] if not maps.is_empty() else {}
-	var theme: Dictionary = PixelSky.PRESETS.get(str(m.get("theme", "dream")), PixelSky.PRESETS["dream"])
-	mat.set_shader_parameter("glow", Color(theme["you"]))
-	mat.set_shader_parameter("accent", Color(theme["special"]))
-	mat.set_shader_parameter("deep", Color(theme["ground"]).darkened(0.3))
-	transition.visible = true
-	var tw := create_tween()
-	tw.tween_method(func(v: float): mat.set_shader_parameter("progress", v), 0.0, 1.0, 0.9).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(then)
-	tw.tween_interval(0.15)
-	tw.tween_method(func(v: float): mat.set_shader_parameter("progress", v), 1.0, 0.0, 1.0).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(func():
-		transition.visible = false
-		_busy = false)
+	WaveTransition.play(get_tree(), then)
 
 
 func _show_title_text(text: String, sub: String) -> void:
@@ -261,14 +244,14 @@ func _process(delta: float) -> void:
 		return
 	if won:
 		_won_timer -= delta
-		if _won_timer <= 0.0 and not _busy:
+		if _won_timer <= 0.0 and not WaveTransition.busy:
 			_finish_level()
 		return
 	if menu_open:
 		_held_dir = Vector2i.ZERO
 		return
 	if _held_dir != Vector2i.ZERO:
-		if not dir_held(_held_dir) or state.dead or _busy:
+		if not dir_held(_held_dir) or state.dead or WaveTransition.busy:
 			_held_dir = Vector2i.ZERO
 		else:
 			_held_t += delta
@@ -324,7 +307,7 @@ func _act(action: Callable, kind := "walk") -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _busy:
+	if WaveTransition.busy:
 		return
 	var k := event as InputEventKey
 	if k == null or not k.pressed:
@@ -455,7 +438,7 @@ func _open_menu() -> void:
 			Sfx.play("41-top-out")
 			_go(func(): _show_level(level_node))])
 		if not _community_level.is_empty():
-			items.append(["Back to community levels", func():
+			items.append(["Back to online levels", func():
 				Sfx.play("51-forfeit")
 				_go(func(): _show_community())])
 		else:
@@ -528,8 +511,6 @@ func _build_fx() -> void:
 	fx.layer = 10
 	add_child(fx)
 	var font := UITheme.font()
-	bubbles = _make_bubbles()
-	fx.add_child(bubbles)
 
 	title_label = Label.new()
 	title_label.add_theme_font_override("font", font)
@@ -563,7 +544,7 @@ func _build_fx() -> void:
 	name_l.add_theme_font_override("font", font)
 	name_l.add_theme_font_size_override("font_size", 96)
 	name_l.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0))
-	name_l.add_theme_color_override("font_shadow_color", Color(0.45, 0.4, 0.95, 0.55))
+	name_l.add_theme_color_override("font_shadow_color", Color(0.42, 0.42, 0.46, 0.75))
 	name_l.add_theme_constant_override("shadow_offset_y", 8)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -594,13 +575,6 @@ func _build_fx() -> void:
 	center.add_child(menu_box)
 	menu_root.visible = false
 
-	transition = ColorRect.new()
-	transition.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/dream_transition.gdshader")
-	transition.material = mat
-	transition.visible = false
-	fx.add_child(transition)
 	_layout()
 
 
@@ -618,27 +592,6 @@ func _bubble_texture() -> ImageTexture:
 				a = 1.0
 			img.set_pixel(x, y, Color(1, 1, 1, a))
 	return ImageTexture.create_from_image(img)
-
-
-## Slow bubbles drifting up across the whole screen.
-func _make_bubbles() -> CPUParticles2D:
-	var p := CPUParticles2D.new()
-	p.texture = _bubble_texture()
-	p.amount = 28
-	p.lifetime = 14.0
-	p.preprocess = 14.0
-	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	p.emission_rect_extents = Vector2(1100, 10)
-	p.position = Vector2(960, 1140)
-	p.direction = Vector2(0, -1)
-	p.spread = 12.0
-	p.gravity = Vector2.ZERO
-	p.initial_velocity_min = 40.0
-	p.initial_velocity_max = 90.0
-	p.scale_amount_min = 0.8
-	p.scale_amount_max = 2.6
-	p.color = Color(0.8, 0.9, 1.0, 0.22)
-	return p
 
 
 ## A one-off burst of light bubbles rising from `at` (screen position).
@@ -676,26 +629,27 @@ func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, acc
 	b.custom_minimum_size = size
 	b.add_theme_font_override("font", UITheme.font())
 	b.add_theme_font_size_override("font_size", font_size)
-	var pad := Vector4(18, 10, 18, 10)
-	var base := Color(UITheme.ACCENT, 0.28) if accent else Color(UITheme.RAISED, 0.92)
-	var edge := UITheme.ACCENT if accent else UITheme.BORDER
-	b.add_theme_stylebox_override("normal", UITheme.box(base, 12, edge, 2, pad))
-	b.add_theme_stylebox_override("hover", UITheme.box(base.lightened(0.12), 12, UITheme.ACCENT, 3, pad))
-	b.add_theme_stylebox_override("focus", UITheme.box(Color(0, 0, 0, 0), 12, UITheme.TEXT, 3, pad))
-	b.add_theme_stylebox_override("pressed", UITheme.box(Color(UITheme.ACCENT, 0.45), 12, UITheme.ACCENT, 3, pad))
-	b.add_theme_color_override("font_color", UITheme.TEXT)
+	# Grey buttons in the blocks' tile pattern (like the power block).
+	b.add_theme_stylebox_override("normal", UITheme.grey_tile("normal"))
+	b.add_theme_stylebox_override("hover", UITheme.grey_tile("hover"))
+	b.add_theme_stylebox_override("focus", UITheme.grey_tile("hover"))
+	b.add_theme_stylebox_override("pressed", UITheme.grey_tile("pressed"))
+	b.add_theme_color_override("font_shadow_color", Color(0.2, 0.2, 0.24, 0.8))
+	b.add_theme_constant_override("shadow_offset_x", 0)
+	b.add_theme_constant_override("shadow_offset_y", 2)
+	b.add_theme_color_override("font_color", Color.WHITE)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_focus_color", Color.WHITE)
 	b.pressed.connect(func():
-		if _busy:
+		if WaveTransition.busy:
 			return
 		Sfx.play("50-menu-pick")
 		cb.call())
 	return b
 
 
-## The main menu: a big Play button (the campaign maps), then Settings,
-## Editor and Community, and Quit.
+## The main menu: a big Play button (the campaign maps), Editor and Online
+## below it, and Quit and Settings at the bottom.
 func _build_main_menu() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -708,15 +662,18 @@ func _build_main_menu() -> void:
 	center.add_child(title_buttons)
 	play_button = _menu_button("PLAY", _play, Vector2(560, 120), 56, true)
 	title_buttons.add_child(play_button)
+	# Editor and Online share the next row; Quit and Settings the bottom one.
+	var half := Vector2((560 - 18) / 2.0, 72)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	title_buttons.add_child(row)
-	row.add_child(_menu_button("Settings", _open_settings, Vector2(174, 64), 20))
-	row.add_child(_menu_button("Editor", _open_editor, Vector2(174, 64), 20))
-	row.add_child(_menu_button("Community", func(): _go(func(): _show_community()), Vector2(174, 64), 20))
-	var quit := _menu_button("Quit", func(): get_tree().quit(), Vector2(174, 48), 16)
-	quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	title_buttons.add_child(quit)
+	row.add_child(_menu_button("Editor", _open_editor, half, 22))
+	row.add_child(_menu_button("Online", func(): _go(func(): _show_community()), half, 22))
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 18)
+	title_buttons.add_child(bottom)
+	bottom.add_child(_menu_button("Quit", func(): get_tree().quit(), Vector2(half.x, 56), 18))
+	bottom.add_child(_menu_button("Settings", _open_settings, Vector2(half.x, 56), 18))
 	_build_settings()
 	_build_community()
 
@@ -790,19 +747,6 @@ func _build_settings() -> void:
 		_apply_fullscreen(on)
 		_save_game_settings())
 	frow.add_child(_fullscreen_check)
-	var rrow := HBoxContainer.new()
-	rrow.add_theme_constant_override("separation", 16)
-	box.add_child(rrow)
-	var rl := _text("Rounded corners", 18, UITheme.MUTED)
-	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rrow.add_child(rl)
-	var round_check := CheckButton.new()
-	round_check.button_pressed = Board.round_corners
-	round_check.toggled.connect(func(on: bool):
-		Board.save_round_corners(on)
-		if board:
-			board.queue_redraw())
-	rrow.add_child(round_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -863,7 +807,7 @@ func _build_community() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	box.add_child(head)
-	var t := _text("Community levels", 34, UITheme.TEXT)
+	var t := _text("Online levels", 34, UITheme.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	head.add_child(_menu_button("Paste level", _paste_community_level, Vector2(170, 48), 16))
@@ -886,7 +830,7 @@ func _show_community() -> void:
 	_close_menu()
 	_clear_world()
 	_community_level = {}
-	sky.set_preset("dream")
+	sky.set_preset(_map_theme())
 	title_screen.visible = false
 	community_panel.visible = true
 	_fill_community()

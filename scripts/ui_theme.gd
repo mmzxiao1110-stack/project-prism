@@ -214,3 +214,45 @@ static func build() -> Theme:
 	t.set_stylebox("grabber_highlight", "VScrollBar", box(Color(ACCENT, 0.6), 4))
 	t.set_stylebox("grabber_pressed", "VScrollBar", box(ACCENT, 4))
 	return t
+
+
+## A button background in the blocks' tile pattern (like the power block): a
+## dark outline, a bright 1-pixel frame with a lit top-left corner, a flat
+## middle, and the 4 corner pixels cut. `px` screen pixels per pixel.
+static func tile_box(outline: Color, frame: Color, inner: Color, light: Color, lighter: Color,
+		px := 4, pad := Vector4(18, 10, 18, 10)) -> StyleBoxTexture:
+	var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	for y in 12:
+		for x in 12:
+			var c := inner
+			if x in [0, 11] or y in [0, 11]:
+				c = outline
+			elif x in [1, 10] or y in [1, 10]:
+				c = frame
+			img.set_pixel(x, y, c)
+	img.set_pixel(1, 1, lighter)
+	img.set_pixel(2, 1, light)
+	img.set_pixel(1, 2, light)
+	for p in [Vector2i(0, 0), Vector2i(11, 0), Vector2i(0, 11), Vector2i(11, 11)]:
+		img.set_pixelv(p, Color(0, 0, 0, 0))
+	img.resize(12 * px, 12 * px, Image.INTERPOLATE_NEAREST)
+	var sb := StyleBoxTexture.new()
+	sb.texture = ImageTexture.create_from_image(img)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		sb.set_texture_margin(side, 3 * px)
+	sb.content_margin_left = pad.x
+	sb.content_margin_top = pad.y
+	sb.content_margin_right = pad.z
+	sb.content_margin_bottom = pad.w
+	return sb
+
+
+## The grey tile button styles: normal, hover / focus, pressed.
+static func grey_tile(state: String, pad := Vector4(18, 10, 18, 10)) -> StyleBoxTexture:
+	match state:
+		"hover":
+			return tile_box(Color8(78, 78, 86), Color8(206, 206, 214), Color8(164, 164, 172), Color8(226, 226, 232), Color8(244, 244, 248), 4, pad)
+		"pressed":
+			return tile_box(Color8(58, 58, 64), Color8(150, 150, 158), Color8(108, 108, 116), Color8(176, 176, 184), Color8(196, 196, 204), 4, pad)
+	return tile_box(Color8(66, 66, 72), Color8(180, 180, 188), Color8(138, 138, 146), Color8(208, 208, 216), Color8(232, 232, 238), 4, pad)
+
