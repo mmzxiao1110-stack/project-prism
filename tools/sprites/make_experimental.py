@@ -919,8 +919,8 @@ if __name__ == "__main__":
         save(belt_v3(f, False), "belt_off_%d" % f)
         save(belt_v3(f, True), "belt_on_%d" % f)
     save(small_block(), "small_block")
-    for name in HOLDS:
-        save(junction(name), "hold_" + name)
+    # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
+    # junction() / junction24() above were tries.
     save(teleport_v3(), "teleport")
     save(toggle_on_v2(), "toggle_on")
     save(toggle_off_v2(), "toggle_off")

@@ -174,6 +174,8 @@ const GROUT_COLOR := {
 const BLOCK_EDGE := 12   # blocks' straight edges run from 12px to 84px along each side
 const HOLD_INSET := 8    # holds are drawn 8px smaller on every side
 const EYE_COLOR := Color("1d1b26")
+## Drawn around a junction that sits on a belt or a purple block.
+const JUNCTION_OUTLINE := Color(0, 0, 0, 1)
 
 var state: LevelState
 var show_grid := true
@@ -442,7 +444,13 @@ func _draw() -> void:
 		elif state.hold_map[i] == LevelState.PRISM:
 			_draw_prism(i, _vis[id])
 		elif state.hold_map[i] != LevelState.EMPTY:
-			draw_texture(HOLD_TEX[state.hold_map[i]], _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
+			var htex: Texture2D = HOLD_TEX[state.hold_map[i]]
+			if state.is_z_floor(i):
+				# On a belt or a purple block: a dark outline one art pixel wide
+				# all round the junction, so it stands out from the floor.
+				for o in [Vector2(-ART_PX, 0), Vector2(ART_PX, 0), Vector2(0, -ART_PX), Vector2(0, ART_PX)]:
+					draw_texture(htex, _vis[id] + o, JUNCTION_OUTLINE)
+			draw_texture(htex, _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
 		else:
 			var s := 1.0 + 0.14 * sin(_pop[id] * PI)
 			var size := Vector2(TILE, TILE) * s
