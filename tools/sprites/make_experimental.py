@@ -575,7 +575,7 @@ def power_linked_v3(lit):
 def belt_v3(frame, on):
     """The conveyor belt on the 12 grid: a steel plate (old piston style) with
     rivets and a chevron that slides 1 grid pixel per frame."""
-    o, l, b, sh = (66, 84, 118), (220, 236, 252), (158, 184, 220), (122, 146, 186)
+    o, l, b, sh = (196, 218, 244), (220, 236, 252), (158, 184, 220), (122, 146, 186)
     rows = [
         ".oooooooooo.",
         "ollllllllllo",
