@@ -460,14 +460,12 @@ def belt_v2(frame, on):
     chev2 = (120, 230, 250) if on else (72, 90, 120)
     for y in range(N):
         for x in range(N):
-            if not rounded(x, y, 0, 1, 23, 22, 3):
-                continue
-            edge = not all(rounded(x + dx, y + dy, 0, 1, 23, 22, 3) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            if edge:
+            # A plain square plate, edge to edge.
+            if x in (0, 23) or y in (0, 23):
                 c = outline
-            elif y == 2 or x == 1:
+            elif y == 1 or x == 1:
                 c = light
-            elif y == 21 or x == 22:
+            elif y == 22 or x == 22:
                 c = shadow
             else:
                 c = body
@@ -577,7 +575,10 @@ def power_linked_v3(lit):
 def belt_v3(frame, on):
     """The conveyor belt on the 12 grid: a steel plate (old piston style) with
     rivets and a chevron that slides 1 grid pixel per frame."""
-    o, l, b, sh = (44, 56, 82), (176, 200, 226), (118, 142, 176), (86, 106, 140)
+    if on:   # bright steel, a deep blue arrow
+        o, l, b, sh = (206, 226, 250), (240, 248, 255), (176, 202, 236), (140, 168, 210)
+    else:    # the same plate, much darker
+        o, l, b, sh = (98, 112, 140), (122, 138, 168), (78, 92, 120), (62, 74, 100)
     rows = [
         ".oooooooooo.",
         "ollllllllllo",
@@ -600,7 +601,7 @@ def belt_v3(frame, on):
                 img.putpixel((x, y), pal[ch] + (255,))
     for (x, y) in ((2, 2), (9, 2), (2, 9), (9, 9)):
         img.putpixel((x, y), o + (255,))
-    chev = (150, 240, 255) if on else (72, 90, 120)
+    chev = (34, 104, 220) if on else (52, 62, 86)
     for y in range(3, 9):
         off = int(abs(y - 5.5))
         for x in range(2, 10):
@@ -754,6 +755,158 @@ CAT12 = [
 CAT_PAL = {"g": (150, 150, 150), "w": (255, 255, 255)}
 
 
+def small_block():
+    """The small block: the tile pattern, junction-sized (10 x 10 inside a
+    1-pixel empty border on the 12 grid), pale silver."""
+    t = tile12((110, 112, 130), (236, 236, 244), (206, 208, 222), (250, 250, 255), (255, 255, 255))
+    t10 = t.resize((10, 10), Image.NEAREST)
+    # rebuild at 10 x 10 so the frame is exactly 1 pixel
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    o, f, i, l1, l2 = (110, 112, 130), (236, 236, 244), (206, 208, 222), (250, 250, 255), (255, 255, 255)
+    for y in range(10):
+        for x in range(10):
+            c = o if x in (0, 9) or y in (0, 9) else (f if x in (1, 8) or y in (1, 8) else i)
+            img.putpixel((x + 1, y + 1), c + (255,))
+    img.putpixel((2, 2), l2 + (255,))
+    img.putpixel((3, 2), l1 + (255,))
+    img.putpixel((2, 3), l1 + (255,))
+    return up12(img)
+
+
+# ------------------------------------------------------------- junctions
+# Junctions on the 12 grid: rotationally symmetric, corners removed, a light
+# frame all the way round, and a shaded middle square (darker ring, lighter
+# 2 x 2 middle). (outline, light frame, body, window); the wild junction's
+# window has 4 colours, one per quarter.
+HOLDS = {
+    "red": ((148, 13, 17), (246, 170, 173), (230, 23, 29), (242, 121, 125)),
+    "blue": ((43, 101, 95), (157, 213, 207), (67, 158, 148), (124, 199, 191)),
+    "off": ((40, 40, 46), (103, 103, 119), (62, 62, 72), (102, 102, 114)),
+    "yellow": ((145, 113, 33), (245, 235, 212), (211, 170, 66), (234, 214, 164)),
+    "green": ((64, 120, 39), (195, 230, 180), (99, 187, 62), (163, 217, 140)),
+    "purple": ((56, 28, 152), (221, 213, 247), (97, 61, 219), (180, 163, 238)),
+    "orange": ((151, 82, 15), (247, 212, 178), (231, 127, 27), (242, 184, 128)),
+    "pink": ((139, 28, 74), (241, 189, 211), (212, 49, 117), (232, 143, 180)),
+    "wild": ((61, 53, 94), (178, 171, 207), (96, 83, 147),
+             ((234, 214, 164), (163, 217, 140), (124, 199, 191), (232, 143, 180))),
+}
+HOLD_ROWS = [
+    "............",
+    "..aaaaaaaa..",
+    ".abbbbbbbba.",
+    ".abccccccba.",
+    ".abcwwwwcba.",
+    ".abcwwwwcba.",
+    ".abcwwwwcba.",
+    ".abcwwwwcba.",
+    ".abccccccba.",
+    ".abbbbbbbba.",
+    "..aaaaaaaa..",
+    "............",
+]
+
+
+def junction(name, style="A"):
+    """A metallic junction on the 12 grid. Style A: symmetric (a bright rim
+    all the way round, glints in its 4 corners). Style B: a bevel lit from
+    the top left. Both: a recessed, glowing middle square."""
+    a0, b0, c0, w = HOLDS[name]
+    base = mix(c0, (255, 255, 255), 0.18)[:3]
+    out = shade(c0, 0.5)[:3]
+    rim = mix(c0, (255, 255, 255), 0.7)[:3]
+    dark = shade(c0, 0.72)[:3]
+    white = (255, 255, 255)
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    for y, row in enumerate(HOLD_ROWS):
+        for x, ch in enumerate(row):
+            if ch == ".":
+                continue
+            if ch == "a":
+                col = out
+            elif ch == "b":
+                if style == "A":
+                    col = rim
+                else:
+                    col = rim if (x <= 2 or y <= 2) and not (x >= 9 or y >= 9) else dark
+                    if (x == 2 and y == 9) or (x == 9 and y == 2):
+                        col = base
+            elif ch == "c":
+                col = base
+            else:
+                wc = w
+                if isinstance(w[0], tuple):
+                    wc = w[(1 if x >= 6 else 0) + (2 if y >= 6 else 0)]
+                ring = x in (4, 7) or y in (4, 7)
+                if ring:
+                    if style == "A":
+                        col = shade(wc, 0.62)[:3]
+                    else:
+                        col = shade(wc, 0.55)[:3] if (x == 4 or y == 4) and not (x == 7 or y == 7) else mix(wc, white, 0.35)[:3]
+                else:
+                    col = mix(wc, white, 0.45)[:3]
+            img.putpixel((x, y), col + (255,))
+    if style == "A":
+        for xy in ((2, 2), (9, 2), (2, 9), (9, 9)):
+            img.putpixel(xy, white + (255,))
+    else:
+        for xy in ((2, 2), (3, 2), (2, 3)):
+            img.putpixel(xy, white + (255,))
+    return up12(img)
+
+
+def junction24(name, style="A"):
+    """The metallic junction on the 24 grid (same idea as junction(), with
+    finer steps): 20 x 20 inside a 2-pixel border, corners cut."""
+    a0, b0, c0, w = HOLDS[name]
+    base = mix(c0, (255, 255, 255), 0.18)[:3]
+    out = shade(c0, 0.5)[:3]
+    rim = mix(c0, (255, 255, 255), 0.7)[:3]
+    rim2 = mix(c0, (255, 255, 255), 0.4)[:3]
+    dark = shade(c0, 0.72)[:3]
+    dark2 = shade(c0, 0.86)[:3]
+    white = (255, 255, 255)
+    img = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
+    for y in range(2, 22):
+        for x in range(2, 22):
+            if (x in (2, 21)) and (y in (2, 21)):
+                continue  # corners cut
+            d = min(x - 2, 21 - x, y - 2, 21 - y)  # rings from the outside in
+            if d == 0:
+                col = out
+            elif d in (1, 2):
+                if style == "A":
+                    col = rim if d == 1 else rim2
+                else:
+                    lit = (x - 2 == d or y - 2 == d) and not (21 - x == d or 21 - y == d)
+                    col = (rim if d == 1 else rim2) if lit else (dark if d == 1 else dark2)
+            elif d < 6:
+                col = base
+            else:
+                wc = w
+                if isinstance(w[0], tuple):
+                    wc = w[(1 if x >= 12 else 0) + (2 if y >= 12 else 0)]
+                if d == 6:
+                    if style == "A":
+                        col = shade(wc, 0.6)[:3]
+                    else:
+                        top_left = (x - 2 == d or y - 2 == d) and not (21 - x == d or 21 - y == d)
+                        col = shade(wc, 0.55)[:3] if top_left else mix(wc, white, 0.4)[:3]
+                elif d == 7:
+                    col = shade(wc, 0.85)[:3] if style == "A" else wc
+                elif d == 8:
+                    col = mix(wc, white, 0.4)[:3]
+                else:
+                    col = mix(wc, white, 0.7)[:3]
+            img.putpixel((x, y), col + (255,))
+    if style == "A":
+        for (x, y) in ((3, 3), (4, 3), (3, 4), (20, 3), (19, 3), (20, 4), (3, 20), (4, 20), (3, 19), (20, 20), (19, 20), (20, 19)):
+            img.putpixel((x, y), white + (255,))
+    else:
+        for (x, y) in ((3, 3), (4, 3), (5, 3), (3, 4), (3, 5), (4, 4)):
+            img.putpixel((x, y), white + (255,))
+    return img
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -766,16 +919,12 @@ if __name__ == "__main__":
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
     for f in range(6):
-        save(belt_v2(f, False), "belt_off_%d" % f)
-        save(belt_v2(f, True), "belt_on_%d" % f)
-    save(ball_v3(), "ball")
-    for col in ITEM_ORDER:
-        save(key_v3(col), "key_" + col)
-        save(coin_v3(col), "coin_" + col)
-        save(door_v3(col, "key"), "keydoor_" + col)
-        save(door_v3(col, "coin"), "coindoor_" + col)
+        save(belt_v3(f, False), "belt_off_%d" % f)
+        save(belt_v3(f, True), "belt_on_%d" % f)
+    save(small_block(), "small_block")
+    # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
+    # junction() / junction24() above were tries.
     save(teleport_v3(), "teleport")
-    save(spike_v2(), "spike")
     save(toggle_on_v2(), "toggle_on")
     save(toggle_off_v2(), "toggle_off")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):

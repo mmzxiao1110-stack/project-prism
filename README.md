@@ -37,7 +37,7 @@ Press **Maps** in the editor's top bar.
 - Top bar: switch, add, delete and reorder maps, Undo / Redo (Ctrl+Z / Y) and **Save** (Ctrl+S). Maps also **save themselves** a second after every change, when you leave Maps and when you quit, with a copy in your user folder (`user://maps.json`) so nothing is lost even in an exported build. Saving copies each chosen level into `levels/campaign/<map id>/` so the game ships with it; save the map again after changing a level to update the copy.
 
 ## The editor
-- **Tools** (left), in sections: **Level blocks** (player start, prism), **N-blocks** (grey, black, red, blue), **Function blocks** (power, null, sensor, teleport), **Z-blocks** (green, purple, kill block, conveyor belt: only the player, items and junctions overlap them; and the piston), **Junctions**, **Edit** (select, eraser) and **Experimental** (spike, doors, ball, key, coin). Every block is drawn on a 12 × 12 grid (junctions and the prism excepted). Left-click or drag to paint; right-click or drag to erase. The arrow button moves the bar to **one row along the bottom** (and back); it scrolls when it doesn't fit.
+- **Tools** (left), in sections: **Level blocks** (player start, prism), **N-blocks** (grey, black, red, blue, small block), **Function blocks** (power, null, sensor, teleport), **Z-blocks** (green, purple, kill block, conveyor belt, piston: only the player, items and junctions overlap them), **Junctions** and **Edit** (select, eraser). Every block is drawn on a 12 × 12 grid (junctions and the prism excepted). Left-click or drag to paint; right-click or drag to erase. The arrow button moves the bar to **one row along the bottom** (and back); it scrolls when it doesn't fit.
 - **Board** (top bar) opens the board settings: width 4 to 24, height 3 to 14, **Free roam**, the grid and the background preset. With the grid off, the board sits on frosted glass (not in free roam).
 - **Top bar:** level name, **Edit / Play** switch, New, Open, Save, Undo and Redo.
 - **Play** (Tab) tests the level with the real rules. All the UI hides and the level is framed like the real game: the longer side has exactly 2 empty cells to the screen edge, and you can't pan or zoom. Esc brings you back to exactly what you built.
@@ -96,7 +96,7 @@ The editor is where the app starts. Its **Game** button is hidden while the game
 - The edge of the board is a wall.
 
 ## Experimental pieces
-The editor's **EXPERIMENTAL** and **ITEMS** sections hold new pieces still being tried out: the **sensor** (an observer that pulses its power block), **conveyor belts**, the **teleport block**, the **spike block**, **toggle blocks** (green on / amethyst off), **key and coin doors**, and the items: the **ball**, **keys** and **coins** (the prism counts as an item too). Q / E turn the belt brush and change the key / coin / door colour. Every rule is numbered in [`docs/EXPERIMENTAL_RULES.txt`](docs/EXPERIMENTAL_RULES.txt), and `tools/prism_lab/test_experimental.gd` tests them. Their placeholder sprites come from `tools/sprites/make_experimental.py`; replace any PNG with your own art of the same name. The null block has a new look (dark red with the null sign); a power block touching a sensor shows a filled circle.
+The newer pieces are still being tried out: the **sensor** (an observer that pulses its power block), the **teleport block**, **conveyor belts**, **toggle blocks** (green on / purple off) and the **small block** (junction-sized, pushable, sticks to nothing). Every rule is numbered in [`docs/EXPERIMENTAL_RULES.txt`](docs/EXPERIMENTAL_RULES.txt), and `tools/prism_lab/test_experimental.gd` tests them. Sprites come from `tools/sprites/make_experimental.py`; replace any PNG with your own art of the same name.
 
 ## Sound
 
@@ -132,7 +132,7 @@ Levels are JSON. The board is stored as two number matrices, one for blocks and 
 
 In the pistons matrix, a piston's number is its direction: `0` right, `1` left, `2` down, `3` up. Levels made before pistons existed still load.
 
-Experimental pieces: blocks `11` sensor, `12` ball, `13` teleport, `14` spike, `15` green toggle block, `20`–`23` keys, `24`–`27` coins, `28`–`31` key doors, `32`–`35` coin doors (gold, red, blue, green). An optional `"floor"` matrix holds conveyor belts (their direction `0`–`3`) and `4`, a toggle block that starts off. Published community levels also carry `"author"`, `"published"` and `"id"`.
+Newer pieces: blocks `11` sensor, `12` small block, `13` teleport, `15` green toggle block. An optional `"floor"` matrix holds conveyor belts (their direction `0`–`3`) and `4`, a toggle block that starts off (purple). Removed pieces (`14` spike, `20`–`35` keys, coins and doors) load as empty. Published community levels also carry `"author"`, `"published"` and `"id"`.
 
 They're saved in Godot's user folder (`user://levels`). The Open dialog shows the full path.
 

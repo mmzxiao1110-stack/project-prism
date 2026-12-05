@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpuqanqi8sina"
-path="res://.godot/imported/keydoor_blue.png-bd9206120a614a30154b965c1575eeb7.ctex"
+uid="uid://ctgh1vp8nkqgb"
+path="res://.godot/imported/small_block.png-19c44fe767e4569fce11b7841bf99fb4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/blocks/keydoor_blue.png"
-dest_files=["res://.godot/imported/keydoor_blue.png-bd9206120a614a30154b965c1575eeb7.ctex"]
+source_file="res://assets/blocks/small_block.png"
+dest_files=["res://.godot/imported/small_block.png-19c44fe767e4569fce11b7841bf99fb4.ctex"]
 
 [params]
 

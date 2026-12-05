@@ -67,7 +67,6 @@ var height_value: Label
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
-var _item_color := 0          # colour of the key / coin / door brushes (Q / E change it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
@@ -311,14 +310,6 @@ func rotate_object(clockwise: bool) -> void:
 		_belt_dir = turn[_belt_dir]
 		_rebuild_tools()
 		_select_tool_by("floor", _belt_dir)
-		return
-	if tools[tool_index].get("colored", false):
-		# Keys, coins and doors: Q / E pick the colour instead.
-		var base := int(tools[tool_index]["color"]) - _item_color
-		_item_color = posmod(_item_color + (1 if clockwise else -1), LevelState.ITEM_COLORS)
-		_rebuild_tools()
-		_select_tool_by("block", base + _item_color)
-		_toast("%s" % tools[tool_index]["name"])
 		return
 	var c := board.hover_cell
 	if edit_state.in_bounds(c):
@@ -774,12 +765,6 @@ func _apply_tool(world: Vector2i) -> bool:
 			var rider := kind == "prism" or kind == "hold" or (kind == "block" and _is_item_code(value))
 			if on_z_floor and not rider:
 				floors[c.y][c.x] = -1
-			# One key per colour.
-			if kind == "block" and LevelState.is_key(value):
-				for yy in blocks.size():
-					for xx in blocks[yy].size():
-						if int(blocks[yy][xx]) == value and (xx != c.x or yy != c.y):
-							blocks[yy][xx] = -1
 	return true
 
 
@@ -790,11 +775,11 @@ static func _rounds(t: Dictionary) -> bool:
 		return c == LevelState.FLOOR_TOGGLE
 	if t["kind"] != "block":
 		return false
-	return c != LevelState.KILL and c != LevelState.SPIKE and not _is_item_code(c)
+	return c != LevelState.KILL
 
 
 static func _is_item_code(v: int) -> bool:
-	return v == LevelState.BALL or LevelState.is_key(v) or LevelState.is_coin(v)
+	return v == LevelState.SMALL
 
 
 func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
@@ -846,6 +831,8 @@ func _rebuild_tools() -> void:
 	for c in range(1, n + 1):
 		tools.append({"kind": "block", "color": c, "name": "%s block" % LevelState.COLOR_NAMES[c],
 			"key": str(c + 1), "tex": Board.BLOCK_TEX[c], "section": "n"})
+	tools.append({"kind": "block", "color": LevelState.SMALL, "section": "n",
+		"name": "Small block (pushable, sticks to nothing, no powers)", "key": "", "tex": Board.SMALL_TEX})
 	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
 		"tex": Board.PRISM_ICON, "section": "level"})
 	# FUNCTION BLOCKS
@@ -877,35 +864,16 @@ func _rebuild_tools() -> void:
 	# EDIT
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
-	# EXPERIMENTAL (rules: docs/EXPERIMENTAL_RULES.txt)
-	var ic := _item_color
-	var cname: String = LevelState.ITEM_COLOR_NAMES[ic]
-	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "z",
-		"tex": Board.PISTON_TEX[_piston_dir]})
-	tools.append({"kind": "block", "color": LevelState.SPIKE, "section": "experimental",
-		"name": "Spike block (pops you on touch)", "key": "", "tex": Board.SPIKE_TEX})
-	tools.append({"kind": "block", "color": LevelState.KEY_DOOR + ic, "section": "experimental", "colored": true,
-		"name": "%s key door" % cname, "key": "Q / E colour", "tex": Board.KEY_DOOR_TEX[ic]})
-	tools.append({"kind": "block", "color": LevelState.COIN_DOOR + ic, "section": "experimental", "colored": true,
-		"name": "%s coin door" % cname, "key": "Q / E colour", "tex": Board.COIN_DOOR_TEX[ic]})
-	tools.append({"kind": "block", "color": LevelState.BALL, "section": "experimental",
-		"name": "Ball (an item: rides conveyor belts)", "key": "", "tex": Board.BALL_TEX})
-	tools.append({"kind": "block", "color": LevelState.KEY + ic, "section": "experimental", "colored": true,
-		"name": "%s key (one per colour; push it into a %s key door)" % [cname, cname.to_lower()],
-		"key": "Q / E colour", "tex": Board.KEY_TEX[ic]})
-	tools.append({"kind": "block", "color": LevelState.COIN + ic, "section": "experimental", "colored": true,
-		"name": "%s coin (collect every %s coin to open %s coin doors)" % [cname, cname.to_lower(), cname.to_lower()],
-		"key": "Q / E colour", "tex": Board.COIN_TEX[ic]})
 
 	# Square blocks' icons follow the Rounded corners setting, like the board.
 	for t in tools:
 		if _rounds(t):
-			t["tex"] = Board.corners(t["tex"])
+			t["tex"] = Board.corners(t["tex"], 1 if int(t["color"]) == LevelState.SMALL and t["kind"] == "block" else 0)
 	_clear(tool_grid_root)
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
 	var sections := [["LEVEL BLOCKS", ["level"]], ["N-BLOCKS", ["n"]], ["FUNCTION BLOCKS", ["function"]],
-		["Z-BLOCKS", ["z"]], ["JUNCTIONS", ["hold"]], ["EDIT", ["edit"]], ["EXPERIMENTAL", ["experimental"]]]
+		["Z-BLOCKS", ["z"]], ["JUNCTIONS", ["hold"]], ["EDIT", ["edit"]]]
 	var bottom := dock == "bottom"
 	# The bar's own buttons: move it (left <-> bottom) and minimize it.
 	var head := HBoxContainer.new()
