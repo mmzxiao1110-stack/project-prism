@@ -560,6 +560,10 @@ def teleport_v3():
         img.putpixel((7 - k, 4 + k), sl)
     img.putpixel((6, 5), (255, 255, 255, 255))
     img.putpixel((5, 6), (255, 255, 255, 255))
+    # The middle 2 x 2 is a checker: white on the slash, purple in the
+    # upper-left and bottom-right.
+    img.putpixel((5, 5), sl)
+    img.putpixel((6, 6), sl)
     return up12(img)
 
 
