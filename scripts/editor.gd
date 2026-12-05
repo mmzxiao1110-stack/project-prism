@@ -143,8 +143,6 @@ func _process(delta: float) -> void:
 				if not won and play_state.is_won():
 					won = true
 					win_overlay.visible = true
-			else:
-				Sfx.settled()
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:

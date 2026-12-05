@@ -257,8 +257,6 @@ func _process(delta: float) -> void:
 			Sfx.after_round(m0, state)
 			board.on_state_changed(false)
 			_check_win()
-		else:
-			Sfx.settled()
 
 
 func _check_win() -> void:

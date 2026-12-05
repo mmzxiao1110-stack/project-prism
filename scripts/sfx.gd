@@ -1,6 +1,7 @@
 class_name Sfx
 extends Node
-## Sound effects, repurposed from Tesella Zero-G, dreamy version (assets/sfx).
+## Sound effects, repurposed from Tesella Zero-G, snappy version (assets/sfx).
+## The combo sounds (combo 1-7, combo-end jingles) are left out.
 ##
 ## major/ is every sound in A major; minor/ has the musical ones again in a
 ## minor key. Farewell (the sad map) plays the minor versions; everything
@@ -18,9 +19,7 @@ extends Node
 ##   ...4+ holds twice in a row   14-clear-quad-back-to-back
 ##   E that turns no holds on     15-spin-no-lines
 ##   E that turns holds on        16/17/18 spin single..triple (1, 2, 3+ holds)
-##   piston chain, round 2..8     21..27 combo 1..7 (one note higher each round)
 ##   reach the prism              30-all-clear
-##   chain of 3-4 / 5-6 / 7+      31/32/33 combo-end small / medium / big
 ##   level finished (game)        40-finish-40-lines
 ##   restart                      41-top-out
 ##   a piston shoves the player   42-danger-alarm
@@ -37,20 +36,17 @@ const NAMES := [
 	"06-soft-drop-land", "07-hard-drop", "10-clear-single", "11-clear-double",
 	"12-clear-triple", "13-clear-quad", "14-clear-quad-back-to-back",
 	"15-spin-no-lines", "16-spin-single", "17-spin-double", "18-spin-triple",
-	"21-combo-1", "22-combo-2", "23-combo-3", "24-combo-4", "25-combo-5",
-	"26-combo-6", "27-combo-7", "30-all-clear", "31-combo-end-small",
-	"32-combo-end-medium", "33-combo-end-big", "40-finish-40-lines", "41-top-out",
+	"30-all-clear", "40-finish-40-lines", "41-top-out",
 	"42-danger-alarm", "43-garbage-incoming-1", "44-garbage-incoming-6",
 	"45-garbage-land-1", "46-garbage-land-8", "47-key-preview", "50-menu-pick",
 	"51-forfeit",
 ]
-## Per-sound volume (dB). Empty: the dreamy pack is already levelled.
+## Per-sound volume (dB). Empty: the pack is already levelled.
 const VOLUME := {}
 
 static var minor := false  # play the minor-key versions where there are some
 static var _node: Sfx
 static var _players := {}  # "major/01-move" -> AudioStreamPlayer
-static var _chain := 0     # piston rounds since the last settle
 static var _last_quad := false
 
 
@@ -137,7 +133,6 @@ static func _common(m0: Dictionary, m1: Dictionary, ch: Vector2i) -> void:
 static func after_action(kind: String, m0: Dictionary, s: LevelState) -> void:
 	var m1 := measure(s)
 	var ch := _holds_changed(m0, m1)
-	_chain = 0
 	if s.is_won():
 		play("30-all-clear")
 		return
@@ -162,13 +157,10 @@ static func after_action(kind: String, m0: Dictionary, s: LevelState) -> void:
 ## After a piston round that changed something.
 static func after_round(m0: Dictionary, s: LevelState) -> void:
 	var m1 := measure(s)
-	_chain += 1
 	if m1["heads"] > m0["heads"]:
 		play("07-hard-drop")
 	if m1["heads"] < m0["heads"]:
 		play("05-hold")
-	if _chain >= 2:
-		play("2%d-combo-%d" % [min(_chain - 1, 7), min(_chain - 1, 7)])
 	if m1["prism"] != m0["prism"]:
 		play("47-key-preview")
 	if m1["player"] != m0["player"]:
@@ -178,19 +170,7 @@ static func after_round(m0: Dictionary, s: LevelState) -> void:
 		play("30-all-clear")
 
 
-## The pistons have come to rest: a long chain gets a little jingle.
-static func settled() -> void:
-	if _chain >= 7:
-		play("33-combo-end-big")
-	elif _chain >= 5:
-		play("32-combo-end-medium")
-	elif _chain >= 3:
-		play("31-combo-end-small")
-	_chain = 0
-
-
 static func reset() -> void:
-	_chain = 0
 	_last_quad = false
 
 
