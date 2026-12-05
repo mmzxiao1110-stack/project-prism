@@ -1,10 +1,13 @@
 shader_type canvas_item;
-// Frosted glass behind the board: blurs whatever is drawn behind it (the sky)
-// and lays a soft white tint over it.
+// Frosted glass behind the board: a light blur of whatever is drawn behind it
+// (the sky) with a faint white tint, and the panel itself is partly see-through.
+// Samples the screen at full resolution only (no mipmaps), because the
+// Compatibility renderer doesn't build screen mipmaps on every GPU.
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
-uniform float spread = 5.0;           // screen pixels between blur samples
-uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.18);
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
+uniform float spread = 3.0;           // screen pixels between blur samples
+uniform float whiten = 0.12;          // how much white frost to add
+uniform float opacity = 0.8;          // 1 = only the blurred view, lower = more see-through
 
 void fragment() {
 	vec3 sum = vec3(0.0);
@@ -12,10 +15,10 @@ void fragment() {
 	for (int x = -3; x <= 3; x++) {
 		for (int y = -3; y <= 3; y++) {
 			vec2 off = vec2(float(x), float(y)) * spread * SCREEN_PIXEL_SIZE;
-			sum += textureLod(screen_tex, SCREEN_UV + off, 2.0).rgb;
+			sum += texture(screen_tex, clamp(SCREEN_UV + off, vec2(0.0), vec2(1.0))).rgb;
 			n += 1.0;
 		}
 	}
 	vec3 blurred = sum / n;
-	COLOR = vec4(mix(blurred, tint.rgb, tint.a), 1.0);
+	COLOR = vec4(mix(blurred, vec3(1.0), whiten), opacity);
 }
