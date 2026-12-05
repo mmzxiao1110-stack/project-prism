@@ -145,6 +145,7 @@ func _show_map(i: int) -> void:
 	map_index = clampi(i, 0, maps.size() - 1)
 	var m: Dictionary = maps[map_index]
 	sky.set_preset(str(m.get("theme", "dream")))
+	Sfx.minor = str(m.get("theme", "")) == "farewell"  # the sad map plays in a minor key
 	overworld = Overworld.new()
 	world.add_child(overworld)
 	var spot: Vector2i = Vector2i(int(m["nodes"][0]["cell"][0]), int(m["nodes"][0]["cell"][1]))
@@ -165,6 +166,7 @@ func _show_level(node: Dictionary) -> void:
 	_clear_world()
 	level_node = node
 	level_data = LevelData.load_file(str(node["file"]))
+	Sfx.reset()
 	state = LevelState.from_level(level_data, false)
 	state.auto_settle = false
 	board = Board.new()
@@ -250,9 +252,13 @@ func _process(delta: float) -> void:
 	_piston_clock += delta
 	while _piston_clock >= PISTON_TICK:
 		_piston_clock -= PISTON_TICK
+		var m0 := Sfx.measure(state)
 		if state.step_round():
+			Sfx.after_round(m0, state)
 			board.on_state_changed(false)
 			_check_win()
+		else:
+			Sfx.settled()
 
 
 func _check_win() -> void:
@@ -268,6 +274,7 @@ func _check_win() -> void:
 
 
 func _finish_level() -> void:
+	Sfx.play("40-finish-40-lines")
 	completed[level_node["id"]] = true
 	map_spots[maps[map_index]["id"]] = [overworld_spot().x, overworld_spot().y]
 	_save_progress()
@@ -278,9 +285,11 @@ func overworld_spot() -> Vector2i:
 	return Vector2i(int(level_node["cell"][0]), int(level_node["cell"][1]))
 
 
-func _act(action: Callable) -> void:
+func _act(action: Callable, kind := "walk") -> void:
 	var snap := state.snapshot()
+	var m0 := Sfx.measure(state)
 	if action.call():
+		Sfx.after_action(kind, m0, state)
 		undo.append(snap)
 		board.on_state_changed(true)
 		_check_win()
@@ -325,13 +334,16 @@ func _dir_of(k: InputEventKey) -> Vector2i:
 func _map_key(k: InputEventKey) -> void:
 	var d := _dir_of(k)
 	if d != Vector2i.ZERO:
+		var was := overworld.player
 		overworld.try_step(d)
+		Sfx.play("01-move" if overworld.player != was else "04-rotate-180")
 		map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
 		return
 	if k.keycode in [KEY_E, KEY_SPACE, KEY_ENTER] and not k.echo:
 		var n := overworld.node_here()
 		if n.is_empty():
 			return
+		Sfx.play("50-menu-pick")
 		if n.get("kind", "level") == "gate":
 			var to := _map_index_of(str(n["to"]))
 			_go(func(): _show_map(to))
@@ -344,7 +356,12 @@ func _level_key(k: InputEventKey) -> void:
 		return
 	var d := _dir_of(k)
 	if d != Vector2i.ZERO:
-		_act(func(): return state.try_move(d))
+		var ahead := state.player + d
+		var pushing := state.in_bounds(ahead) and state.occupied(state.idx(ahead))
+		var snap_player := state.player
+		_act(func(): return state.try_move(d), "push" if pushing else "walk")
+		if state.player == snap_player:
+			Sfx.play("04-rotate-180")
 		return
 	match k.keycode:
 		KEY_E, KEY_SPACE:
@@ -352,13 +369,15 @@ func _level_key(k: InputEventKey) -> void:
 				_last_interact = _game_time
 				_act(func():
 					state.interact()
-					return true)
+					return true, "E")
 		KEY_Z, KEY_BACKSPACE, KEY_U:
 			if not undo.is_empty():
 				state.restore(undo.pop_back())
+				Sfx.play("03-rotate-left")
 				board.on_state_changed(false)
 		KEY_R:
 			if not k.echo:
+				Sfx.play("41-top-out")
 				_go(func(): _show_level(level_node))
 
 
@@ -367,8 +386,12 @@ func _level_key(k: InputEventKey) -> void:
 func _open_menu() -> void:
 	var items := [["Resume", func(): _close_menu()]]
 	if screen == Screen.LEVEL:
-		items.append(["Restart", func(): _go(func(): _show_level(level_node))])
-		items.append(["Back to the map", func(): _go(func(): _show_map(map_index))])
+		items.append(["Restart", func():
+			Sfx.play("41-top-out")
+			_go(func(): _show_level(level_node))])
+		items.append(["Back to the map", func():
+			Sfx.play("51-forfeit")
+			_go(func(): _show_map(map_index))])
 	items.append(["Title", func(): _go(func(): _show_title())])
 	_set_menu(items, false)
 
@@ -409,13 +432,16 @@ func _refresh_menu() -> void:
 func _menu_key(k: InputEventKey) -> void:
 	match k.keycode:
 		KEY_W, KEY_UP:
+			Sfx.play("50-menu-pick")
 			menu_index = (menu_index - 1 + menu_items.size()) % menu_items.size()
 			_refresh_menu()
 		KEY_S, KEY_DOWN:
+			Sfx.play("50-menu-pick")
 			menu_index = (menu_index + 1) % menu_items.size()
 			_refresh_menu()
 		KEY_E, KEY_SPACE, KEY_ENTER:
 			if not k.echo:
+				Sfx.play("50-menu-pick")
 				var cb: Callable = menu_items[menu_index][1]
 				if screen != Screen.TITLE:
 					_close_menu()
