@@ -1,7 +1,7 @@
 extends SceneTree
 ## Rearranges a hand-made level (same pieces, moved around, plus the player)
 ## and prints every arrangement that has exactly one solution with every piece
-## essential. Uses the real rules, so it works for pistons and gauges too.
+## essential. Uses the real rules, so it works for pistons too.
 ##   godot --headless --path . -s res://tools/prism_lab/polish.gd -- level.txt SEED SECONDS [FIXED] > out.jsonl
 ## level.txt uses check_ascii.gd's legend. FIXED: letters that stay put.
 

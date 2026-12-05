@@ -24,26 +24,24 @@ Every level has **one Prism**, **exactly one solution** (the order of independen
 | Map | Theme | New pieces | Levels |
 | --- | --- | --- | --- |
 | **Dream** | `dream` sky | blocks, holds, E, black blocks, lamps | Sleepwalk, Undertow |
-| **Farewell** | `farewell` sky | pistons, gauges | Last Light, Leaving |
+| **Farewell** | `farewell` sky | pistons | Last Light, Leaving |
 
 Maps and their layouts live in `levels/campaign/maps.json`. The maps have no levels right now: the old generated levels were removed, and their JSON is kept in `levels/saved-levels.txt`.
 
 ## The editor
-- **Left panel:** your brushes. The player start, a block for each colour (including OFF), a hold for each colour, the wild hold and the eraser. Left-click or drag to paint; right-click or drag to erase.
+- **Left panel:** your brushes: the player start, the prism, grey, red and blue blocks, power, null and black blocks, black, red, blue and wild holds, the piston, select and the eraser. Left-click or drag to paint; right-click or drag to erase.
 - **Right panel:**
-  - **Colours:** how many colours blocks cycle through, from 1 to 6, with a preview of the cycle.
-  - **Goal chain:** the order players must line blocks up in.
-  - **Board size:** width 4 to 24, height 3 to 14.
-  - **View:** grid on/off and the background preset.
+  - **Board:** width 4 to 24, height 3 to 14, and the **Free roam** toggle.
+  - **View:** grid on/off, **Frosted glass** (a translucent white board that blurs the background; not in free roam) and the background preset. With the grid or glass on there is no outline around the board.
 - **Top bar:** level name, **Edit / Play** switch, New, Open, Save, Undo and Redo.
-- **Play** (Tab) tests the level with the real rules. Stop (Esc) brings you back to exactly what you built.
+- **Play** (Tab) tests the level with the real rules. All the UI hides, so it looks like a real level. Esc brings you back to exactly what you built.
 - Your work is autosaved, and the last level you had open comes back when you relaunch. Saved levels are listed under **Open**, where you can also copy a level to the clipboard as text or paste one in.
 - **Open → Puzzles** lists the puzzles that ship with the game (`levels/`). If a level has a known solution, play mode shows a **Show solution** button that plays it out step by step. Editing a level removes its stored solution, since the solution may no longer work.
 
 ### Shortcuts
 | Editor | |
 | --- | --- |
-| P / X / H / N / M / B / D / K / O | Player, eraser, wild hold, power block, null block, black block, diode, gauge, prism |
+| P / X / H / N / M / B / O | Player, eraser, wild hold, power block, null block, black block, prism |
 | Q / E | Rotate the selection, the piston brush, or the piston under the mouse (anticlockwise / clockwise) |
 | Mouse wheel / middle-drag | Zoom / pan (edit and play) |
 | F | Fit the view to the board |
@@ -65,23 +63,20 @@ Maps and their layouts live in `levels/campaign/maps.json`. The maps have no lev
 
 The editor is where the app starts. Its **Game** button is hidden while the game menu is off.
 
-**Free roam.** Turn on *Free roam (no edges)* in the Rules card and the board has no edges. Paint anywhere and the level grows to fit. In play, the board grows whenever anything gets near its edge, so you, pistons and pushed blocks can travel forever. Free-roam levels save an `"infinite": true` flag and an `"origin"`, the world position of the top-left cell.
+**Free roam.** Turn on *Free roam* in the Board card and the board has no edges. Paint anywhere and the level grows to fit. In play, the board grows whenever anything gets near its edge, so you, pistons and pushed blocks can travel forever. Free-roam levels save an `"infinite": true` flag and an `"origin"`, the world position of the top-left cell.
 
 ## Rules
-- Coloured blocks cycle **colour 1 → … → colour N → colour 1** each time you press E (N = 1 to 6, set per level). Colours come in this order: **red, blue, yellow, green, purple, orange**.
-- **Grey blocks** never change colour and are **glue**: they stick to everything except black blocks (and lamps, unless the level's *Lamps stick to grey* rule is on). No hold reacts to them and nothing locks them in place.
+- There are two colours, **red and blue**. Pressing E flips every coloured block to the other colour.
+- **Grey blocks** never change colour and are **glue**: they stick to everything except black blocks . No hold reacts to them and nothing locks them in place.
 - **Black blocks** never change colour and stick **only to other black blocks**. A black blob (every black block joined through black blocks) touching a **black hold** or a **wild hold** becomes bedrock and can't move, not even by pistons, until a piston moves the hold away (pistons can push or pull the hold itself off the wall). A black block touching a black hold also counts as held, so it switches that hold's pistons on. Wild holds lock black blocks but never switch on for them.
 - **Only grey sticks when you push.** You push the piece in front of you plus any pieces lined up straight ahead of it. Other stickiness is ignored, except **grey blocks**: everything a grey block in the push sticks to comes along too (and so on through more grey), so grey structures and whatever they hold together move as one, like levers. Coloured blobs, black, power and null blocks don't stick for you. Holds never come along: grey stuck to a hold just comes away from it (only pistons move holds), and a hold sitting straight in the row ahead still blocks the push. You never pull anything.
-- **You can't push holds.** To you, every hold (and diode, gauge and prism) is as solid as a wall; a row with a hold in it won't budge. Only pistons can move holds.
+- **You can't push holds.** To you, every hold (and the prism) is as solid as a wall; a row with a hold in it won't budge. Only pistons can move holds.
 - **Holds don't change block colours.** They only switch pistons on. A hold holds every powered block it takes that's **joined to it**, around corners too: the whole group of matching blocks touching it, connected up, down, left or right. Held blocks are drawn bright. Coloured holds take their own colour, **wild holds** take any colour, and the **black hold** takes only black blocks. Nothing holds grey blocks or lamps. Blocks keep cycling colour, and a hold **lets go as soon as the block stops matching**.
-- **Holds are individual.** Each hold is on while it is holding a block (or is fed by a diode or gauge). Holds that touch don't join up, and a piston is only switched on by the single hold directly behind it.
-- **Diodes** pass a hold wire's signal **one way**, in the same tick. A diode's back is its input and its front is its output: while the piece at its back is on (a hold in an on wire, or a diode pointing into it), the wire at its front turns on too, and so does a piston straight in front of it. Nothing flows backwards, and its two sides connect to nothing, so wires can run past it. Diodes chain (→→→) and hold nothing. The tile is tinted a little darker than the colour of the hold feeding it (brighter while on), with a grey arrow. Pistons push them like holds; rotate with Q / E.
-- **Gauges** compare numbers. A wire's **strength** is how many blocks its hold is holding (its whole joined group). A gauge reads the wire at its **back** (A) and the wires at its two **sides** added together (B); a wire touching both sides counts once. While **A is strictly more than B**, it turns on whatever is at its front, exactly like a diode: a wire, a diode pointing onwards, or a piston straight ahead. It also **passes its number forward**: the wire at its front is at least A strong, so gauges chain (a gauge with nothing at its sides works like a diode that carries the number). Diodes pass on/off but no number: a wire switched on only through a diode has strength 0. Gauges are grey (brighter while on), hold nothing, are pushed by pistons like holds and rotate with Q / E (key K).
+- **Holds are individual.** Each hold is on while it is holding a block. Holds that touch don't join up, and a piston is only switched on by the single hold directly behind it.
 - **On and off look:** a coloured block is drawn a little darker while no hold is holding it, and a hold is drawn a little darker while its wire is off.
 - **Stickiness:** grey sticks to almost everything, black only to black, coloured blocks to the same colour. Holds stick to nothing except grey, and a wild hold also sticks to a piston's front face. A piston's sticky side is its **front face** (in front of the head when it's extended): a coloured block, lamp or another piston there sticks to it. That makes arm pistons. Two pistons facing each other head to head never stick.
 - **Power blocks** (key N, cream) never change colour. **Red and blue blocks start off** (drawn darker): a same-colour blob (everything joined through the same colour) is only **on** while it touches a power block. Pressing E still flips off blocks' colours, but they do nothing: holds only take powered blocks. A power block glows while it's touching a coloured block.
-- **Null blocks** (key M, cream with a round piston-coloured core) work like the old lamp: when you press E, every same-colour blob touching one keeps its colour. Power and null blocks stick only to a piston's front face, and to grey blocks while the level's **stick to grey** rule is on. Holds never hold them.
-- **Player obeys sticky (colours)** (Rules card toggle, `"player_sticky": true`): pushing a red or blue block brings its whole same-colour blob along.
+- **Null blocks** (key M, cream with a solid round core) work like the old lamp: when you press E, every same-colour blob touching one keeps its colour. Power and null blocks stick only to a piston's front face and to grey blocks. Holds never hold them.
 - **Pistons** face one fixed direction and have no colour. A piston is on while the hold directly behind it is on. An active piston extends its head into the cell in front and **pushes the sticky group** in front of it one cell, plus anything in the way, shoving the player along too. Locked black blocks and the board edge stop it. **Head to head:** two pistons firing against each other in the same tick cancel out. If the group a piston would push contains another piston that faces back against it and is extending at the same moment (at any height), neither moves. A piston that is standing still gets pushed like anything else, from any side, by pistons and by the player. When its wire stops holding, it retracts. **Pistons are sticky:** retracting pulls the sticky group touching the front of the head back with it (the piece right in front always comes back). Pistons can be pushed around, including by their extended head, and the head moves with them.
 - **Pistons react instantly.** After every move and every E, pistons settle immediately, all within that one action. They work in rounds until nothing changes: each round, every piston checks its hold (extend if it's holding, retract if not), then they move in reading order. A whole chain of pistons resolves in one action. The animation staggers each round by 0.1 s, so chains look like falling dominoes.
 - **E** cycles every block's colour. Holds then let go of blocks that stopped matching and grab any that now match, and pistons settle.
@@ -107,7 +102,7 @@ The sound effects are from Tesella Zero-G (the short, dry "snappy" version), in 
 | Buttons and menus | menu pick |
 
 ## Level files
-Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp, `8` black. Holds use the same numbers, with `0` the black hold, `100` the wild hold and `200`–`203` diodes and `210`–`213` gauges, facing right, left, down and up, and `300` is the Prism.
+Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; blocks are numbered `0` grey, `1` red, `2` blue, `7` power, `8` black, `9` null. Holds are `0` black, `1` red, `2` blue, `100` wild and `300` the Prism. Old levels with diodes or gauges (`200`–`213`) load with those pieces removed.
 
 ```json
 {
@@ -161,7 +156,7 @@ Two checks keep the lab honest:
 - `tools/prism_lab/solver.gd` (`LevelSolver`): breadth-first solver on the real rules. Walking is free; a move is a push or an E press (from any cell the player can reach, since where they stand can matter: written `E@x,y`); pistons tick until they settle, and the level is won once the player can walk onto the prism. Reports the shortest length, how many different end boards the shortest solutions have (`ends`, 1 = unique), and which pieces are essential.
 - `tools/prism_lab/check_ascii.gd`: solve and check levels drawn as text (legend in the file); saves the ones that pass as JSON.
 - `tools/prism_lab/polish.gd`: takes a hand-made idea and rearranges its pieces until it has one solution with every piece essential.
-- `tools/prism_lab/prism_sim.cpp`: a fast C++ copy of all the puzzle rules (blocks, holds, lamps, black blocks, pistons, diodes, gauges) with the reach-the-prism goal. `solve < level.txt` solves a level; `back KIND SEED SECONDS MIN_LEN MAX_PIECES [WMIN WMAX HMIN HMAX [CAP]]` generates levels backwards: it starts with the player on the prism, walks time back with pulls (a push of a block undone) and E presses, keeping each step only if the level is still solvable, then reshapes the pieces until the level has one solution, a long one, and every piece is essential (black-block borders are allowed). `prism_parity.gd` checks it agrees with the real rules.
+- `tools/prism_lab/prism_sim.cpp`: a fast C++ copy of all the puzzle rules (blocks, holds, power and null blocks, black blocks, pistons) with the reach-the-prism goal. `solve < level.txt` solves a level; `back KIND SEED SECONDS MIN_LEN MAX_PIECES [WMIN WMAX HMIN HMAX [CAP]]` generates levels backwards: it starts with the player on the prism, walks time back with pulls (a push of a block undone) and E presses, keeping each step only if the level is still solvable, then reshapes the pieces until the level has one solution, a long one, and every piece is essential (black-block borders are allowed). `prism_parity.gd` checks it agrees with the real rules.
 - `tools/prism_lab/prism_art.py`: draws the prism sprite sheets.
 - `tools/prism_lab/verify_campaign.gd`: replays every campaign solution the way the game runs and checks each level is won (and not won at the start).
 

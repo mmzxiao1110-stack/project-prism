@@ -13,16 +13,12 @@ extends RefCounted
 ##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
 ##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
 ##                                          # 0 right, 1 left, 2 down, 3 up
-##     "sticky_pistons": true,              # optional, defaults to true
-##     "lamps_stick_grey": true,            # optional: lamps stick to grey blocks
-##     "player_sticky": true,               # optional: the player pushes same-colour blobs together
 ##     "infinite": true,                    # optional: free roam, the board has no edges
 ##     "origin": [-3, 2],                   # optional: world cell of matrix cell [0][0]
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
 ##   }
 ## Colour numbers: 0 grey, 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange.
-## In the holds matrix, 200-203 are diodes and 210-213 gauges, facing right,
-## left, down, up; 300 is the Prism (the goal).
+## Holds: 0 black, 1 red, 2 blue, 100 wild, 300 the Prism (the goal).
 ## Block 7 is the power block: red/blue blobs touching it are on (others are
 ## off). Block 9 is the null block: it stops the same-colour blobs touching it
 ## from changing colour on E (see LevelState).
@@ -39,13 +35,12 @@ const MAX_GOAL := 10
 const MAX_ROAM := 256   # largest free-roam level that can be saved or loaded
 
 
-static func create(w := 16, h := 10, colors := 3) -> Dictionary:
+static func create(w := 16, h := 10, colors := 2) -> Dictionary:
 	return {
 		"name": "Untitled",
 		"width": w,
 		"height": h,
 		"colors": colors,
-		"sticky_pistons": true,
 		"player": [w / 2, h / 2],
 		"goal": [],
 		"blocks": matrix(w, h, -1),
@@ -168,12 +163,6 @@ static func to_json(level: Dictionary) -> String:
 	lines.append('\t"name": %s,' % JSON.stringify(str(level["name"])))
 	for key in ["width", "height", "colors"]:
 		lines.append('\t"%s": %d,' % [key, int(level[key])])
-	if not bool(level.get("sticky_pistons", true)):
-		lines.append('\t"sticky_pistons": false,')
-	if not bool(level.get("lamps_stick_grey", true)):
-		lines.append('\t"lamps_stick_grey": false,')
-	if bool(level.get("player_sticky", false)):
-		lines.append('\t"player_sticky": true,')
 	if bool(level.get("infinite", false)):
 		lines.append('\t"infinite": true,')
 	var org: Array = level.get("origin", [0, 0])
@@ -211,13 +200,8 @@ static func from_json(text: String) -> Dictionary:
 	var h := clampi(int(data.get("height", 0)), MIN_H, MAX_ROAM if roam else MAX_H)
 	if not data.has("blocks") or not data.has("holds"):
 		return {}
-	var level := create(w, h, clampi(int(data.get("colors", 3)), 1, LevelState.MAX_COLORS))
+	var level := create(w, h, clampi(int(data.get("colors", 2)), 1, LevelState.MAX_COLORS))
 	level["name"] = str(data.get("name", "Untitled"))
-	level["sticky_pistons"] = bool(data.get("sticky_pistons", true))
-	if not bool(data.get("lamps_stick_grey", true)):
-		level["lamps_stick_grey"] = false
-	if bool(data.get("player_sticky", false)):
-		level["player_sticky"] = true
 	if roam:
 		level["infinite"] = true
 	var org = data.get("origin", [0, 0])
@@ -233,7 +217,10 @@ static func from_json(text: String) -> Dictionary:
 			if typeof(src[y]) != TYPE_ARRAY:
 				return {}
 			for x in mini(w, src[y].size()):
-				level[key][y][x] = int(src[y][x])
+				var v := int(src[y][x])
+				if key == "holds" and v >= 200 and v < 300:
+					v = -1  # diodes and gauges were removed from the game
+				level[key][y][x] = v
 	var p = data.get("player", [-1, -1])
 	if typeof(p) == TYPE_ARRAY and p.size() == 2:
 		level["player"] = [int(p[0]), int(p[1])]
