@@ -575,7 +575,7 @@ def power_linked_v3(lit):
 def belt_v3(frame, on):
     """The conveyor belt on the 12 grid: a steel plate (old piston style) with
     rivets and a chevron that slides 1 grid pixel per frame."""
-    o, l, b, sh = (44, 56, 82), (176, 200, 226), (118, 142, 176), (86, 106, 140)
+    o, l, b, sh = (66, 84, 118), (220, 236, 252), (158, 184, 220), (122, 146, 186)
     rows = [
         ".oooooooooo.",
         "ollllllllllo",
@@ -598,7 +598,7 @@ def belt_v3(frame, on):
                 img.putpixel((x, y), pal[ch] + (255,))
     for (x, y) in ((2, 2), (9, 2), (2, 9), (9, 9)):
         img.putpixel((x, y), o + (255,))
-    chev = (150, 240, 255) if on else (72, 90, 120)
+    chev = (170, 250, 255) if on else (98, 120, 160)
     for y in range(3, 9):
         off = int(abs(y - 5.5))
         for x in range(2, 10):
@@ -770,6 +770,58 @@ def small_block():
     return up12(img)
 
 
+# ------------------------------------------------------------- junctions
+# Junctions on the 12 grid: rotationally symmetric, corners removed, a light
+# frame all the way round, and a shaded middle square (darker ring, lighter
+# 2 x 2 middle). (outline, light frame, body, window); the wild junction's
+# window has 4 colours, one per quarter.
+HOLDS = {
+    "red": ((148, 13, 17), (246, 170, 173), (230, 23, 29), (242, 121, 125)),
+    "blue": ((43, 101, 95), (157, 213, 207), (67, 158, 148), (124, 199, 191)),
+    "off": ((40, 40, 46), (103, 103, 119), (62, 62, 72), (102, 102, 114)),
+    "yellow": ((145, 113, 33), (245, 235, 212), (211, 170, 66), (234, 214, 164)),
+    "green": ((64, 120, 39), (195, 230, 180), (99, 187, 62), (163, 217, 140)),
+    "purple": ((56, 28, 152), (221, 213, 247), (97, 61, 219), (180, 163, 238)),
+    "orange": ((151, 82, 15), (247, 212, 178), (231, 127, 27), (242, 184, 128)),
+    "pink": ((139, 28, 74), (241, 189, 211), (212, 49, 117), (232, 143, 180)),
+    "wild": ((61, 53, 94), (178, 171, 207), (96, 83, 147),
+             ((234, 214, 164), (163, 217, 140), (124, 199, 191), (232, 143, 180))),
+}
+HOLD_ROWS = [
+    "............",
+    "..aaaaaaaa..",
+    ".abbbbbbbba.",
+    ".abccccccba.",
+    ".abcwwwwcba.",
+    ".abcwwwwcba.",
+    ".abcwwwwcba.",
+    ".abcwwwwcba.",
+    ".abccccccba.",
+    ".abbbbbbbba.",
+    "..aaaaaaaa..",
+    "............",
+]
+
+
+def junction(name):
+    a, b, c, w = HOLDS[name]
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    for y, row in enumerate(HOLD_ROWS):
+        for x, ch in enumerate(row):
+            if ch == ".":
+                continue
+            if ch == "w":
+                col = w
+                if isinstance(w[0], tuple):  # wild: a colour per quarter
+                    col = w[(1 if x >= 6 else 0) + (2 if y >= 6 else 0)]
+                ring = x in (4, 7) or y in (4, 7)
+                col = shade(col, 0.82)[:3] if ring else mix(col, (255, 255, 255), 0.25)[:3]
+            else:
+                col = {"a": a, "b": b, "c": c}[ch]
+            img.putpixel((x, y), col + (255,))
+    return up12(img)
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -785,6 +837,8 @@ if __name__ == "__main__":
         save(belt_v3(f, False), "belt_off_%d" % f)
         save(belt_v3(f, True), "belt_on_%d" % f)
     save(small_block(), "small_block")
+    for name in HOLDS:
+        save(junction(name), "hold_" + name)
     save(teleport_v3(), "teleport")
     save(toggle_on_v2(), "toggle_on")
     save(toggle_off_v2(), "toggle_off")
