@@ -88,6 +88,26 @@ The editor is where the app starts. Its **Game** button is hidden while the game
 - **Goal: reach the Prism.** Every level has one Prism, a square glass beacon that is always lit (a rainbow face and a beam of light). You win the moment you step onto it; it's drawn over you and flares bright, hiding the overlap. You can't push it (it's a hold), but pistons can, and it never sticks to anything. It holds nothing and doesn't pass signals on. Levels without a prism still use the older goal chain.
 - The edge of the board is a wall.
 
+## Sound
+
+The sound effects are from Tesella Zero-G, in `assets/sfx/`. `major/` has every sound in A major, and `minor/` has the musical ones again in a minor key. The Farewell map plays the minor versions. `scripts/sfx.gd` plays them:
+
+| Event | Sound |
+| --- | --- |
+| Walk / push / bump | move / soft-drop landing / rotate 180 |
+| Undo / redo | rotate left / rotate right |
+| Piston extends / retracts | hard drop / hold |
+| A push turns on 1, 2, 3 or 4+ holds | clear single, double, triple, quad (quad back-to-back if it happens twice in a row) |
+| E | spin with no lines, or spin single / double / triple for the holds it turns on |
+| Each extra round of a piston chain | combo 1 to 7, one note higher each round |
+| A chain of 3-4, 5-6 or 7+ rounds settles | combo-end small / medium / big |
+| Reach the prism / finish a level | all clear / finish 40 lines |
+| Restart / leave play | top out / forfeit |
+| A piston shoves the player / moves the prism | danger alarm / key preview |
+| A black wall becomes bedrock / comes loose | garbage incoming 1 / 6 |
+| One hold / several holds let go | garbage land 1 / 8 |
+| Buttons and menus | menu pick |
+
 ## Level files
 Levels are JSON. The board is stored as two number matrices, one for blocks and one for holds. `-1` means empty; colours are numbered `0` grey, `1` red, `2` blue, `3` yellow, `4` green, `5` purple, `6` orange, `7` lamp, `8` black. Holds use the same numbers, with `0` the black hold, `100` the wild hold and `200`–`203` diodes and `210`–`213` gauges, facing right, left, down and up, and `300` is the Prism.
 

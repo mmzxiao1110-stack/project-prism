@@ -133,7 +133,9 @@ func _process(delta: float) -> void:
 		_piston_clock += delta
 		while _piston_clock >= PISTON_TICK:
 			_piston_clock -= PISTON_TICK
+			var m0 := Sfx.measure(play_state)
 			if play_state.step_round():
+				Sfx.after_round(m0, play_state)
 				_last_piston_change = _game_time
 				_ticks_since += 1
 				board.on_state_changed(false)
@@ -141,6 +143,8 @@ func _process(delta: float) -> void:
 				if not won and play_state.is_won():
 					won = true
 					win_overlay.visible = true
+			else:
+				Sfx.settled()
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:
@@ -190,6 +194,7 @@ func edit_undo_action() -> void:
 		_toast("Nothing to undo")
 		return
 	edit_redo.append(LevelData.copy(level))
+	Sfx.play("03-rotate-left")
 	var colors_before := int(level["colors"])
 	level = edit_undo.pop_back()
 	_after_history_jump(colors_before)
@@ -200,6 +205,7 @@ func edit_redo_action() -> void:
 		_toast("Nothing to redo")
 		return
 	edit_undo.append(LevelData.copy(level))
+	Sfx.play("02-rotate-right")
 	var colors_before := int(level["colors"])
 	level = edit_redo.pop_back()
 	_after_history_jump(colors_before)
@@ -930,6 +936,9 @@ func _select_tool_by(kind: String, color: int) -> void:
 # ====================================================================== PLAY
 
 func _set_mode(m: int) -> void:
+	if mode == Mode.PLAY and m == Mode.EDIT:
+		Sfx.play("51-forfeit")
+	Sfx.reset()
 	mode = m
 	var playing := mode == Mode.PLAY
 	edit_btn.set_pressed_no_signal(not playing)
@@ -985,18 +994,25 @@ func _log_input(key: String) -> void:
 
 func _play_move(dir: Vector2i) -> void:
 	var snap := play_state.snapshot()
+	var m0 := Sfx.measure(play_state)
+	var ahead := play_state.player + dir
+	var pushing := play_state.in_bounds(ahead) and play_state.occupied(play_state.idx(ahead))
 	if play_state.try_move(dir):
+		Sfx.after_action("push" if pushing else "walk", m0, play_state)
 		play_undo.append(snap)
 		_log_input({Vector2i.UP: "U", Vector2i.DOWN: "D", Vector2i.LEFT: "L", Vector2i.RIGHT: "R"}[dir])
 		_after_play_action(true)
 	else:
+		Sfx.play("04-rotate-180")
 		board.bump()
 
 
 func _play_interact() -> void:
 	play_undo.append(play_state.snapshot())
 	_log_input("E")
+	var m0 := Sfx.measure(play_state)
 	play_state.interact()
+	Sfx.after_action("E", m0, play_state)
 	_after_play_action(false)
 
 
@@ -1012,6 +1028,7 @@ func play_undo_action() -> void:
 	if play_undo.is_empty():
 		return
 	play_state.restore(play_undo.pop_back())
+	Sfx.play("03-rotate-left")
 	if not _log_undo.is_empty():
 		play_log.assign(_log_undo.pop_back())
 	_ticks_since = 0
@@ -1138,6 +1155,8 @@ func play_restart() -> void:
 	play_log.clear()
 	_ticks_since = 0
 	play_state.restore(LevelState.from_level(level, false).snapshot())
+	Sfx.play("41-top-out")
+	Sfx.reset()
 	won = false
 	win_overlay.visible = false
 	board.on_state_changed(false)
@@ -2029,4 +2048,5 @@ func _button(text: String, cb: Callable, tip := "") -> Button:
 	b.custom_minimum_size.y = 42
 	if cb.is_valid():
 		b.pressed.connect(cb)
+	b.pressed.connect(func(): Sfx.play("50-menu-pick"))
 	return b
