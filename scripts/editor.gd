@@ -774,14 +774,14 @@ func _rebuild_tools() -> void:
 		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK]})
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
 		"tex": Board.BLOCK_TEX[LevelState.BLACK]})
-	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (pops you while it's on; ⚙ sets what it burns)",
-		"key": "K", "tex": _kill_icon()})
+	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (on while it touches an on junction: pops you, burns what it touches)",
+		"key": "K", "tex": _kill_icon(), "section": "device"})
 	for c in n + 1:
-		tools.append({"kind": "hold", "color": c, "name": "%s hold" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
+		tools.append({"kind": "hold", "color": c, "name": "%s junction" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c]})
-	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild hold", "key": "H",
+	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild junction", "key": "H",
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD]})
-	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate",
+	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "device",
 		"tex": Board.PISTON_TEX[_piston_dir]})
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon()})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE})
@@ -791,8 +791,8 @@ func _rebuild_tools() -> void:
 	_clear(tool_grid_root)
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
-	var sections := [["PLAYER", ["player"]], ["PRISM", ["prism"]], ["BLOCKS", ["block"]], ["HOLDS", ["hold"]],
-		["PISTONS", ["piston"]], ["EDIT", ["select", "erase"]]]
+	var sections := [["PLAYER", ["player"]], ["PRISM", ["prism"]], ["BLOCKS", ["block"]], ["JUNCTIONS", ["hold"]],
+		["DEVICES", ["device"]], ["EDIT", ["select", "erase"]]]
 	var bottom := dock == "bottom"
 	# The bar's own buttons: move it (left <-> bottom) and minimize it.
 	var head := HBoxContainer.new()
@@ -830,13 +830,11 @@ func _rebuild_tools() -> void:
 			tool_grid_root.add_child(grid)
 			holder = grid
 		for i in tools.size():
-			if tools[i]["kind"] in sec[1]:
+			if tools[i].get("section", tools[i]["kind"]) in sec[1]:
 				var tb := _tool_button(tools[i], group)
 				if bottom:
 					tb.custom_minimum_size = Vector2(58, 58)
 				holder.add_child(tb)
-		if "block" in sec[1]:
-			holder.add_child(_burns_button())
 	# Keep the same tool selected when the palette changes, if it still exists.
 	_select_tool(1)
 	_select_tool_by(prev_kind, prev_color)
@@ -2147,111 +2145,6 @@ func _kill_icon() -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-var _burns_popup: PopupPanel
-var _burns_checks := {}
-
-## The small ⚙ button next to the kill block: which pieces a live kill block burns.
-func _burns_button() -> Button:
-	var b := Button.new()
-	b.text = "⚙"
-	b.tooltip_text = "Kill block: choose what it burns (this level)"
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(40, 40)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.pressed.connect(func():
-		_build_burns_popup()
-		_refresh_burns_popup()
-		_burns_popup.popup(Rect2i(Vector2i(b.global_position + Vector2(b.size.x + 8, 0)), Vector2i(260, 0))))
-	return b
-
-
-var _dies_checks := {}
-
-
-func _build_burns_popup() -> void:
-	if _burns_popup:
-		return
-	_burns_popup = PopupPanel.new()
-	_burns_popup.theme = UITheme.build()  # pop-ups are their own window: give them the pixel look
-	_burns_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 12, UITheme.BORDER, 1, Vector4(16, 14, 16, 14)))
-	add_child(_burns_popup)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	_burns_popup.add_child(col)
-	col.add_child(_section_label("KILL BLOCK"))
-	var tip := _hint("Burns: a live kill block burns this piece when they'd share a cell (otherwise it's an ordinary push). Kill dies: the kill block burns too. The player always pops.")
-	tip.custom_minimum_size.x = 300
-	col.add_child(tip)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 4)
-	col.add_child(grid)
-	grid.add_child(Control.new())
-	grid.add_child(_label("BURNS", 13, UITheme.ACCENT))
-	grid.add_child(_label("KILL DIES", 13, UITheme.ACCENT))
-	var names := {"red": "Red blocks", "blue": "Blue blocks", "grey": "Grey blocks", "black": "Black blocks",
-		"power": "Power blocks", "null": "Null blocks", "kill": "Kill blocks", "piston": "Pistons",
-		"hold": "Holds", "prism": "The prism"}
-	for kind in LevelState.BURN_KINDS:
-		var name_l := _label(names[kind], 16, UITheme.TEXT)
-		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		grid.add_child(name_l)
-		var c := CheckButton.new()
-		c.focus_mode = Control.FOCUS_NONE
-		c.tooltip_text = "A live kill block burns %s" % names[kind].to_lower()
-		c.toggled.connect(_on_burn_toggled.bind(kind))
-		grid.add_child(c)
-		_burns_checks[kind] = c
-		var dc := CheckButton.new()
-		dc.focus_mode = Control.FOCUS_NONE
-		dc.tooltip_text = "Burning %s burns the kill block too" % names[kind].to_lower()
-		dc.toggled.connect(_on_dies_toggled.bind(kind))
-		grid.add_child(dc)
-		_dies_checks[kind] = dc
-	col.add_child(_button("Reset to default", func():
-		_push_undo()
-		level.erase("kill_burns")
-		level.erase("kill_dies")
-		_level_changed()
-		_refresh_burns_popup()))
-
-
-func _refresh_burns_popup() -> void:
-	var b: Dictionary = level.get("kill_burns", {})
-	var dies: Dictionary = level.get("kill_dies", {})
-	for kind in _burns_checks:
-		var burns: bool = bool(b.get(kind, LevelState.BURN_DEFAULT[kind]))
-		(_burns_checks[kind] as CheckButton).set_pressed_no_signal(burns)
-		var dc: CheckButton = _dies_checks[kind]
-		dc.set_pressed_no_signal(bool(dies.get(kind, false)))
-		dc.disabled = not burns   # nothing burns, so nothing to die from
-
-
-func _on_dies_toggled(on: bool, kind: String) -> void:
-	_push_undo()
-	var d: Dictionary = level.get("kill_dies", {}).duplicate()
-	if on:
-		d[kind] = true
-	else:
-		d.erase(kind)
-	if d.is_empty():
-		level.erase("kill_dies")
-	else:
-		level["kill_dies"] = d
-	_level_changed()
-
-
-func _on_burn_toggled(on: bool, kind: String) -> void:
-	_push_undo()
-	var b: Dictionary = level.get("kill_burns", {}).duplicate()
-	b[kind] = on
-	level["kill_burns"] = b
-	_level_changed()
-	_refresh_burns_popup()
-
-
 # ------------------------------------------------------------- tool bar dock
 
 ## Where the tools live: "left" (a full-height sidebar, like vertical browser
@@ -2348,8 +2241,8 @@ func show_keys() -> void:
 		grid.add_theme_constant_override("h_separation", 24)
 		grid.add_theme_constant_override("v_separation", 6)
 		col.add_child(grid)
-		var keys := [["P", "player"], ["O", "prism"], ["1 – 3", "grey, red, blue block"], ["Shift+1 – 3", "black, red, blue hold"],
-			["H", "wild hold"], ["N", "power block"], ["M", "null block"], ["B", "black block"], ["K", "kill block"],
+		var keys := [["P", "player"], ["O", "prism"], ["1 – 3", "grey, red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
+			["H", "wild junction"], ["N", "power block"], ["M", "null block"], ["B", "black block"], ["K", "kill block"],
 			["I", "piston"], ["S", "select"], ["X", "eraser"], ["Q / E", "rotate"], ["Ctrl+C / V", "copy / paste"],
 			["Ctrl+Z / Y", "undo / redo"], ["Ctrl+S", "save"], ["Wheel", "zoom"], ["Middle-drag", "pan"], ["F", "fit"],
 			["[  ]", "cycle tools"], ["G", "grid"], ["Tab", "play"]]
