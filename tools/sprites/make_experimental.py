@@ -560,6 +560,10 @@ def teleport_v3():
         img.putpixel((7 - k, 4 + k), sl)
     img.putpixel((6, 5), (255, 255, 255, 255))
     img.putpixel((5, 6), (255, 255, 255, 255))
+    # A checker inside the O: white in its upper-left and bottom-right
+    # corners too.
+    img.putpixel((4, 4), (255, 255, 255, 255))
+    img.putpixel((7, 7), (255, 255, 255, 255))
     return up12(img)
 
 
@@ -913,6 +917,67 @@ def junction24(name, style="A"):
     return img
 
 
+def belt_v4(frame, on):
+    """The conveyor belt (12 grid, facing right): a dark rubber track between
+    two steel rails, tread lines across it and amber arrows on it. Each E,
+    the treads and arrows slide one grid pixel per frame (6 frames)."""
+    if on:
+        o, r, k, t, t2, chev = (96, 104, 122), (182, 192, 210), (124, 132, 150), (36, 38, 48), (56, 59, 72), (255, 192, 64)
+    else:
+        o, r, k, t, t2, chev = (70, 76, 90), (124, 132, 148), (92, 98, 114), (30, 32, 40), (40, 42, 52), (92, 88, 76)
+    img = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+    for y in range(12):
+        for x in range(12):
+            if (x in (0, 11)) and (y in (0, 11)):
+                continue  # corners cut
+            if x in (0, 11) or y in (0, 11):
+                col = o
+            elif y in (1, 10):
+                col = k if x % 3 == 2 else r   # rails, with rivets
+            else:
+                col = t2 if (x - frame) % 3 == 0 else t
+            img.putpixel((x, y), col + (255,))
+    for y in range(3, 9):
+        off = int(abs(y - 5.5))
+        for x in range(1, 11):
+            if (x - frame - (2 - off)) % 6 == 0:
+                img.putpixel((x, y), chev + (255,))
+    return up12(img)
+
+
+def belt_v5(frame, on):
+    """The conveyor belt, 24 grid, in the piston's metallic purple: a plate
+    like the piston body (lit top-left edge, shaded bottom-right, rivets)
+    with an engraved arrow that slides 2 art pixels per frame on each E."""
+    P = PISTON_PAL
+    if on:
+        edge, light, body, shadow, rivet, arrow = P["b"], P["e"], P["f"], P["g"], P["b"], (236, 230, 255)
+    else:
+        edge, light, body, shadow, rivet, arrow = P["a"], P["c"], P["g"], P["d"], P["a"], P["b"]
+    img = new()
+    for y in range(N):
+        for x in range(N):
+            if (x in (0, 23)) and (y in (0, 23)):
+                continue
+            if x in (0, 23) or y in (0, 23):
+                col = edge
+            elif (y == 1 or x == 1) and not (x == 22 or y == 22):
+                col = light
+            elif x == 22 or y == 22:
+                col = shadow
+            else:
+                col = body
+            img.putpixel((x, y), col + (255,))
+    for (x, y) in ((3, 3), (20, 3), (3, 20), (20, 20)):
+        img.putpixel((x, y), rivet + (255,))
+    for y in range(6, 18):
+        off = int(abs(y - 11.5))
+        for x in range(4, 20):
+            if (x - 2 * frame + off) % 12 in (0, 1):
+                img.putpixel((x, y), arrow + (255,))
+    return img
+
+
 if __name__ == "__main__":
     save(null_v2(False), "null_off")
     save(null_v2(True), "null_on")
@@ -925,8 +990,8 @@ if __name__ == "__main__":
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
     for f in range(6):
-        save(belt_v3(f, False), "belt_off_%d" % f)
-        save(belt_v3(f, True), "belt_on_%d" % f)
+        save(belt_v5(f, False), "belt_off_%d" % f)
+        save(belt_v5(f, True), "belt_on_%d" % f)
     save(small_block(), "small_block")
     # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
     # junction() / junction24() above were tries.

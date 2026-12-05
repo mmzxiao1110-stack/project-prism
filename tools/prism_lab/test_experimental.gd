@@ -168,6 +168,20 @@ func _init():
 	L6["holds"][2][0] = 100
 	s = LevelState.from_level(L6)
 	check("a piston pushes a junction onto a belt", s.hold_map[s.idx(Vector2i(0, 3))] == LevelState.HOLD_WILD, s)
+	# ---- a full loop of belts keeps turning
+	var L7 := lvl([".P..", ".oo.", ".oo.", "...."], ["....", ".>v.", ".^<.", "...."], Vector2i(3, 3))
+	L7["blocks"][2][1] = -1
+	L7["holds"][2][1] = 100
+	s = LevelState.from_level(L7)
+	s.interact()
+	check("a full belt loop turns: every rider moves one step round", at(s, 2, 1) == LevelState.SMALL and at(s, 2, 2) == LevelState.SMALL and at(s, 1, 2) == LevelState.SMALL and s.hold_map[s.idx(Vector2i(1, 1))] == LevelState.HOLD_WILD, s)
+	s.interact()
+	check("and keeps turning", s.hold_map[s.idx(Vector2i(2, 1))] == LevelState.HOLD_WILD, s)
+	var L8 := lvl([".P..", ".oo.", "...."], ["....", ".><.", "...."], Vector2i(3, 2))
+	s = LevelState.from_level(L8)
+	check("setup: the head-on belts are on", s.belt_on(s.idx(Vector2i(1, 1))) and s.belt_on(s.idx(Vector2i(2, 1))), s)
+	s.interact()
+	check("two riders heading into each other just block", at(s, 1, 1) == LevelState.SMALL and at(s, 2, 1) == LevelState.SMALL, s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()

@@ -855,6 +855,8 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "floor", "color": _belt_dir, "section": "z",
 		"name": "Conveyor belt (power it from the side; E carries items, junctions and you)", "key": "Q / E to rotate",
 		"tex": _belt_icon(_belt_dir)})
+	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "z",
+		"tex": Board.PISTON_TEX[_piston_dir]})
 	# JUNCTIONS
 	for c in n + 1:
 		tools.append({"kind": "hold", "color": c, "name": "%s junction" % ("Black" if c == 0 else LevelState.COLOR_NAMES[c]),
