@@ -782,8 +782,8 @@ if __name__ == "__main__":
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
     for f in range(6):
-        save(belt_v2(f, False), "belt_off_%d" % f)
-        save(belt_v2(f, True), "belt_on_%d" % f)
+        save(belt_v3(f, False), "belt_off_%d" % f)
+        save(belt_v3(f, True), "belt_on_%d" % f)
     save(small_block(), "small_block")
     save(teleport_v3(), "teleport")
     save(toggle_on_v2(), "toggle_on")
