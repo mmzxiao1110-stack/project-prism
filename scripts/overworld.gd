@@ -235,7 +235,9 @@ func reset_view() -> void:
 func _apply_view() -> void:
 	var z: float = ZOOMS[zoom_i]
 	scale = Vector2(z, z)
-	var size := float(GRID * CELL) * z
+	# Levels sit on squares 0, 2, ... GRID - 2, so the last square is always
+	# empty: centre what's used (GRID - 1 squares), not the whole grid.
+	var size := float((GRID - 1) * CELL) * z
 	position = ((_vp - Vector2(size, size)) / 2.0 + Vector2(0, MAP_DROP) + pan).round()
 
 
