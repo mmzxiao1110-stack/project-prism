@@ -247,9 +247,9 @@ func _draw() -> void:
 ## The bubble: a see-through shape under the levels and roads that hugs
 ## them, rounded on the outside and inside corners. Built on art pixels.
 const BUBBLE_R := 16     # art pixels from a level's centre / a road's line
-const BUBBLE_ROUND := 16  # how round the inside corners are
+const BUBBLE_ROUND := 22  # how round the inside corners are
 const BUBBLE_CORNER := 12 # how round the outside corners are
-const BUBBLE_PAD := 40   # room around the grid so the bubble isn't cut off
+const BUBBLE_PAD := 48   # room around the grid so the bubble isn't cut off
 const PLAYER_BUBBLE := 21  # half the size of the bubble around the cat
 const BUBBLE_FILL := Color(0.05, 0.07, 0.12, 0.24)
 const BUBBLE_RIM := Color(0.62, 0.72, 0.88, 0.34)
@@ -354,27 +354,30 @@ func _bubble_tex() -> Texture2D:
 		return _bubble
 	_bubble_key = key
 	var n := GRID * 12 + 2 * BUBBLE_PAD
-	var inside := PackedByteArray()
-	inside.resize(n * n)
-	# Grow every line by R + ROUND ...
+	# The skeleton: the road lines, and a disc at start and end ...
+	var free := PackedByteArray()
+	free.resize(n * n)
+	free.fill(1)
 	var pad := Vector2(BUBBLE_PAD, BUBBLE_PAD)
 	for sg in segs:
-		var a: Vector2 = sg[0] + pad
-		var b: Vector2 = sg[1] + pad
-		var grow: int = sg[2] + BUBBLE_ROUND
-		var lo := (a.min(b) - Vector2(grow, grow)).floor()
-		var hi := (a.max(b) + Vector2(grow, grow)).ceil()
+		var a: Vector2 = (sg[0] + pad).floor()
+		var b: Vector2 = (sg[1] + pad).floor()
+		var r: int = sg[2] - BUBBLE_R
+		var lo := a.min(b) - Vector2(r, r)
+		var hi := a.max(b) + Vector2(r, r)
 		for y in range(maxi(0, int(lo.y)), mini(n, int(hi.y) + 1)):
 			for x in range(maxi(0, int(lo.x)), mini(n, int(hi.x) + 1)):
-				var pt := Vector2(x + 0.5, y + 0.5)
-				var v := (pt - Geometry2D.get_closest_point_to_segment(pt, a, b)).abs()
-				if v.x > grow or v.y > grow:
-					continue
-				# A square around the line with rounded corners.
-				var cr: int = mini(sg[3] + BUBBLE_ROUND, grow)
-				var o := Vector2(maxf(0.0, v.x - (grow - cr)), maxf(0.0, v.y - (grow - cr)))
-				if o.length() <= cr:
-					inside[y * n + x] = 1
+				var pt := Vector2(x, y)
+				if pt.distance_to(Geometry2D.get_closest_point_to_segment(pt, a, b)) <= r:
+					free[y * n + x] = 0
+	# ... grown into a round blob, R + ROUND out from it ...
+	var from_skel := _edt(free, n)
+	var inside := PackedByteArray()
+	inside.resize(n * n)
+	var g2 := float((BUBBLE_R + BUBBLE_ROUND) * (BUBBLE_R + BUBBLE_ROUND))
+	for idx in n * n:
+		if from_skel[idx] <= g2:
+			inside[idx] = 1
 	# ... then shrink it by ROUND (keep what's further than ROUND from the
 	# outside), which rounds the inside corners and smooths zig-zags.
 	var dist := _edt(inside, n)
