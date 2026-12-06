@@ -21,20 +21,16 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | Esc | Menu |
 
 ### The campaign
-Every level has **one Prism**, **exactly one solution** (the order of independent moves doesn't count as a different solution; walking never does) and **every piece is essential**: remove any one piece and the level can't be solved, gets a second solution, or is solved differently.  Puzzles only use two colours, red and blue.
+Five maps, in order: **Aquarium, Dream, Forest, Farewell, Summit** (each with its own background and title). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
 
-Maps and their layouts live in `levels/campaign/maps.json`, made with the **map creator** (below). The old generated levels were removed; their JSON is kept in `levels/saved-levels.txt`.
+A map is an invisible 22 × 22 grid; levels sit on every other square. You start on the small white square (the start) and walk the roads as the cat, stop to stop. The other small white square (the end) takes you to the next map.
+- **Main** levels make the main route from start to end, joined by **solid** roads.
+- **Side** levels branch off it, joined by **dotted** roads.
+- **Hard** levels (bigger squares) have no road: link one to the end of a branch, and once that level is done you can jump to it.
+- Looks: completed **green**; playable (a road joins it to the start or a completed level) **blue**; locked main **grey**; locked side **glass**, or **dark grey** once its branch has opened; locked hard **glass**.
 
-On a map you're the slime. Levels are squares joined by white roads (dotted or dashed, per map). You always travel a whole road at once, from one stop to the next, so you never stop halfway. A level opens once a road joins it to the start or to a solved level, and the end opens the same way and leads on to the next map.
-
-### The map creator
-Press **Maps** in the editor's top bar.
-- **Tools** (left, a full-height sidebar like vertical browser tabs): the player start, the prism, **Blocks** (grey, red, blue, power, null, black), **Junctions** (the editor's name for holds: black, red, blue, wild), **Devices** (the kill block and the piston), and **Edit** (select and eraser). Left-click or drag to paint; right-click or drag to erase. The arrow button at the top moves the tools to **one row along the bottom** (and back); the editor remembers where.
-- **Map** card: name, subtitle, background, road style (**Dotted / Dashed**) and whether names show.
-- **Selected** card: the stop's name, which of your saved levels the square opens (Edit this level opens it in the level editor), and for an end, which map it leads to.
-- **Level order** card: the squares' numbers; ↑ ↓ reorder them.
-- **Test** (Tab): walk the map as the slime with the real unlock rules (or *All stops open*). E on a square plays its level and brings you back to the map; winning marks it solved.
-- Top bar: switch, add, delete and reorder maps, Undo / Redo (Ctrl+Z / Y) and **Save** (Ctrl+S). Maps also **save themselves** a second after every change, when you leave Maps and when you quit, with a copy in your user folder (`user://maps.json`) so nothing is lost even in an exported build. Saving copies each chosen level into `levels/campaign/<map id>/` so the game ships with it; save the map again after changing a level to update the copy.
+### Editing a map
+On a map, press **Tab** (you're the only player). The grid shows, with a grey mark on every square a level can go, and a bar at the top: the map's **title**, then **Main / Side / Hard** (click a square, then **New** to make the level in the editor, where **◂ Back to map** brings you back, or **Select** to pick one of your saved levels), **Start**, **End**, **Solid road / Dotted road** (click one level, then the next; click the same pair again to remove a road; link a hard level the same way), **Erase**, and **Done**. Everything saves as you go.
 
 ## The editor
 - **Tools** (left), in sections: **Level blocks** (player start, prism), **N-blocks** (black, red, blue, small block; grey is retired: older levels with it still load), **Function blocks** (power, null, sensor, teleport), **Z-blocks** (green, purple, kill block, conveyor belt, piston: only the player, items and junctions overlap them), **Junctions** and **Edit** (select, eraser). Every block is drawn on a 12 × 12 grid (junctions and the prism excepted). Left-click or drag to paint; right-click or drag to erase. The arrow button moves the bar to **one row along the bottom** (and back); it scrolls when it doesn't fit.

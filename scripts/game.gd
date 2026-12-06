@@ -78,20 +78,23 @@ func _ready() -> void:
 	_load_campaign()
 	_load_progress()
 	_load_game_settings()
+	_build_map_editor()
 	get_viewport().size_changed.connect(_layout)
+	if not Campaign.edit_return.is_empty():
+		# Back from making a map's level in the editor: that map, in edit mode.
+		var back: Dictionary = Campaign.edit_return
+		Campaign.edit_return = {}
+		map_editing = true
+		title_screen.visible = false
+		_show_map(int(back.get("map", 0)))
+		return
 	_show_title()
 
 
 # ----------------------------------------------------------------- data
 
 func _load_campaign() -> void:
-	maps = MapData.load_all()
-	for m in maps:
-		var k := 1
-		for n in m["nodes"]:
-			if n.get("kind", "level") == "level":
-				n["number"] = k
-				k += 1
+	maps = Campaign.load_maps()
 
 
 func _load_progress() -> void:
@@ -169,6 +172,7 @@ func _show_map(i: int) -> void:
 	sky.set_preset(str(m.get("theme", "dream")))
 	Sfx.minor = str(m.get("theme", "")) == "farewell"  # the sad map plays in a minor key
 	overworld = Overworld.new()
+	overworld.editing = map_editing
 	world.add_child(overworld)
 	var spot := Vector2i(-99999, -99999)   # setup falls back to the start
 	if map_spots.has(m["id"]):
@@ -177,7 +181,8 @@ func _show_map(i: int) -> void:
 	overworld.setup(m, completed, spot)
 	_layout()
 	_save_progress()
-	_show_title_text(str(m.get("name", "")), str(m.get("subtitle", "")))
+	_show_title_text(str(m.get("title", "")), "")
+	_refresh_map_editor()
 
 
 func _show_level(node: Dictionary) -> void:
@@ -202,7 +207,7 @@ func _show_level(node: Dictionary) -> void:
 	if not _community_level.is_empty():
 		_show_title_text(str(level_data.get("name", "")), "by %s" % str(level_data.get("author", "Unknown")))
 	else:
-		_show_title_text(str(level_data.get("name", "")), "%s  ·  %d" % [str(maps[map_index].get("name", "")), int(node.get("number", 0))])
+		_show_title_text(str(level_data.get("name", "")), str(maps[map_index].get("title", "")))
 
 
 func _layout() -> void:
@@ -211,7 +216,7 @@ func _layout() -> void:
 	if board:
 		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
 	if overworld:
-		overworld.fit(area)
+		overworld.center_on(vp)
 
 
 # ------------------------------------------------------------ transitions
@@ -282,7 +287,7 @@ func _check_win() -> void:
 
 func _finish_level() -> void:
 	Sfx.play("40-finish-40-lines")
-	completed[level_node["id"]] = true
+	completed[str(level_node.get("key", level_node["id"]))] = true
 	if not _community_level.is_empty():
 		_save_progress()
 		_go(func(): _show_community())
@@ -293,7 +298,7 @@ func _finish_level() -> void:
 
 
 func overworld_spot() -> Vector2i:
-	return Vector2i(int(level_node["cell"][0]), int(level_node["cell"][1]))
+	return Vector2i(int(level_node["slot"][0]), int(level_node["slot"][1]))
 
 
 func _act(action: Callable, kind := "walk") -> void:
@@ -350,6 +355,11 @@ func _dir_of(k: InputEventKey) -> Vector2i:
 
 
 func _map_key(k: InputEventKey) -> void:
+	if k.keycode == KEY_TAB and not k.echo:
+		_set_map_editing(not map_editing)
+		return
+	if map_editing:
+		return
 	var d := _dir_of(k)
 	if d != Vector2i.ZERO:
 		if overworld.moving():
@@ -361,18 +371,19 @@ func _map_key(k: InputEventKey) -> void:
 		var n := overworld.node_here()
 		if n.is_empty():
 			return
-		var kind := str(n.get("kind", "level"))
+		var kind := str(n.get("kind", "main"))
 		if kind == "start":
 			return
 		if kind == "end":
-			if str(n.get("to", "")) == "":
+			if map_index + 1 >= maps.size():
 				return
 			Sfx.play("50-menu-pick")
-			var to := _map_index_of(str(n["to"]))
-			_go(func(): _show_map(to))
-		else:
+			_go(func(): _show_map(map_index + 1))
+		elif str(n.get("file", "")) != "":
 			Sfx.play("50-menu-pick")
-			_go(func(): _show_level(n))
+			var node: Dictionary = n.duplicate()
+			node["key"] = "%s/%s" % [maps[map_index]["id"], n["id"]]
+			_go(func(): _show_level(node))
 
 
 func _step(d: Vector2i) -> void:
@@ -885,3 +896,250 @@ func _paste_community_level() -> void:
 		return
 	_fill_community()
 	community_note.text = "Level added from the clipboard."
+
+
+# ------------------------------------------------------------ map editing
+# Tab on a map: edit it (you're the only player). The invisible grid shows,
+# with a grey mark on every square a level can go. Tools: Main / Side / Hard
+# levels, Start, End, Solid / Dotted roads (click one level, then another),
+# Erase. Clicking a square with a level tool opens New (make it in the editor)
+# / Select (pick one of your saved levels). Everything saves straight away to
+# the map's file (levels/campaign/maps/).
+
+var map_editing := false
+var _map_bar: Control
+var _map_title: LineEdit
+var _map_tool := "main"
+var _map_tool_buttons := {}
+var _slot_menu: PanelContainer
+var _slot_target := -1        # node the slot menu is for
+var _pick_panel: Control
+var _pick_list: VBoxContainer
+
+
+func _build_map_editor() -> void:
+	_map_bar = PanelContainer.new()
+	_map_bar.theme = UITheme.build()
+	_map_bar.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, 0, UITheme.BORDER, 0, Vector4(16, 8, 16, 8)))
+	_map_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_map_bar.visible = false
+	fx.add_child(_map_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_map_bar.add_child(row)
+	_map_title = LineEdit.new()
+	_map_title.custom_minimum_size = Vector2(220, 40)
+	_map_title.placeholder_text = "Map title"
+	_map_title.text_changed.connect(func(t: String):
+		maps[map_index]["title"] = t
+		Campaign.save_map(maps[map_index]))
+	_map_title.text_submitted.connect(func(_t): get_viewport().gui_release_focus())
+	row.add_child(_map_title)
+	var group := ButtonGroup.new()
+	for t in [["main", "Main"], ["side", "Side"], ["hard", "Hard"], ["start", "Start"], ["end", "End"],
+			["solid", "Solid road"], ["dotted", "Dotted road"], ["erase", "Erase"]]:
+		var b := Button.new()
+		b.text = t[1]
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		var tool: String = t[0]
+		b.pressed.connect(func():
+			_map_tool = tool
+			if overworld:
+				overworld.selected = -1)
+		row.add_child(b)
+		_map_tool_buttons[tool] = b
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	var done := Button.new()
+	done.text = "Done  [Tab]"
+	done.focus_mode = Control.FOCUS_NONE
+	done.pressed.connect(func(): _set_map_editing(false))
+	row.add_child(done)
+	_map_tool_buttons["main"].button_pressed = true
+
+	_slot_menu = PanelContainer.new()
+	_slot_menu.theme = UITheme.build()
+	_slot_menu.add_theme_stylebox_override("panel", UITheme.box(Color("1f1e26", 0.97), 10, UITheme.BORDER, 1, Vector4(10, 10, 10, 10)))
+	_slot_menu.visible = false
+	fx.add_child(_slot_menu)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	_slot_menu.add_child(col)
+	var nb := Button.new()
+	nb.text = "New"
+	nb.tooltip_text = "Make this level in the editor"
+	nb.pressed.connect(_slot_new)
+	col.add_child(nb)
+	var sb := Button.new()
+	sb.text = "Select"
+	sb.tooltip_text = "Pick one of your saved levels"
+	sb.pressed.connect(_slot_select)
+	col.add_child(sb)
+
+	_pick_panel = ColorRect.new()
+	(_pick_panel as ColorRect).color = Color(0.03, 0.03, 0.08, 0.7)
+	_pick_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pick_panel.theme = UITheme.build()
+	_pick_panel.visible = false
+	fx.add_child(_pick_panel)
+	var box := _panel(_pick_panel, 560)
+	box.add_child(_text("Pick a level", 26, UITheme.TEXT))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 460)
+	box.add_child(scroll)
+	_pick_list = VBoxContainer.new()
+	_pick_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_pick_list)
+	var cancel := Button.new()
+	cancel.text = "Cancel"
+	cancel.pressed.connect(func(): _pick_panel.visible = false)
+	box.add_child(cancel)
+
+
+func _set_map_editing(on: bool) -> void:
+	map_editing = on
+	_slot_menu.visible = false
+	_pick_panel.visible = false
+	if overworld:
+		overworld.editing = on
+		overworld.selected = -1
+		if not on:
+			overworld.setup(maps[map_index], completed, overworld.player)
+	_refresh_map_editor()
+
+
+func _refresh_map_editor() -> void:
+	var show := map_editing and screen == Screen.MAP
+	_map_bar.visible = show
+	if show:
+		_map_title.text = str(maps[map_index].get("title", ""))
+	if not show:
+		_slot_menu.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	if not map_editing or screen != Screen.MAP or overworld == null or _pick_panel.visible:
+		return
+	if event is InputEventMouseMotion:
+		overworld.hover_slot = overworld.slot_at(overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * event.position))
+		return
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _slot_menu.visible and _slot_menu.get_global_rect().has_point(mb.position):
+		return
+	if _map_bar.get_global_rect().has_point(mb.position):
+		return
+	_slot_menu.visible = false
+	var slot := overworld.slot_at(overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * mb.position))
+	if slot.x < 0:
+		return
+	get_viewport().set_input_as_handled()
+	_map_click(slot, mb.position)
+
+
+func _map_click(slot: Vector2i, at: Vector2) -> void:
+	var m: Dictionary = maps[map_index]
+	var i := Campaign.node_at(m, slot)
+	match _map_tool:
+		"main", "side", "hard":
+			if i == -1:
+				m["nodes"].append({"id": Campaign.new_id(m), "kind": _map_tool, "slot": [slot.x, slot.y]})
+				i = m["nodes"].size() - 1
+			elif str(m["nodes"][i]["kind"]) in ["start", "end"]:
+				return
+			else:
+				m["nodes"][i]["kind"] = _map_tool
+			_slot_target = i
+			_slot_menu.position = at + Vector2(12, 12)
+			_slot_menu.visible = true
+		"start", "end":
+			if i != -1:
+				return
+			var j := Campaign.node_index(m, _map_tool)
+			if j == -1:
+				m["nodes"].append({"id": _map_tool, "kind": _map_tool, "slot": [slot.x, slot.y]})
+			else:
+				m["nodes"][j]["slot"] = [slot.x, slot.y]
+		"solid", "dotted":
+			if i == -1:
+				overworld.selected = -1
+				return
+			if overworld.selected == -1 or overworld.selected == i:
+				overworld.selected = i if overworld.selected == -1 else -1
+				return
+			var a := str(m["nodes"][overworld.selected]["id"])
+			var b := str(m["nodes"][i]["id"])
+			var existing := -1
+			for k in m["roads"].size():
+				var r: Dictionary = m["roads"][k]
+				if (r["a"] == a and r["b"] == b) or (r["a"] == b and r["b"] == a):
+					existing = k
+			if existing != -1 and m["roads"][existing]["style"] == _map_tool:
+				m["roads"].remove_at(existing)   # same road again: remove it
+			elif existing != -1:
+				m["roads"][existing]["style"] = _map_tool
+			else:
+				m["roads"].append({"a": a, "b": b, "style": _map_tool})
+			overworld.selected = i   # keep chaining roads from here
+		"erase":
+			if i == -1:
+				return
+			var id := str(m["nodes"][i]["id"])
+			m["nodes"].remove_at(i)
+			m["roads"] = m["roads"].filter(func(r): return r["a"] != id and r["b"] != id)
+			overworld.selected = -1
+	Campaign.save_map(m)
+	overworld.queue_redraw()
+
+
+## New: make this square's level in the editor (saved straight into the
+## campaign folder), with a Back to map button there.
+func _slot_new() -> void:
+	_slot_menu.visible = false
+	var m: Dictionary = maps[map_index]
+	var n: Dictionary = m["nodes"][_slot_target]
+	var path := Campaign.level_path(m, str(n["id"]))
+	if not FileAccess.file_exists(path):
+		var l := LevelData.create(12, 8)
+		l["name"] = "%s %s" % [str(m.get("title", "")), str(n["id"]).trim_prefix("n")]
+		Campaign.write_level(path, l)
+	n["file"] = path
+	Campaign.save_map(m)
+	Campaign.edit_return = {"map": map_index, "node": str(n["id"]), "path": path}
+	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
+
+
+## Select: pick one of your saved levels (it's copied into the campaign folder).
+func _slot_select() -> void:
+	_slot_menu.visible = false
+	for c in _pick_list.get_children():
+		c.queue_free()
+	var found := LevelData.list_all()
+	if found.is_empty():
+		_pick_list.add_child(_text("You have no saved levels yet.", 16, UITheme.MUTED))
+	for info in found:
+		var b := Button.new()
+		b.text = "%s   (%s)" % [str(info.get("name", "")), str(info.get("folder", ""))]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var path: String = str(info["path"])
+		b.pressed.connect(func(): _pick_level(path))
+		_pick_list.add_child(b)
+	_pick_panel.visible = true
+
+
+func _pick_level(src: String) -> void:
+	_pick_panel.visible = false
+	var m: Dictionary = maps[map_index]
+	var n: Dictionary = m["nodes"][_slot_target]
+	var level := LevelData.load_file(src)
+	if level.is_empty():
+		return
+	var path := Campaign.level_path(m, str(n["id"]))
+	Campaign.write_level(path, level)
+	n["file"] = path
+	Campaign.save_map(m)
+	overworld.queue_redraw()

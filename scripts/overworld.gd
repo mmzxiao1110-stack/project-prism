@@ -1,29 +1,37 @@
 class_name Overworld
 extends Node2D
-## A map you walk around as the slime. Levels are squares joined by white
-## roads (dotted or dashed, per map). You always travel a whole road at once,
-## from one stop to the next, so you never stop halfway along a road.
+## A campaign map (see Campaign): levels on an invisible 22 x 22 grid (every
+## other square), joined by roads. You travel a whole road at once, stop to
+## stop. Pixel perfect: every size is a whole number of art pixels, and one art
+## pixel is 2 screen pixels (a grid square is 24 art pixels).
 ##
-## A level opens once it's joined by a road to the start or to a solved level;
-## roads appear between open stops. The end opens the same way and leads on to
-## another map. The map creator uses this too (editing = true shows everything).
-## Map format: see MapData.
+## Who's open: the start always; a main / side level or the end once a road
+## joins it to the start or to a completed level; a hard level once a level
+## linked to it (the end of its branch) is completed. Looks: completed green,
+## open blue; locked main grey; locked side glass, or dark grey once its branch
+## has opened; locked hard glass. Hard levels are bigger. Start and end are
+## small white squares.
 
-const CELL := 96.0
-const SQUARE := 0.62          # level square size, as a fraction of a cell
-const ROAD_W := 6.0
-const TRAVEL_SPEED := 1100.0  # pixels per second along a road
-const ROAD := Color(1, 1, 1, 0.92)
-const ACCENT := Color("7cc7bf")
+const PX := 2                 # screen pixels per art pixel
+const CELL := 24 * PX         # one grid square
+const GRID := 22
+const TRAVEL_SPEED := 900.0   # screen pixels per second along a road
 
-var map: Dictionary = {}          # one map (see MapData)
-var completed: Dictionary = {}    # level id -> true
-var player := Vector2i.ZERO       # the cell of the stop the slime is at (or heading to)
-var editing := false              # map creator: draw every stop and road
-var all_open := false             # test option: every stop is open
-var selected := -1                # map creator: highlighted stop
-var road_from := -1               # map creator: first end of a road being drawn
-var hover_cell := Vector2i(-99999, -99999)
+const WHITE := Color(1, 1, 1)
+const ROAD := Color(1, 1, 1, 0.9)
+const ROAD_DIM := Color(1, 1, 1, 0.28)
+const BLUE := Color8(74, 134, 232)
+const GREEN := Color8(86, 190, 98)
+const GREY := Color8(128, 128, 140)
+const DARK := Color8(62, 62, 72)
+const GLASS := Color(1, 1, 1, 0.16)
+
+var map: Dictionary = {}
+var completed: Dictionary = {}    # "map id/node id" -> true
+var player := Vector2i.ZERO       # slot of the stop the cat is at
+var editing := false
+var hover_slot := Vector2i(-1, -1)
+var selected := -1                # editing: a node picked (road start)
 
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
@@ -31,18 +39,16 @@ var _t := 1.0
 var _dur := 0.0
 var _face := Vector2i.DOWN
 var _time := 0.0
-var _font: Font
 
 
 func setup(m: Dictionary, done: Dictionary, at: Vector2i) -> void:
 	map = m
 	completed = done
-	_font = UITheme.font()
-	var i := index_at(at)
+	var i := Campaign.node_at(map, at)
 	if i < 0 or not is_open(i):
-		i = MapData.start_index(map)
-	player = MapData.cell_of(nodes()[i]) if i >= 0 else Vector2i.ZERO
-	_from = cell_center(player)
+		i = Campaign.node_index(map, "start")
+	player = slot_of(i) if i >= 0 else Vector2i(0, 5)
+	_from = slot_center(player)
 	_to = _from
 	_t = 1.0
 	queue_redraw()
@@ -52,133 +58,124 @@ func nodes() -> Array:
 	return map.get("nodes", [])
 
 
-func node_cell(n: Dictionary) -> Vector2i:
-	return MapData.cell_of(n)
-
-
-func cell_center(c: Vector2i) -> Vector2:
-	return (Vector2(c) + Vector2(0.5, 0.5)) * CELL
-
-
-func cell_at(local: Vector2) -> Vector2i:
-	return Vector2i(floori(local.x / CELL), floori(local.y / CELL))
-
-
-## The stop on cell c, or -1.
-func index_at(c: Vector2i) -> int:
-	for i in nodes().size():
-		if node_cell(nodes()[i]) == c:
-			return i
-	return -1
+func slot_of(i: int) -> Vector2i:
+	var s: Array = nodes()[i]["slot"]
+	return Vector2i(int(s[0]), int(s[1]))
 
 
 func kind(i: int) -> String:
-	return str(nodes()[i].get("kind", "level"))
+	return str(nodes()[i].get("kind", "main"))
 
 
-func solved_count() -> int:
-	var k := 0
-	for n in nodes():
-		if str(n.get("kind", "level")) == "level" and completed.has(n.get("id", "")):
-			k += 1
-	return k
+func slot_center(s: Vector2i) -> Vector2:
+	return Vector2((2 * s.x + 1) * CELL + CELL / 2, (2 * s.y + 1) * CELL + CELL / 2)
 
 
-## Is stop i open (visible and reachable)?
+func slot_at(local: Vector2) -> Vector2i:
+	var g := Vector2i(floori(local.x / CELL), floori(local.y / CELL))
+	if g.x < 0 or g.y < 0 or g.x >= GRID or g.y >= GRID or g.x % 2 == 0 or g.y % 2 == 0:
+		return Vector2i(-1, -1)
+	return Vector2i((g.x - 1) / 2, (g.y - 1) / 2)
+
+
+func is_done(i: int) -> bool:
+	return completed.has("%s/%s" % [map["id"], nodes()[i]["id"]])
+
+
+## Nodes joined to node i by a road (hard levels' links count too).
+func linked(i: int) -> Array[int]:
+	var out: Array[int] = []
+	var id := str(nodes()[i]["id"])
+	for r in map.get("roads", []):
+		var other := ""
+		if r["a"] == id:
+			other = r["b"]
+		elif r["b"] == id:
+			other = r["a"]
+		if other != "":
+			var j := Campaign.node_index(map, other)
+			if j != -1:
+				out.append(j)
+	return out
+
+
 func is_open(i: int) -> bool:
 	if i < 0 or i >= nodes().size():
 		return false
-	if editing or all_open:
+	if editing:
 		return true
 	var k := kind(i)
-	if k == "start":
+	if k == "start" or is_done(i):
 		return true
-	if k == "level" and completed.has(nodes()[i].get("id", "")):
-		return true
-	if k == "end" and solved_count() < int(nodes()[i].get("needs", 0)):
-		return false
-	for j in MapData.neighbours(map, i):
-		var kj := kind(j)
-		if kj == "start" or (kj == "level" and completed.has(nodes()[j].get("id", ""))):
+	for j in linked(i):
+		if k == "hard":
+			if kind(j) != "hard" and is_done(j):
+				return true
+		elif kind(j) != "hard" and (kind(j) == "start" or is_done(j)):
 			return true
 	return false
 
 
-## Cells the slime can stand on: the open stops (never the roads between them).
-func walkable() -> Dictionary:
-	var cells := {}
-	for i in nodes().size():
-		if is_open(i):
-			cells[node_cell(nodes()[i])] = true
-	return cells
+## Has the branch of side level i opened (any side level joined to it, through
+## side levels, open)?
+func branch_open(i: int) -> bool:
+	var seen := {i: true}
+	var stack: Array[int] = [i]
+	while not stack.is_empty():
+		var j: int = stack.pop_back()
+		if is_open(j):
+			return true
+		for o in linked(j):
+			if kind(o) == "side" and not seen.has(o):
+				seen[o] = true
+				stack.append(o)
+	return false
 
 
 func moving() -> bool:
 	return _t < 1.0
 
 
-## Travels along the road that best matches direction d, all the way to the
-## next stop. Returns false if there's no open road that way.
+## Travels the road (or a hard level's jump) best matching direction d.
 func try_step(d: Vector2i) -> bool:
 	if moving():
 		return false
 	_face = d
-	var here := index_at(player)
+	var here := Campaign.node_at(map, player)
 	if here < 0:
 		return false
 	var best := -1
 	var best_dot := 0.35
-	for j in MapData.neighbours(map, here):
+	for j in linked(here):
 		if not is_open(j):
 			continue
-		var v := Vector2(node_cell(nodes()[j]) - player).normalized()
+		var v := Vector2(slot_of(j) - player).normalized()
 		var dot := v.dot(Vector2(d))
 		if dot > best_dot:
 			best_dot = dot
 			best = j
 	if best < 0:
 		return false
-	_from = cell_center(player)
-	player = node_cell(nodes()[best])
-	_to = cell_center(player)
+	_from = slot_center(player)
+	player = slot_of(best)
+	_to = slot_center(player)
 	_dur = clampf(_from.distance_to(_to) / TRAVEL_SPEED, 0.12, 0.6)
 	_t = 0.0
 	return true
 
 
-## Jumps straight to a stop (map creator).
-func place_at(i: int) -> void:
-	player = node_cell(nodes()[i])
-	_from = cell_center(player)
-	_to = _from
-	_t = 1.0
-
-
-## The stop the slime is standing on, or {} while travelling.
 func node_here() -> Dictionary:
 	if moving():
 		return {}
-	var i := index_at(player)
+	var i := Campaign.node_at(map, player)
 	return nodes()[i] if i >= 0 and is_open(i) else {}
 
 
-func bounds() -> Rect2:
-	var r := Rect2(Vector2(player) * CELL, Vector2(CELL, CELL))
-	for n in nodes():
-		r = r.merge(Rect2(Vector2(node_cell(n)) * CELL, Vector2(CELL, CELL)))
-	return r
-
-
-func fit(area: Rect2) -> void:
-	var b := bounds().grow(CELL * 0.8)
-	var s: float = minf(area.size.x / b.size.x, area.size.y / b.size.y)
-	s = minf(s, 1.2)
-	scale = Vector2(s, s)
-	position = (area.get_center() - b.get_center() * s).round()
-
-
-func _ready() -> void:
-	_font = UITheme.font()
+## Centres the 22 x 22 layout on the screen, at its real size (pixel perfect).
+func center_on(vp: Vector2) -> void:
+	scale = Vector2.ONE
+	var size := float(GRID * CELL)
+	position = Vector2(floorf((vp.x - size) / 2.0 / PX) * PX, floorf((vp.y - size) / 2.0 / PX) * PX)
 
 
 func _process(delta: float) -> void:
@@ -195,126 +192,124 @@ func _draw() -> void:
 		return
 	if editing:
 		_draw_grid()
-	var nums := MapData.numbers(map)
-	for l in map.get("links", []):
-		var a := int(l[0])
-		var b := int(l[1])
-		if a >= nodes().size() or b >= nodes().size():
+	for r in map.get("roads", []):
+		var a := Campaign.node_index(map, r["a"])
+		var b := Campaign.node_index(map, r["b"])
+		if a < 0 or b < 0:
 			continue
-		if is_open(a) and is_open(b):
-			_draw_road(a, b, 1.0)
-	if editing and road_from >= 0 and road_from < nodes().size():
-		# The road being drawn follows the mouse.
-		var p := cell_center(node_cell(nodes()[road_from]))
-		var q := cell_center(hover_cell)
-		_draw_road_line(p, q, 0.45, 0.0, 0.0)
+		var hard := kind(a) == "hard" or kind(b) == "hard"
+		if hard and not editing:
+			continue  # a hard level's link is a jump, not a road
+		var lit := is_open(a) and is_open(b)
+		_draw_road(slot_center(slot_of(a)), slot_center(slot_of(b)), str(r["style"]) == "dotted" or hard,
+			(Color8(200, 120, 255, 150) if hard else (ROAD if lit else ROAD_DIM)), _half(a), _half(b))
+	if editing and selected >= 0 and selected < nodes().size() and hover_slot.x >= 0:
+		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, _half(selected), 0)
 	for i in nodes().size():
-		if is_open(i):
-			_draw_stop(i, nums.get(i, 0))
+		_draw_node(i)
 	if editing and selected >= 0 and selected < nodes().size():
-		var r := _stop_rect(selected).grow(10.0)
-		var pulse := 0.6 + 0.4 * sin(_time * 5.0)
-		draw_rect(r, Color(ACCENT, pulse), false, 4.0)
-	if not editing or all_open:
-		_draw_slime()
+		var c := slot_center(slot_of(selected))
+		var h := _half(selected) + 3 * PX
+		_frame(Rect2(c - Vector2(h, h), Vector2(h, h) * 2), Color(1, 1, 1, 0.5 + 0.5 * sin(_time * 6.0)))
+	if not editing:
+		_draw_cat()
+
+
+## Half the size of node i's square, in screen pixels.
+func _half(i: int) -> int:
+	match kind(i):
+		"start", "end":
+			return 4 * PX
+		"hard":
+			return 10 * PX
+	return 8 * PX
 
 
 func _draw_grid() -> void:
-	var b := bounds().grow(CELL * 12.0)
-	var x0 := floori(b.position.x / CELL)
-	var y0 := floori(b.position.y / CELL)
-	for y in range(y0, y0 + ceili(b.size.y / CELL)):
-		for x in range(x0, x0 + ceili(b.size.x / CELL)):
-			var c := cell_center(Vector2i(x, y))
-			draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), Color(1, 1, 1, 0.14))
-	if hover_cell.x > -99999:
-		draw_rect(Rect2(Vector2(hover_cell) * CELL + Vector2(6, 6), Vector2(CELL - 12, CELL - 12)), Color(1, 1, 1, 0.18), false, 3.0)
+	for y in Campaign.SLOTS:
+		for x in Campaign.SLOTS:
+			var s := Vector2i(x, y)
+			if Campaign.node_at(map, s) != -1:
+				continue
+			var c := slot_center(s)
+			draw_rect(Rect2(c - Vector2(3, 3) * PX, Vector2(6, 6) * PX), Color(1, 1, 1, 0.22))
+	if hover_slot.x >= 0:
+		var c2 := slot_center(hover_slot)
+		_frame(Rect2(c2 - Vector2(10, 10) * PX, Vector2(20, 20) * PX), Color(1, 1, 1, 0.6))
 
 
-func _stop_half(i: int) -> float:
-	match kind(i):
-		"start":
-			return CELL * 0.2
-		_:
-			return CELL * SQUARE * 0.5
+func _frame(r: Rect2, col: Color) -> void:
+	draw_rect(Rect2(r.position, Vector2(r.size.x, PX)), col)
+	draw_rect(Rect2(r.position + Vector2(0, r.size.y - PX), Vector2(r.size.x, PX)), col)
+	draw_rect(Rect2(r.position, Vector2(PX, r.size.y)), col)
+	draw_rect(Rect2(r.position + Vector2(r.size.x - PX, 0), Vector2(PX, r.size.y)), col)
 
 
-func _stop_rect(i: int) -> Rect2:
-	var c := cell_center(node_cell(nodes()[i]))
-	var h := _stop_half(i)
-	return Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0)
-
-
-## A road from stop a to stop b, starting and ending just outside each stop.
-func _draw_road(a: int, b: int, alpha: float) -> void:
-	var p := cell_center(node_cell(nodes()[a]))
-	var q := cell_center(node_cell(nodes()[b]))
-	_draw_road_line(p, q, alpha, _stop_half(a) + 10.0, _stop_half(b) + 10.0)
-
-
-func _draw_road_line(p: Vector2, q: Vector2, alpha: float, trim_a: float, trim_b: float) -> void:
+## A straight road (roads join slots in a row or column; others are drawn as
+## an L, across then down), solid or dotted, 2 art pixels thick.
+func _draw_road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: int, trim_b: int) -> void:
+	if p.x != q.x and p.y != q.y:
+		var corner := Vector2(q.x, p.y)
+		_draw_road(p, corner, dotted, col, trim_a, 0)
+		_draw_road(corner, q, dotted, col, 0, trim_b)
+		return
 	var length := p.distance_to(q)
-	if length <= trim_a + trim_b + 2.0:
+	if length <= 0.0:
 		return
 	var dir := (q - p) / length
-	var a := p + dir * trim_a
-	var b := q - dir * trim_b
-	var span := a.distance_to(b)
-	var col := Color(ROAD, ROAD.a * alpha)
-	if str(map.get("road_style", "dotted")) == "dashed":
-		var dash := 22.0
-		var gap := 14.0
-		var s := 0.0
-		while s < span:
-			var e := minf(s + dash, span)
-			draw_line(a + dir * s, a + dir * e, col, ROAD_W)
-			s += dash + gap
+	var start := float(trim_a + 2 * PX)
+	var stop := length - float(trim_b + 2 * PX)
+	var w := 2 * PX
+	if dotted:
+		# 2 x 2 art-pixel dots, one every 4 art pixels.
+		var s := start
+		while s <= stop:
+			var c := (p + dir * s).round()
+			draw_rect(Rect2(c - Vector2(w, w) * 0.5, Vector2(w, w)), col)
+			s += 4 * PX
+		return
+	var a := (p + dir * start).round()
+	var b := (p + dir * stop).round()
+	draw_rect(Rect2(a.min(b) - Vector2(w, w) * 0.5, (b - a).abs() + Vector2(w, w)), col)
+
+
+func _draw_node(i: int) -> void:
+	var c := slot_center(slot_of(i))
+	var h := _half(i)
+	var r := Rect2(c - Vector2(h, h), Vector2(h, h) * 2)
+	var k := kind(i)
+	if k == "start" or k == "end":
+		draw_rect(r, WHITE)
+		return
+	var col: Color
+	if is_done(i):
+		col = GREEN
+	elif is_open(i) and not editing:
+		col = BLUE
+	elif editing:
+		col = {"main": GREY, "side": DARK, "hard": Color8(150, 90, 200)}.get(k, GREY)
+	elif k == "main":
+		col = GREY
+	elif k == "side":
+		col = DARK if branch_open(i) else GLASS
 	else:
-		var step := 18.0
-		var n := maxi(1, floori(span / step))
-		var pad := (span - n * step) * 0.5
-		for k in n + 1:
-			var c := a + dir * (pad + k * step)
-			draw_rect(Rect2(c - Vector2(ROAD_W, ROAD_W) * 0.5, Vector2(ROAD_W, ROAD_W)), col)
+		col = GLASS
+	var glass := col == GLASS
+	# Body, a 1-pixel darker outline (white for glass), a lit top-left pixel.
+	draw_rect(r, col)
+	_frame(r, Color(1, 1, 1, 0.45) if glass else col.darkened(0.35))
+	if not glass:
+		draw_rect(Rect2(r.position + Vector2(PX, PX), Vector2(PX * 2, PX)), col.lightened(0.45))
+	if editing and str(nodes()[i].get("file", "")) == "":
+		# No level picked yet: a small dot in the middle.
+		draw_rect(Rect2(c - Vector2(PX, PX), Vector2(PX, PX) * 2), Color(1, 1, 1, 0.8))
 
 
-func _draw_stop(i: int, number: int) -> void:
-	var n: Dictionary = nodes()[i]
-	var c := cell_center(node_cell(n))
-	match kind(i):
-		"start":
-			# A small ring where the slime starts.
-			draw_arc(c, CELL * 0.16, 0.0, TAU, 24, ROAD, 5.0)
-		"end":
-			var frame := int(_time * Board.PRISM_FPS) % 12
-			draw_texture_rect_region(Board.PRISM_LIT, _stop_rect(i), Rect2(frame * Board.TILE, 0, Board.TILE, Board.TILE))
-		_:
-			var r := _stop_rect(i)
-			var solved := completed.has(n.get("id", ""))
-			draw_rect(r, Color(1, 1, 1, 0.95) if solved else Color(0.06, 0.06, 0.12, 0.55))
-			draw_rect(r, ROAD, false, 6.0)
-			if _font and number > 0:
-				var txt := str(number)
-				var size := 32
-				var w := _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-				var col := Color("1d1b26") if solved else ROAD
-				draw_string(_font, c + Vector2(-w * 0.5, size * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
-	var label := str(n.get("name", ""))
-	if editing and label == "" and kind(i) == "level":
-		label = "(no name)"
-	if _font and bool(map.get("show_names", true)) and label != "":
-		var fs := 16
-		var w2 := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(_font, c + Vector2(-w2 * 0.5, _stop_half(i) + 30.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.75))
-
-
-func _draw_slime() -> void:
+func _draw_cat() -> void:
 	var t := _t
 	var pos := _from.lerp(_to, t)
-	var hop := -18.0 * sin(t * PI) if t < 1.0 else 2.0 * sin(_time * 3.0)
-	var size := CELL * 0.5
-	var body := Rect2(pos - Vector2(size * 0.5, size * 0.78) + Vector2(0, hop), Vector2(size, size))
+	var hop := -6.0 * PX * sin(t * PI) if t < 1.0 else 0.0
 	var tex := Board.cat_tex(_face, false, false)
-	body.size.y = size * tex.get_height() / float(tex.get_width())
-	body.position.y -= body.size.y - size
-	draw_texture_rect(tex, body, false)
+	var sz := Vector2(tex.get_width(), tex.get_height()) * 0.5   # cat pixels = 2 art pixels
+	var at := (pos - Vector2(sz.x * 0.5, sz.y - 6 * PX) + Vector2(0, hop)).snapped(Vector2(PX, PX))
+	draw_texture_rect(tex, Rect2(at, sz), false)
