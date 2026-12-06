@@ -86,6 +86,10 @@ B11 An OFF belt stands up as a block: you (and pistons) push it like any
 B12 A null block touching a chain of ON belts pauses it: it stays on, but E
     carries nothing, its arrows don't move, and you can walk on it freely
     (no one-way, no double step).
+B13 A small (white) block a belt carries into a kill block: both are
+    destroyed. Into a teleport block: it pushes it (it zooms) and follows.
+    Into a sensor: the sensor fires (all its power blocks pulse) once per
+    contact; it fires again only after the small block has left and come back.
 B6b Loops keep turning: a ring of 3 or more riders, each heading into the
     next one's cell (a full loop of belts), all move one step together.
     Two riders heading straight into each other just block.
@@ -152,7 +156,8 @@ N1  New look only: dark red tile with the null sign. Rules unchanged.
 N2  Indicators: on each side where a null block is
     nulling something it shows a light strip (1 x 2, one pixel in) coloured by what.s there: red,
     blue, green, purple (a toggle block that's off) or metal (a belt that's
-    on). Up to all 4 sides at once. Null blocks are never sticky.
+    on). Up to all 4 sides at once. Null blocks are never sticky. A null
+    block lights up whenever it's nulling anything.
 
 
 EDITOR CATEGORIES
