@@ -117,7 +117,7 @@ func _init():
 	# ---- sensor
 	s = mk(["rPO..", "....."], [], Vector2i(4, 1), false)
 	check("power touching a sensor is linked and off", s.power_linked(1) and not s.power_working(1) and not s.block_powered(0), s)
-	check("sensor looks away from its power block", s.sensor_dir(2) == 0, s)
+	check("sensor looks away from its power block", s.sensor_sides(2) == [0], s)
 	s.try_move(U)
 	check("nothing seen yet", s._pulsing.is_empty(), s)
 	s.try_move(L)
@@ -145,7 +145,7 @@ func _init():
 	s = mk([".T...k", "..PO..", "......"], [], Vector2i(0, 0), false)
 	var L3 := lvl([".T...k", "...O..", "...P.."], [], Vector2i(0, 0))
 	s = LevelState.from_level(L3); s.auto_settle = false
-	check("sensor watching up", s.sensor_dir(s.idx(Vector2i(3, 1))) == 3, s)
+	check("sensor watching up", s.sensor_sides(s.idx(Vector2i(3, 1))) == [3], s)
 	s.try_move(R)
 	check("teleport zooming past the watched cell triggers it", s.power_pulsing(s.idx(Vector2i(3, 2))), s)
 	# ---- kill + experimental
@@ -203,6 +203,17 @@ func _init():
 	s = mk([".N...", "....."], ["a....", "....."], Vector2i(4, 1))
 	s.interact()
 	check("a purple next to a null stays purple", s.floor_map[0] == LevelState.FLOOR_TOGGLE, s)
+	# ---- sensors with 2, 3, 4 power blocks
+	s = mk([".....", ".PO..", "..P..", "....."], [], Vector2i(4, 3), false)
+	check("2 power blocks side by side: it watches the other 2 sides", s.sensor_sides(s.idx(Vector2i(2, 1))) == [0, 3], s)
+	s = mk([".....", ".POP.", ".....", "....."], [], Vector2i(4, 3), false)
+	check("2 opposite: it watches the other 2 sides", s.sensor_sides(s.idx(Vector2i(2, 1))) == [2, 3], s)
+	s = mk([".....", ".POP.", "..P..", "....."], [], Vector2i(4, 0), false)
+	check("3: it watches the last side", s.sensor_sides(s.idx(Vector2i(2, 1))) == [3], s)
+	s.try_move(L); s.try_move(L)
+	check("a change there pulses all 3 power blocks", s._pulsing.size() == 3, s)
+	s = mk(["..P..", ".POP.", "..P..", "....."], [], Vector2i(4, 3), false)
+	check("4: it watches nothing", s.sensor_sides(s.idx(Vector2i(2, 1))).is_empty(), s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()
