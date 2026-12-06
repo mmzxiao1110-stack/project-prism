@@ -217,8 +217,9 @@ func _draw() -> void:
 
 ## The bubble: a see-through shape under the levels and roads that hugs
 ## them, rounded on the outside and inside corners. Built on art pixels.
-const BUBBLE_R := 9      # art pixels from a level's centre / a road's line
-const BUBBLE_ROUND := 4  # how round the inside corners are
+const BUBBLE_R := 11     # art pixels from a level's centre / a road's line
+const BUBBLE_ROUND := 3  # how round the inside corners are
+const BUBBLE_CORNER := 4 # how round the outside corners are
 var _bubble: Texture2D
 var _bubble_key := ""
 
@@ -255,7 +256,13 @@ func _bubble_tex() -> Texture2D:
 		for y in range(maxi(0, int(lo.y)), mini(n, int(hi.y) + 1)):
 			for x in range(maxi(0, int(lo.x)), mini(n, int(hi.x) + 1)):
 				var pt := Vector2(x + 0.5, y + 0.5)
-				if pt.distance_to(Geometry2D.get_closest_point_to_segment(pt, a, b)) <= grow:
+				var v := (pt - Geometry2D.get_closest_point_to_segment(pt, a, b)).abs()
+				if v.x > grow or v.y > grow:
+					continue
+				# A square around the line with slightly rounded corners.
+				var cr := BUBBLE_CORNER + BUBBLE_ROUND
+				var o := Vector2(maxf(0.0, v.x - (grow - cr)), maxf(0.0, v.y - (grow - cr)))
+				if o.length() <= cr:
 					inside[y * n + x] = 1
 	# ... then shrink it by ROUND, which rounds the inside corners.
 	var keep := inside.duplicate()
