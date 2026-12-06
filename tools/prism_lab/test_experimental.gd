@@ -217,7 +217,13 @@ func _init():
 	# ---- a small block carried into a kill block, a teleport block, a sensor
 	s = mk([".oK..", ".P..."], [".>...", "....."], Vector2i(4, 1))
 	s.interact()
-	check("small block carried into a kill block: both destroyed", at(s, 1, 0) == -1 and at(s, 2, 0) == -1, s)
+	check("small block carried into an OFF kill block: nothing is destroyed", at(s, 1, 0) == LevelState.SMALL and at(s, 2, 0) == LevelState.KILL, s)
+	var LK := lvl(["Pr..", ".oK.", ".P.."], ["....", ".>..", "...."], Vector2i(3, 2))
+	LK["holds"][0][2] = 100
+	s = LevelState.from_level(LK)
+	check("setup: that kill block is on", s.kill_live(s.idx(Vector2i(2, 1))), s)
+	s.interact()
+	check("small block carried into a LIVE kill block: both destroyed", at(s, 1, 1) == -1 and at(s, 2, 1) == -1, s)
 	s = mk([".oT..k", ".P...."], [".>....", "......"], Vector2i(5, 1))
 	s.interact()
 	check("small block carried into a teleport block pushes it (and it zooms)", at(s, 2, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.TELEPORT, s)

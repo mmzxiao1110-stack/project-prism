@@ -1026,13 +1026,15 @@ func _run_belts() -> void:
 
 
 ## A small (white) block a belt carries into something:
-## - a kill block: both are destroyed;
+## - a kill block that's on: both are destroyed (an off one stops it);
 ## - a teleport block: it's pushed (and zooms), the small block follows;
 ## - a sensor: its power blocks pulse, once per contact (it stays put).
 ## Returns true if the small block moved or was destroyed.
 func _small_hits(i: int, t: int, d: int) -> bool:
 	var c := color_map[t]
 	if c == KILL:
+		if not kill_live(t):
+			return false  # an off kill block just stops it (for now)
 		_burn(t)
 		_burn(i)
 		return true
