@@ -957,6 +957,13 @@ func _build_map_editor() -> void:
 				overworld.selected = -1)
 		row.add_child(b)
 		_map_tool_buttons[tool] = b
+	for t in [["Copy", _map_copy], ["Paste", _map_paste], ["Download", _map_download]]:
+		var b := Button.new()
+		b.text = t[0]
+		b.focus_mode = Control.FOCUS_NONE
+		var act: Callable = t[1]
+		b.pressed.connect(func(): act.call(b))
+		row.add_child(b)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -1004,6 +1011,69 @@ func _build_map_editor() -> void:
 	cancel.text = "Cancel"
 	cancel.pressed.connect(func(): _pick_panel.visible = false)
 	box.add_child(cancel)
+
+
+## Shows a word on a button for a moment (Copied, Pasted, ...).
+func _flash(b: Button, word: String) -> void:
+	var was := b.text
+	b.text = word
+	get_tree().create_timer(1.2).timeout.connect(func(): b.text = was)
+
+
+func _map_json() -> String:
+	var m: Dictionary = maps[map_index]
+	return JSON.stringify({"title": m.get("title", ""), "nodes": m["nodes"], "roads": m["roads"], "panels": m.get("panels", [])}, "\t")
+
+
+## Copy: the map's layout (title, levels, roads, panels) as JSON text.
+func _map_copy(b: Button) -> void:
+	DisplayServer.clipboard_set(_map_json())
+	_flash(b, "Copied")
+
+
+## Paste: replaces this map's layout with one copied before.
+func _map_paste(b: Button) -> void:
+	var json := JSON.new()
+	var data = json.data if json.parse(DisplayServer.clipboard_get()) == OK else null
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("nodes")) != TYPE_ARRAY:
+		_flash(b, "Not a map")
+		return
+	var m: Dictionary = maps[map_index]
+	m["nodes"] = data["nodes"]
+	m["roads"] = data.get("roads", [])
+	m["panels"] = data.get("panels", [])
+	if str(data.get("title", "")) != "":
+		m["title"] = str(data["title"])
+	Campaign._clean(m)
+	Campaign.save_map(m)
+	overworld.selected = -1
+	overworld.setup(m, completed, overworld.player)
+	_refresh_map_editor()
+	_flash(b, "Pasted")
+
+
+var _map_save_dialog: FileDialog
+
+
+## Download: saves the layout as a .json file anywhere on your computer.
+func _map_download(b: Button) -> void:
+	if _map_save_dialog == null:
+		_map_save_dialog = FileDialog.new()
+		_map_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_map_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		_map_save_dialog.filters = PackedStringArray(["*.json ; Project Prism map"])
+		_map_save_dialog.use_native_dialog = true
+		_map_save_dialog.title = "Save map layout as JSON"
+		_map_save_dialog.file_selected.connect(func(path: String):
+			if not path.ends_with(".json"):
+				path += ".json"
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			if f:
+				f.store_string(_map_json())
+				f.close())
+		add_child(_map_save_dialog)
+	_map_save_dialog.current_file = "%s.json" % str(maps[map_index]["id"])
+	_map_save_dialog.popup_centered_ratio(0.6)
 
 
 func _set_map_editing(on: bool) -> void:
