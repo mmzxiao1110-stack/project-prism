@@ -182,6 +182,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _t < 1.0:
 		_t = minf(1.0, _t + delta / maxf(_dur, 0.001))
+	if _group:
+		var sc := get_viewport().get_final_transform().get_scale() * get_global_transform_with_canvas().get_scale()
+		(_group.material as ShaderMaterial).set_shader_parameter("step_px", sc * PX)
+		_blob.queue_redraw()
 	queue_redraw()
 
 
@@ -190,7 +194,6 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if map.is_empty():
 		return
-	draw_texture(_bubble_tex(), Vector2.ZERO)
 	if editing:
 		_draw_grid()
 	for r in map.get("roads", []):
@@ -220,6 +223,82 @@ func _draw() -> void:
 const BUBBLE_R := 11     # art pixels from a level's centre / a road's line
 const BUBBLE_ROUND := 3  # how round the inside corners are
 const BUBBLE_CORNER := 4 # how round the outside corners are
+const BUBBLE_PAD := 16   # room around the grid so the bubble isn't cut off
+const PLAYER_BUBBLE := 15  # half the size of the bubble around the cat
+const BUBBLE_FILL := Color(0.02, 0.03, 0.07, 0.34)
+const BUBBLE_RIM := Color(0.55, 0.65, 0.8, 0.3)
+
+## The bubbles (the map's and the cat's) are drawn solid into one layer, and
+## this shader turns that layer into one see-through shape with a 1 art pixel
+## rim, so where the two overlap they merge.
+const BUBBLE_SHADER := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+uniform vec2 step_px = vec2(4.0);
+uniform vec4 fill : source_color;
+uniform vec4 rim : source_color;
+void fragment() {
+	float a = textureLod(screen_texture, SCREEN_UV, 0.0).a;
+	if (a < 0.5) {
+		COLOR = vec4(0.0);
+	} else {
+		vec2 o = step_px * SCREEN_PIXEL_SIZE;
+		float m = min(min(textureLod(screen_texture, SCREEN_UV + vec2(o.x, 0.0), 0.0).a,
+			textureLod(screen_texture, SCREEN_UV - vec2(o.x, 0.0), 0.0).a),
+			min(textureLod(screen_texture, SCREEN_UV + vec2(0.0, o.y), 0.0).a,
+			textureLod(screen_texture, SCREEN_UV - vec2(0.0, o.y), 0.0).a));
+		COLOR = m < 0.5 ? rim : fill;
+	}
+}
+"""
+var _group: CanvasGroup
+var _blob: Node2D
+
+
+func _ready() -> void:
+	_group = CanvasGroup.new()
+	_group.show_behind_parent = true
+	_group.fit_margin = 0.0
+	_group.clear_margin = 8.0 * PX
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = BUBBLE_SHADER
+	mat.set_shader_parameter("fill", BUBBLE_FILL)
+	mat.set_shader_parameter("rim", BUBBLE_RIM)
+	_group.material = mat
+	add_child(_group)
+	_blob = Node2D.new()
+	_blob.draw.connect(_draw_bubbles)
+	_group.add_child(_blob)
+
+
+## Solid shapes; the group's shader gives them their look.
+func _draw_bubbles() -> void:
+	if map.is_empty():
+		return
+	_blob.draw_texture(_bubble_tex(), -Vector2(BUBBLE_PAD, BUBBLE_PAD) * PX)
+	if editing:
+		return
+	# The cat's bubble: it follows the cat, breathes, and stretches as it hops.
+	var pos := _from.lerp(_to, _t) / PX
+	var hop := sin(_t * PI) if _t < 1.0 else 0.0
+	var d := (_to - _from).normalized().abs()
+	var h := Vector2(PLAYER_BUBBLE, PLAYER_BUBBLE) + Vector2.ONE * roundf(sin(_time * 2.4))
+	h += d * roundf(4.0 * hop) - (Vector2.ONE - d) * roundf(2.0 * hop)
+	_box(pos.round(), h, BUBBLE_CORNER + 1)
+
+
+## A solid box (art pixels: centre, half size) with rounded corners, drawn
+## row by row on whole art pixels.
+func _box(c: Vector2, h: Vector2, r: int) -> void:
+	for y in range(int(-h.y), int(h.y)):
+		var dy := maxf(0.0, absf(y + 0.5) - (h.y - r))
+		var inset := 0.0
+		if dy > 0.0:
+			inset = roundf(r - sqrt(maxf(0.0, r * r - dy * dy)))
+		var x0 := -h.x + inset
+		_blob.draw_rect(Rect2((c + Vector2(x0, y)) * PX, Vector2(2.0 * (h.x - inset), 1.0) * PX), Color.WHITE)
 var _bubble: Texture2D
 var _bubble_key := ""
 
@@ -243,14 +322,15 @@ func _bubble_tex() -> Texture2D:
 	if _bubble and key == _bubble_key:
 		return _bubble
 	_bubble_key = key
-	var n := GRID * 12
+	var n := GRID * 12 + 2 * BUBBLE_PAD
 	var grow := BUBBLE_R + BUBBLE_ROUND
 	var inside := PackedByteArray()
 	inside.resize(n * n)
 	# Grow every line by R + ROUND ...
+	var pad := Vector2(BUBBLE_PAD, BUBBLE_PAD)
 	for sg in segs:
-		var a: Vector2 = sg[0]
-		var b: Vector2 = sg[1]
+		var a: Vector2 = sg[0] + pad
+		var b: Vector2 = sg[1] + pad
 		var lo := (a.min(b) - Vector2(grow, grow)).floor()
 		var hi := (a.max(b) + Vector2(grow, grow)).ceil()
 		for y in range(maxi(0, int(lo.y)), mini(n, int(hi.y) + 1)):
@@ -290,15 +370,8 @@ func _bubble_tex() -> Texture2D:
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
-			if keep[y * n + x] == 0:
-				continue
-			var rim := false
-			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				var xx: int = x + d.x
-				var yy: int = y + d.y
-				if xx < 0 or yy < 0 or xx >= n or yy >= n or keep[yy * n + xx] == 0:
-					rim = true
-			img.set_pixel(x, y, Color(1, 1, 1, 0.16 if rim else 0.07))
+			if keep[y * n + x] == 1:
+				img.set_pixel(x, y, Color.WHITE)   # the look comes from BUBBLE_SHADER
 	img.resize(n * PX, n * PX, Image.INTERPOLATE_NEAREST)
 	_bubble = ImageTexture.create_from_image(img)
 	return _bubble
