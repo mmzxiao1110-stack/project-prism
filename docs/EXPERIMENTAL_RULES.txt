@@ -158,7 +158,7 @@ N2  Indicators: on each side where a null block is
 EDITOR CATEGORIES
 ------------------------------------------------------------------------
 LEVEL BLOCKS     player, prism
-N-BLOCKS         grey, black, red, blue, small block
+N-BLOCKS         black, red, blue, small block (grey retired; old levels keep it)
 FUNCTION BLOCKS  power, null, sensor, teleport
 Z-BLOCKS         green, purple, kill, conveyor belt, piston
 JUNCTIONS        black, red, blue, wild

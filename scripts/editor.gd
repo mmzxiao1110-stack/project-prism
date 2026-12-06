@@ -820,9 +820,9 @@ func _rebuild_tools() -> void:
 	tools.clear()
 	# LEVEL BLOCKS
 	tools.append({"kind": "player", "color": -1, "name": "Player start", "key": "P", "tex": ICON_PLAYER, "section": "level"})
-	# N-BLOCKS: grey, black, then the colours.
-	tools.append({"kind": "block", "color": LevelState.OFF, "name": "Grey block", "key": "1", "tex": Board.BLOCK_TEX[LevelState.OFF],
-		"section": "n"})
+	# N-BLOCKS: black, then the colours.
+	# Grey is gone from the editor (green is the glue now). Its sprite and
+	# rules stay, so older levels that use it still load and play.
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
 		"tex": Board.BLOCK_TEX[LevelState.BLACK], "section": "n"})
 	for c in range(1, n + 1):

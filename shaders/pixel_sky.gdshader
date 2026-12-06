@@ -13,6 +13,7 @@ uniform vec2 rect_size = vec2(1920.0, 1080.0);  // size of the ColorRect, set by
 uniform float pixel = 8.0;  // each sky pixel is 8x8 screen pixels
 uniform float fps = 12.0;
 uniform float seed = 7.0;
+uniform bool solid = false;  // one flat colour (ground): no bands, glow or bubbles
 
 const float BANDS = 9.0;
 const vec3 CREAM = vec3(0.949, 0.910, 0.824);  // #F2E8D2
@@ -100,5 +101,5 @@ void fragment() {
 		}
 	}
 
-	COLOR = vec4(c, 1.0);
+	COLOR = solid ? vec4(ground, 1.0) : vec4(c, 1.0);
 }
