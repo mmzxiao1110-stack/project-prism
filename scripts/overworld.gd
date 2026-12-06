@@ -216,7 +216,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if map.is_empty():
 		return
-	draw_texture(_gaps_tex(), Vector2.ZERO)
+	draw_texture(_panels_tex(), Vector2(PANEL_AREA.position) * CELL)
 	if editing:
 		_draw_grid()
 	for r in map.get("roads", []):
@@ -241,24 +241,24 @@ func _draw() -> void:
 		_draw_cat()
 
 
-## The gaps: empty squares the routes close in (you can't get to them from
-## the edge of the grid without crossing a level or a road) get a see-through
-## panel with a 1 art pixel rim, kept 2 art pixels clear of what's around.
-const GAP_INSET := 2
-const GAP_FILL := Color(0.05, 0.07, 0.12, 0.24)
-const GAP_RIM := Color(0.62, 0.72, 0.88, 0.34)
-var _gaps: Texture2D
-var _gaps_key := ""
+## Panels: see-through rounded rectangles placed at random (the same for
+## a map until its layout changes) in the empty space around the levels,
+## mostly near the middle, some running off the grid. They never cover a
+## level or a road, and keep 2 art pixels clear of them and of each other.
+const PANEL_INSET := 2
+const PANEL_RADIUS := 10
+const PANEL_FILL := Color(0.05, 0.07, 0.12, 0.24)
+const PANEL_RIM := Color(0.62, 0.72, 0.88, 0.34)
+const PANEL_AREA := Rect2i(-6, -1, GRID + 12, GRID + 2)   # in grid squares
+var _panels: Texture2D
+var _panels_key := ""
 
 
-func _gaps_tex() -> Texture2D:
+func _panels_tex() -> Texture2D:
 	# Squares taken by a level, or by a road between two levels.
-	var wall := PackedByteArray()
-	wall.resize(GRID * GRID)
+	var wall := {}
 	for i in nodes().size():
-		if kind(i) != "hard":
-			var c := slot_of(i) * 2
-			wall[c.y * GRID + c.x] = 1
+		wall[slot_of(i) * 2] = true
 	for r in map.get("roads", []):
 		var a := Campaign.node_index(map, r["a"])
 		var b := Campaign.node_index(map, r["b"])
@@ -270,59 +270,64 @@ func _gaps_tex() -> Texture2D:
 		for target in [Vector2i(q.x, p.y), q]:
 			while at != target:
 				at += (target - at).sign()
-				wall[at.y * GRID + at.x] = 1
-	var key := wall.hex_encode()
-	if _gaps and key == _gaps_key:
-		return _gaps
-	_gaps_key = key
-	# Everything reachable from the edge is outside.
-	var out := PackedByteArray()
-	out.resize(GRID * GRID)
-	var stack: Array[Vector2i] = []
-	for k in GRID:
-		for c in [Vector2i(k, 0), Vector2i(k, GRID - 1), Vector2i(0, k), Vector2i(GRID - 1, k)]:
-			stack.append(c)
-	while not stack.is_empty():
-		var c: Vector2i = stack.pop_back()
-		if c.x < 0 or c.y < 0 or c.x >= GRID or c.y >= GRID:
-			continue
-		var idx := c.y * GRID + c.x
-		if wall[idx] == 1 or out[idx] == 1:
-			continue
-		out[idx] = 1
-		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			stack.append(c + d)
-	var n := GRID * 12
-	var keep := PackedByteArray()
-	keep.resize(n * n)
-	var k := GAP_INSET
-	for y in n:
-		for x in n:
-			var ok := true
-			for corner in [Vector2i(x - k, y - k), Vector2i(x + k, y - k), Vector2i(x - k, y + k), Vector2i(x + k, y + k)]:
-				var c: Vector2i = corner / 12
-				if corner.x < 0 or corner.y < 0 or c.x >= GRID or c.y >= GRID:
-					ok = false
-				elif wall[c.y * GRID + c.x] == 1 or out[c.y * GRID + c.x] == 1:
-					ok = false
-			if ok:
-				keep[y * n + x] = 1
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	for y in n:
-		for x in n:
-			if keep[y * n + x] == 0:
+				wall[at] = true
+	var cells := wall.keys()
+	cells.sort()
+	var key := str(map.get("id", "")) + str(cells)
+	if _panels and key == _panels_key:
+		return _panels
+	_panels_key = key
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key)
+	var taken := wall.duplicate()
+	var rects: Array[Rect2i] = []
+	var mid := Vector2(GRID, GRID) / 2.0
+	# Big ones first, then smaller ones fill what's left.
+	for size_try in range(6, 1, -1):
+		for attempt in 120:
+			var w := rng.randi_range(2, size_try)
+			var h := rng.randi_range(2, size_try)
+			var c := Vector2(rng.randfn(mid.x, 7.0), rng.randfn(mid.y, 6.0))
+			var r := Rect2i(Vector2i(roundi(c.x - w / 2.0), roundi(c.y - h / 2.0)), Vector2i(w, h))
+			if not PANEL_AREA.encloses(r):
 				continue
-			var rim := false
-			for dy in [-1, 0, 1]:
-				for dx in [-1, 0, 1]:
-					var xx: int = x + dx
-					var yy: int = y + dy
-					if xx < 0 or yy < 0 or xx >= n or yy >= n or keep[yy * n + xx] == 0:
-						rim = true
-			img.set_pixel(x, y, GAP_RIM if rim else GAP_FILL)
-	img.resize(n * PX, n * PX, Image.INTERPOLATE_NEAREST)
-	_gaps = ImageTexture.create_from_image(img)
-	return _gaps
+			var free := true
+			for y in range(r.position.y, r.end.y):
+				for x in range(r.position.x, r.end.x):
+					if taken.has(Vector2i(x, y)):
+						free = false
+			if not free:
+				continue
+			for y in range(r.position.y, r.end.y):
+				for x in range(r.position.x, r.end.x):
+					taken[Vector2i(x, y)] = true
+			rects.append(r)
+	var size := PANEL_AREA.size * 12
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	for r in rects:
+		var x0 := (r.position.x - PANEL_AREA.position.x) * 12 + PANEL_INSET
+		var y0 := (r.position.y - PANEL_AREA.position.y) * 12 + PANEL_INSET
+		var w := r.size.x * 12 - 2 * PANEL_INSET
+		var h := r.size.y * 12 - 2 * PANEL_INSET
+		var rad := mini(PANEL_RADIUS, mini(w, h) / 2)
+		for y in h:
+			for x in w:
+				if _in_round_rect(x, y, w, h, rad):
+					var rim := not (_in_round_rect(x - 1, y, w, h, rad) and _in_round_rect(x + 1, y, w, h, rad)
+						and _in_round_rect(x, y - 1, w, h, rad) and _in_round_rect(x, y + 1, w, h, rad))
+					img.set_pixel(x0 + x, y0 + y, PANEL_RIM if rim else PANEL_FILL)
+	img.resize(size.x * PX, size.y * PX, Image.INTERPOLATE_NEAREST)
+	_panels = ImageTexture.create_from_image(img)
+	return _panels
+
+
+## Is art pixel (x, y) inside a w x h rectangle with corners of radius rad?
+static func _in_round_rect(x: int, y: int, w: int, h: int, rad: int) -> bool:
+	if x < 0 or y < 0 or x >= w or y >= h:
+		return false
+	var dx := maxf(0.0, maxf(rad - (x + 0.5), (x + 0.5) - (w - rad)))
+	var dy := maxf(0.0, maxf(rad - (y + 0.5), (y + 0.5) - (h - rad)))
+	return dx * dx + dy * dy <= rad * rad
 
 
 ## Half the size of node i's square, in screen pixels.
