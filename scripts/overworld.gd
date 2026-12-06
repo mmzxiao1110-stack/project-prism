@@ -247,9 +247,9 @@ func _draw() -> void:
 ## The bubble: a see-through shape under the levels and roads that hugs
 ## them, rounded on the outside and inside corners. Built on art pixels.
 const BUBBLE_R := 16     # art pixels from a level's centre / a road's line
-const BUBBLE_ROUND := 8  # how round the inside corners are
+const BUBBLE_ROUND := 16  # how round the inside corners are
 const BUBBLE_CORNER := 12 # how round the outside corners are
-const BUBBLE_PAD := 26   # room around the grid so the bubble isn't cut off
+const BUBBLE_PAD := 40   # room around the grid so the bubble isn't cut off
 const PLAYER_BUBBLE := 21  # half the size of the bubble around the cat
 const BUBBLE_FILL := Color(0.05, 0.07, 0.12, 0.24)
 const BUBBLE_RIM := Color(0.62, 0.72, 0.88, 0.34)
@@ -375,29 +375,15 @@ func _bubble_tex() -> Texture2D:
 				var o := Vector2(maxf(0.0, v.x - (grow - cr)), maxf(0.0, v.y - (grow - cr)))
 				if o.length() <= cr:
 					inside[y * n + x] = 1
-	# ... then shrink it by ROUND, which rounds the inside corners.
-	var keep := inside.duplicate()
-	var k := BUBBLE_ROUND
-	for y in n:
-		for x in n:
-			if inside[y * n + x] == 1:
-				continue
-			var edge := false
-			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				var xx: int = x + d.x
-				var yy: int = y + d.y
-				if xx >= 0 and yy >= 0 and xx < n and yy < n and inside[yy * n + xx] == 1:
-					edge = true
-			if not edge:
-				continue
-			for dy in range(-k, k + 1):
-				for dx in range(-k, k + 1):
-					if dx * dx + dy * dy > k * k:
-						continue
-					var xx := x + dx
-					var yy := y + dy
-					if xx >= 0 and yy >= 0 and xx < n and yy < n:
-						keep[yy * n + xx] = 0
+	# ... then shrink it by ROUND (keep what's further than ROUND from the
+	# outside), which rounds the inside corners and smooths zig-zags.
+	var dist := _edt(inside, n)
+	var keep := PackedByteArray()
+	keep.resize(n * n)
+	var k2 := float(BUBBLE_ROUND * BUBBLE_ROUND)
+	for idx in n * n:
+		if dist[idx] > k2:
+			keep[idx] = 1
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
@@ -406,6 +392,57 @@ func _bubble_tex() -> Texture2D:
 	img.resize(n * PX, n * PX, Image.INTERPOLATE_NEAREST)
 	_bubble = ImageTexture.create_from_image(img)
 	return _bubble
+
+
+## Squared distance from each pixel to the nearest pixel that's outside
+## (exact, Felzenszwalb's two-pass method).
+static func _edt(inside: PackedByteArray, n: int) -> PackedFloat32Array:
+	var big := 1e9
+	var f := PackedFloat32Array()
+	f.resize(n * n)
+	for idx in n * n:
+		f[idx] = big if inside[idx] == 1 else 0.0
+	var line := PackedFloat32Array()
+	line.resize(n)
+	for pass_ in 2:
+		for a in n:
+			for t in n:
+				line[t] = f[t * n + a] if pass_ == 0 else f[a * n + t]
+			var d := _edt_1d(line, n)
+			for t in n:
+				if pass_ == 0:
+					f[t * n + a] = d[t]
+				else:
+					f[a * n + t] = d[t]
+	return f
+
+
+static func _edt_1d(g: PackedFloat32Array, n: int) -> PackedFloat32Array:
+	var d := PackedFloat32Array()
+	d.resize(n)
+	var v := PackedInt32Array()
+	v.resize(n)
+	var z := PackedFloat32Array()
+	z.resize(n + 1)
+	var k := 0
+	v[0] = 0
+	z[0] = -1e20
+	z[1] = 1e20
+	for q in range(1, n):
+		var s := ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k])
+		while s <= z[k]:
+			k -= 1
+			s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k])
+		k += 1
+		v[k] = q
+		z[k] = s
+		z[k + 1] = 1e20
+	k = 0
+	for q in n:
+		while z[k + 1] < q:
+			k += 1
+		d[q] = (q - v[k]) * (q - v[k]) + g[v[k]]
+	return d
 
 
 ## Half the size of node i's square, in screen pixels.
