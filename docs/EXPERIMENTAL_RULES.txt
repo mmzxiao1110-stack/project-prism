@@ -40,7 +40,8 @@ S5  The sensor fires a pulse when what's on the watched cell changes:
       - a block there changes colour (E)
       - a piston head comes out onto it or goes back
       - a toggle block there turns on or off
-      - a teleport block zooms THROUGH it (even without stopping there).
+      - a teleport block zooms THROUGH it (even without stopping there)
+      - a kill block there switches on or off.
 S6  A sensor only works standing still. If it moved during that step
     (pushed or pulled, from its sensor side, its power side or sideways,
     by you or a piston) it sends NO pulse, whatever it sees.
@@ -90,6 +91,8 @@ B13 A small (white) block a belt carries into a kill block: both are
     destroyed. Into a teleport block: it pushes it (it zooms) and follows.
     Into a sensor: the sensor fires (all its power blocks pulse) once per
     contact; it fires again only after the small block has left and come back.
+B14 A junction a belt carries into a kill block pushes it (and the row
+    ahead of it, as you would) and follows.
 B6b Loops keep turning: a ring of 3 or more riders, each heading into the
     next one's cell (a full loop of belts), all move one step together.
     Two riders heading straight into each other just block.

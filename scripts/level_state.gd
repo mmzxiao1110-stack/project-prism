@@ -771,7 +771,7 @@ func _sig(c: Vector2i) -> Array:
 	if not in_bounds(c):
 		return []
 	var i := idx(c)
-	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], player == c]
+	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], player == c, kill_live(i)]
 
 
 ## Starts an action or a piston round: remembers what every sensor sees.
@@ -932,6 +932,17 @@ func _run_belts() -> void:
 				anim_stage["player"] = _stage
 			else:
 				if occupied(t):
+					if hold_map[i] != EMPTY and color_map[t] == KILL:
+						# A junction on a belt pushes a kill block (and the row
+						# ahead of it, like you would) and follows.
+						var group := _push_group(t, d, false)
+						if not group.is_empty():
+							_move_group(group, d)
+							if not occupied(t):
+								_move_piece(i, t)
+								moved[i] = true
+								progress = true
+						continue
 					if color_map[i] == SMALL and _small_hits(i, t, d):
 						moved[i] = true
 						progress = true

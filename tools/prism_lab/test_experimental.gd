@@ -231,6 +231,16 @@ func _init():
 	check("setup: a null away from anything is dark", not s.lamp_lit(1), s)
 	s = mk([".NG..", "....."], [], Vector2i(4, 1))
 	check("a null nulling a green block lights up", s.lamp_lit(1), s)
+	# ---- junctions on belts push kill blocks; kill switching fires sensors
+	var L9 := lvl([".K...", "P....", "....."], [">....", ".....", "....."], Vector2i(4, 2))
+	L9["holds"][0][0] = 100
+	s = LevelState.from_level(L9)
+	s.interact()
+	check("a junction on a belt pushes a kill block and follows", at(s, 2, 0) == LevelState.KILL and s.hold_map[1] == LevelState.HOLD_WILD, s)
+	s = mk(["hrP..", "KOP..", "....."], [], Vector2i(4, 2), false)
+	check("setup: kill live, sensor watching it", s.kill_live(s.idx(Vector2i(0, 1))) and s.sensor_sides(s.idx(Vector2i(1, 1))) == [1], s)
+	s.interact()
+	check("the kill block switching off fires the sensor", not s.kill_live(s.idx(Vector2i(0, 1))) and s._pulsing.size() > 0, s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()
