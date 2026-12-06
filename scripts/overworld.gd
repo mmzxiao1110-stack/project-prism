@@ -14,7 +14,7 @@ extends Node2D
 
 const PX := 4                 # screen pixels per art pixel (same size as the editor's blocks)
 const CELL := 12 * PX         # one grid square (a level block fills one)
-const GRID := 44
+const GRID := 22
 const TRAVEL_SPEED := 900.0   # screen pixels per second along a road
 
 const WHITE := Color(1, 1, 1)
@@ -171,42 +171,17 @@ func node_here() -> Dictionary:
 	return nodes()[i] if i >= 0 and is_open(i) else {}
 
 
-## The map is bigger than the screen: the view follows the cat (and is
-## dragged around while editing). `cam` is the map point at the screen centre.
-var cam := Vector2.ZERO
-var _vp := Vector2(1920, 1080)
-
-
+## Centres the 22 x 22 grid on the screen, on whole art pixels.
 func center_on(vp: Vector2) -> void:
 	scale = Vector2.ONE
-	_vp = vp
-	cam = _to
-	_place()
-
-
-## Moves the view by `d` screen pixels (editing: drag / arrow keys).
-func pan(d: Vector2) -> void:
-	cam += d
-	_place()
-
-
-func _place() -> void:
 	var size := float(GRID * CELL)
-	var margin := 3.0 * CELL
-	for k in 2:
-		var lo := _vp[k] / 2.0 - margin
-		var hi := size - _vp[k] / 2.0 + margin
-		cam[k] = size / 2.0 if lo > hi else clampf(cam[k], lo, hi)
-	position = (_vp / 2.0 - cam).snapped(Vector2(PX, PX))
+	position = ((vp - Vector2(size, size)) / 2.0).snapped(Vector2(PX, PX))
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	if _t < 1.0:
 		_t = minf(1.0, _t + delta / maxf(_dur, 0.001))
-	if not editing:
-		cam = cam.lerp(_from.lerp(_to, _t), minf(1.0, delta * 8.0))
-		_place()
 	queue_redraw()
 
 
@@ -269,26 +244,26 @@ func _frame(r: Rect2, col: Color) -> void:
 
 
 ## A road (an L when the two ends aren't in a row or column: across, then
-## down), solid or dotted, 4 art pixels thick, on whole art pixels.
+## down), solid or dotted, 2 art pixels thick, on whole art pixels.
 func _draw_road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: int, trim_b: int) -> void:
 	if p.x != q.x and p.y != q.y:
 		var corner := Vector2(q.x, p.y)
-		_draw_road(p, corner, dotted, col, trim_a, -2 * PX)
-		_draw_road(corner, q, dotted, col, -2 * PX, trim_b)
+		_draw_road(p, corner, dotted, col, trim_a, -PX)
+		_draw_road(corner, q, dotted, col, -PX, trim_b)
 		return
 	var length := roundi(p.distance_to(q))
 	if length <= 0:
 		return
 	var dir := ((q - p) / float(length)).round()
-	var w := 4 * PX
+	var w := 2 * PX
 	var start := trim_a + 2 * PX
 	var stop := length - trim_b - 2 * PX
 	if dotted:
-		# 4 x 4 art-pixel dots, one every 8 art pixels.
+		# 2 x 2 art-pixel dots, one every 6 art pixels.
 		var s := start
 		while s + w <= stop:
 			_seg(p, dir, s, s + w, w, col)
-			s += 8 * PX
+			s += 6 * PX
 	elif stop > start:
 		_seg(p, dir, start, stop, w, col)
 

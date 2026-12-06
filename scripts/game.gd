@@ -181,7 +181,6 @@ func _show_map(i: int) -> void:
 	overworld.setup(m, completed, spot)
 	_layout()
 	_save_progress()
-	_show_title_text(str(m.get("title", "")), "")
 	_refresh_map_editor()
 
 
@@ -1024,8 +1023,6 @@ func _input(event: InputEvent) -> void:
 	if not map_editing or screen != Screen.MAP or overworld == null or _pick_panel.visible:
 		return
 	if event is InputEventMouseMotion:
-		if event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
-			overworld.pan(-event.relative)  # drag the map around
 		overworld.hover_slot = overworld.slot_at(overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * event.position))
 		return
 	var mb := event as InputEventMouseButton
