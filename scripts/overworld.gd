@@ -12,7 +12,7 @@ extends Node2D
 ## has opened; locked hard glass. Hard levels are bigger. Start and end are
 ## small white squares.
 
-const PX := 2                 # screen pixels per art pixel
+const PX := 4                 # screen pixels per art pixel (same size as the editor's blocks)
 const CELL := 12 * PX         # one grid square (a level block fills one)
 const GRID := 44
 const TRAVEL_SPEED := 900.0   # screen pixels per second along a road
@@ -171,17 +171,42 @@ func node_here() -> Dictionary:
 	return nodes()[i] if i >= 0 and is_open(i) else {}
 
 
-## Centres the 22 x 22 layout on the screen, at its real size (pixel perfect).
+## The map is bigger than the screen: the view follows the cat (and is
+## dragged around while editing). `cam` is the map point at the screen centre.
+var cam := Vector2.ZERO
+var _vp := Vector2(1920, 1080)
+
+
 func center_on(vp: Vector2) -> void:
 	scale = Vector2.ONE
+	_vp = vp
+	cam = _to
+	_place()
+
+
+## Moves the view by `d` screen pixels (editing: drag / arrow keys).
+func pan(d: Vector2) -> void:
+	cam += d
+	_place()
+
+
+func _place() -> void:
 	var size := float(GRID * CELL)
-	position = Vector2(floorf((vp.x - size) / 2.0 / PX) * PX, floorf((vp.y - size) / 2.0 / PX) * PX)
+	var margin := 3.0 * CELL
+	for k in 2:
+		var lo := _vp[k] / 2.0 - margin
+		var hi := size - _vp[k] / 2.0 + margin
+		cam[k] = size / 2.0 if lo > hi else clampf(cam[k], lo, hi)
+	position = (_vp / 2.0 - cam).snapped(Vector2(PX, PX))
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	if _t < 1.0:
 		_t = minf(1.0, _t + delta / maxf(_dur, 0.001))
+	if not editing:
+		cam = cam.lerp(_from.lerp(_to, _t), minf(1.0, delta * 8.0))
+		_place()
 	queue_redraw()
 
 
@@ -230,7 +255,7 @@ func _draw_grid() -> void:
 			if Campaign.node_at(map, s) != -1:
 				continue
 			var c := slot_center(s)
-			draw_texture(tile("black"), c - Vector2(6, 6) * PX, Color(1, 1, 1, 0.45))
+			draw_texture(tile("black"), c - Vector2(6, 6) * PX)
 	if hover_slot.x >= 0:
 		var c2 := slot_center(hover_slot)
 		_frame(Rect2(c2 - Vector2(7, 7) * PX, Vector2(14, 14) * PX), Color(1, 1, 1, 0.7))
@@ -348,6 +373,6 @@ func _draw_cat() -> void:
 	var pos := _from.lerp(_to, t)
 	var hop := -4.0 * PX * sin(t * PI) if t < 1.0 else 0.0
 	var tex := Board.cat_tex(_face, false, false)
-	var sz := Vector2(tex.get_width(), tex.get_height()) * 0.25   # one cat pixel = one art pixel
+	var sz := Vector2(tex.get_width(), tex.get_height()) * (PX / 8.0)   # one cat pixel = one art pixel
 	var at := (pos - Vector2(sz.x * 0.5, sz.y - 6 * PX) + Vector2(0, hop)).snapped(Vector2(PX, PX))
 	draw_texture_rect(tex, Rect2(at, sz), false)
