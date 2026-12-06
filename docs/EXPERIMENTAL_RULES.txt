@@ -193,6 +193,8 @@ C2  One input moves them all at the same time, each on its own: a blocked
     cars following each other. One can't walk into another (it's blocked).
 C3  Pistons shove characters, a whole line of them at once.
 C4  Each character pops on its own (on a live kill block); the rest carry on.
+    The kill block that popped it is destroyed too (one block, not its whole
+    chain).
     Once every character has popped, only undo or restart are left.
 C5  Any one character on the prism wins.
 C6  Sensors see every character: one stepping off as another steps on (two

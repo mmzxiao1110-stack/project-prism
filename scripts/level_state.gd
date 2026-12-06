@@ -338,6 +338,7 @@ func char_at(c: Vector2i) -> int:
 ## Characters standing on a live kill block pop (they're removed). Once every
 ## character has popped, only undo or restart are left.
 func _check_pops() -> void:
+	var any := false
 	var k := players.size() - 1
 	while k >= 0:
 		var c := players[k]
@@ -345,7 +346,11 @@ func _check_pops() -> void:
 			popped_cells.append(c)
 			players.remove_at(k)
 			player_ids.remove_at(k)
+			_burn(idx(c))   # the kill block that popped a Nano goes too
+			any = true
 		k -= 1
+	if any:
+		update_locks()
 	if _had_players and players.is_empty():
 		dead = true
 
