@@ -202,9 +202,9 @@ func _draw() -> void:
 			continue  # a hard level's link is a jump, not a road
 		var lit := is_open(a) and is_open(b)
 		_draw_road(slot_center(slot_of(a)), slot_center(slot_of(b)), str(r["style"]) == "dotted" or hard,
-			(Color8(200, 120, 255, 150) if hard else (ROAD if lit else ROAD_DIM)), 6 * PX, 6 * PX)
+			(Color8(200, 120, 255, 150) if hard else (ROAD if lit else ROAD_DIM)), 8 * PX, 8 * PX)
 	if editing and selected >= 0 and selected < nodes().size() and hover_slot.x >= 0:
-		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, 6 * PX, 6 * PX)
+		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, 8 * PX, 8 * PX)
 	for i in nodes().size():
 		_draw_node(i)
 	if editing and selected >= 0 and selected < nodes().size():
@@ -256,8 +256,7 @@ func _draw_road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: int, t
 		return
 	var dir := ((q - p) / float(length)).round()
 	var w := 2 * PX
-	# From the edge of one box to the edge of the next: the road fills the
-	# gap between them.
+	# Between two boxes, 2 art pixels clear of each.
 	var start := trim_a
 	var stop := length - trim_b
 	if dotted:
@@ -334,7 +333,7 @@ static func tile(look: String) -> Texture2D:
 				var c: Color = p[2]
 				if x in [0, 11] or y in [0, 11]:
 					c = p[0]
-				elif x in [1, 10] or y in [1, 10]:
+				elif x in [1, 2, 9, 10] or y in [1, 2, 9, 10]:
 					c = p[1]
 				img.set_pixel(x, y, c)
 		img.set_pixel(1, 1, p[4])
