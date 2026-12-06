@@ -2,8 +2,6 @@ class_name LevelState
 extends RefCounted
 ## Pure game rules for one Project Prism puzzle. No rendering lives here, so the
 ## same code drives play mode, undo (snapshots) and the editor preview.
-## tools/prism_lab/prism_lab.cpp is a C++ copy of these rules; keep them in step
-## (tools/prism_lab/fuzz_parity.sh checks that they agree).
 ##
 ## The board is stored as matrices: every grid cell has a hidden number in each
 ## layer (flat arrays indexed by  i = y * width + x):
@@ -65,7 +63,10 @@ const HOLD_WILD := 100
 const PRISM := 300
 const EMPTY := -1
 const NO_LOCK := -1
-const PLAYER := -2  # stands for the player in a push group
+const PLAYER := -2  # (old: a single player in a push group; see ptok())
+## A character in a push group is the token ptok(k) = -10 - k, k = its index
+## in `players`.
+const PTOK := -10
 const NO_SKIP := -99  # "no piston to leave out" for _push_cluster
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const COLOR_NAMES := ["Grey", "Red", "Blue", "Yellow", "Green", "Purple", "Orange", "Lamp", "Black"]
@@ -110,7 +111,15 @@ var lock_from := PackedInt32Array()  # cell index of a hold holding each block
 var lock_dir := PackedInt32Array()   # primary direction (DIRS index) towards a hold, or NO_LOCK
 var lock_mask := PackedInt32Array()  # bitmask (1 << d) of all directions holding this block
 var entity_count := 0
+## Every character (the player can control many: one input moves them all,
+## each on its own). player_ids are stable ids for the board's animation.
+var players: Array[Vector2i] = []
+var player_ids: Array[int] = []
+var popped_cells: Array[Vector2i] = []   # characters that popped in the last action (for the board)
+var _had_players := false
+## The character being moved right now while walking (try_move sets it).
 var player := Vector2i(-1, -1)
+var _cur := 0
 var facing := Vector2i.DOWN
 var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
@@ -186,8 +195,13 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 			s.floor_map[i] = f
 			s.floor_id[i] = s.entity_count   # belts and off toggles keep an id
 			s.entity_count += 1
-	var pl: Array = level.get("player", [-1, -1])
-	s.player = Vector2i(int(pl[0]), int(pl[1]))
+	for pl in LevelData.players_of(level):
+		var c := Vector2i(int(pl[0]), int(pl[1]))
+		if s.in_bounds(c) and not s.players.has(c):
+			s.players.append(c)
+			s.player_ids.append(s.player_ids.size())
+	s._had_players = not s.players.is_empty()
+	s.player = s.players[0] if s._had_players else Vector2i(-1, -1)
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
@@ -301,7 +315,39 @@ func has_block(c: Vector2i) -> bool:
 
 
 func has_player() -> bool:
-	return in_bounds(player)
+	return not players.is_empty()
+
+
+static func ptok(k: int) -> int:
+	return PTOK - k
+
+
+static func is_ptok(a: int) -> bool:
+	return a <= PTOK
+
+
+static func ptok_k(a: int) -> int:
+	return PTOK - a
+
+
+## Index of the character on cell c, or -1.
+func char_at(c: Vector2i) -> int:
+	return players.find(c)
+
+
+## Characters standing on a live kill block pop (they're removed). Once every
+## character has popped, only undo or restart are left.
+func _check_pops() -> void:
+	var k := players.size() - 1
+	while k >= 0:
+		var c := players[k]
+		if in_bounds(c) and kill_live(idx(c)):
+			popped_cells.append(c)
+			players.remove_at(k)
+			player_ids.remove_at(k)
+		k -= 1
+	if _had_players and players.is_empty():
+		dead = true
 
 
 ## Is anything (block, hold, piston or piston head) on this cell?
@@ -335,38 +381,43 @@ func next_color(c: int) -> int:
 ## Standing on a powered conveyor belt pointing your way carries you a second
 ## step; you can't walk against a powered belt (on it or onto it).
 func try_move(dir: Vector2i) -> bool:
-	if dead:
+	if dead or players.is_empty():
 		return false
 	ensure_margin()
 	_begin_step()
-	var d := DIRS.find(dir)
-	var start := player
-	var riding := in_bounds(start) and belt_running(idx(start)) and floor_map[idx(start)] == d
-	var ok := _step(dir, false)
-	if ok and riding and not dead and not is_won():
-		ensure_margin()
-		_step(dir, true)
-	if ok:
+	anim_stage.clear()
+	_stage = 0
+	burned_cells.clear()
+	popped_cells.clear()
+	facing = dir
+	# Every character moves at the same time, each on its own: the front-most
+	# goes first, so a line of them walks like cars following each other.
+	var order: Array = range(players.size())
+	order.sort_custom(func(x, y): return players[x].x * dir.x + players[x].y * dir.y > players[y].x * dir.x + players[y].y * dir.y)
+	var any := false
+	for k in order:
+		if k >= players.size():
+			continue
+		_cur = k
+		player = players[k]
+		if _step(dir):
+			any = true
+		players[k] = player
+	if any:
+		_check_pops()
 		_end_step()
 		if auto_settle:
 			settle()
-	return ok
+		_check_pops()
+	return any
 
 
-## One step of the player. `second` is the extra step a conveyor gives you
-## (same action: the animation just runs a little later).
-func _step(dir: Vector2i, second: bool) -> bool:
-	facing = dir
+## One step of the character `player` (index _cur).
+func _step(dir: Vector2i) -> bool:
 	var target := player + dir
-	if not in_bounds(target):
-		return false
+	if not in_bounds(target) or char_at(target) != -1:
+		return false  # the edge, or another character in the way
 	var d := DIRS.find(dir)
-	if second:
-		_stage = 1
-	else:
-		anim_stage.clear()
-		_stage = 0
-		burned_cells.clear()
 	var ti := idx(target)
 	# Powered belts are one way: no walking against them, on them or onto them.
 	if in_bounds(player) and belt_running(idx(player)) and floor_map[idx(player)] == (d ^ 1):
@@ -375,14 +426,12 @@ func _step(dir: Vector2i, second: bool) -> bool:
 		return false
 	if hold_map[ti] == PRISM:
 		player = target  # step onto the prism: that's the goal
-		anim_stage["player"] = _stage
+		anim_stage["p%d" % player_ids[_cur]] = _stage
 		return true
 	if color_map[ti] == KILL:
 		# You walk over a kill block that's off; one that's on pops you.
 		player = target
-		anim_stage["player"] = _stage
-		if kill_live(ti):
-			dead = true
+		anim_stage["p%d" % player_ids[_cur]] = _stage
 		return true
 	var pushed := occupied(ti)
 	if pushed:
@@ -393,7 +442,7 @@ func _step(dir: Vector2i, second: bool) -> bool:
 			return false
 		_move_group(group, d)
 	player = target
-	anim_stage["player"] = _stage
+	anim_stage["p%d" % player_ids[_cur]] = _stage
 	if pushed:
 		update_locks()  # holds only depend on where pieces are, so a plain walk can skip this
 	return true
@@ -432,14 +481,14 @@ func interact() -> void:
 func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 	_reset_contest()
 	_by_piston = false
-	var group: Array[int] = [start if start == PLAYER else anchor(start)]
+	var group: Array[int] = [start if is_ptok(start) else anchor(start)]
 	var k := 0
 	while k < group.size():
 		var a := group[k]
 		k += 1
 		var cells: Array[Vector2i] = []
-		if a == PLAYER:
-			cells.append(player)
+		if is_ptok(a):
+			cells.append(players[ptok_k(a)])
 		else:
 			if is_immovable(a):
 				return []  # black blocks locked by a black or wild hold can't move
@@ -468,24 +517,20 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 				return []
 			if not _floor_lets(a, nxt):
 				return []  # only items and the player go onto conveyor belts
-			if not push_player and nxt == player:
-				return []  # a stuck-together group can't fold back onto the player
-			if push_player and nxt == player:
-				if a != PLAYER and _passes_player(a):
-					# A kill block never shoves the player: an off one slides
-					# under them, a live one pops them.
-					if _pops_player(a):
-						_kill_player = true
-				elif not group.has(PLAYER):
-					group.append(PLAYER)
+			var ck := char_at(nxt)
+			if not push_player and ck != -1:
+				return []  # a character in the way (or the pusher itself)
+			if push_player and ck != -1:
+				if not is_ptok(a) and _passes_player(a):
+					pass  # a kill block never shoves a character: it slides under them
+				elif not group.has(ptok(ck)):
+					group.append(ptok(ck))
 			var other := anchor(idx(nxt))
 			if other == EMPTY or other == a or group.has(other):
 				continue
-			if a == PLAYER:
+			if is_ptok(a):
 				if _passes_player(other):
-					if _pops_player(other):
-						_kill_player = true
-					continue  # the player can be on a kill block
+					continue  # a character can be on a kill block
 				group.append(other)
 				continue
 			if not _resolve_contest(a, other):
@@ -508,7 +553,7 @@ func _move_group(group: Array[int], d: int) -> void:
 			_burn(o)  # a live kill block is moving into it
 	var saved := []
 	for a in group:
-		if a == PLAYER:
+		if is_ptok(a):
 			continue
 		var head := EMPTY
 		if piston_map[a] != EMPTY and is_extended(a):
@@ -540,14 +585,14 @@ func _move_group(group: Array[int], d: int) -> void:
 		lock_mask[to] = item[5]
 		if item[6] != EMPTY:
 			head_map[idx(cell(item[6]) + DIRS[d])] = item[3]
-	if group.has(PLAYER):
-		player += DIRS[d]
-		anim_stage["player"] = _stage
+	for a in group:
+		if is_ptok(a):
+			var k := ptok_k(a)
+			players[k] += DIRS[d]
+			anim_stage["p%d" % player_ids[k]] = _stage
 	for z in zoomers:
 		if color_map[z] == TELEPORT:
 			_zoom(z, d)
-	if _kill_player:
-		dead = true
 	_reset_contest()
 
 
@@ -711,7 +756,7 @@ func _update_belts() -> void:
 			floor_id[i] = id_map[i]
 			color_map[i] = EMPTY
 			id_map[i] = EMPTY
-		elif _belt_on[i] == 0 and is_belt(i) and not occupied(i) and cell(i) != player:
+		elif _belt_on[i] == 0 and is_belt(i) and not occupied(i) and char_at(cell(i)) == -1:
 			color_map[i] = BELT_BLOCK + dir[i]
 			if floor_id[i] == EMPTY:
 				floor_id[i] = _new_id()
@@ -771,7 +816,7 @@ func _sig(c: Vector2i) -> Array:
 	if not in_bounds(c):
 		return []
 	var i := idx(c)
-	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], player == c, kill_live(i)]
+	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], char_at(c) != -1, kill_live(i)]
 
 
 ## Starts an action or a piston round: remembers what every sensor sees.
@@ -831,7 +876,7 @@ func _flip_toggles() -> void:
 	var stay := _null_toggle_chains()
 	var turn_on: Array[int] = []
 	for i in floor_map.size():
-		if floor_map[i] == FLOOR_TOGGLE and not occupied(i) and cell(i) != player and not stay.has(i):
+		if floor_map[i] == FLOOR_TOGGLE and not occupied(i) and char_at(cell(i)) == -1 and not stay.has(i):
 			turn_on.append(i)
 	for i in color_map.size():
 		if color_map[i] == TOGGLE and not stay.has(i):
@@ -903,7 +948,7 @@ func _run_belts() -> void:
 		if not belt_running(i):
 			continue
 		any = true
-		if is_item(i) or hold_map[i] != EMPTY or cell(i) == player:
+		if is_item(i) or hold_map[i] != EMPTY or char_at(cell(i)) != -1:
 			riders.append(i)
 	if any:
 		belt_ticks += 1
@@ -914,22 +959,19 @@ func _run_belts() -> void:
 		for i in riders:
 			if moved.has(i):
 				continue
-			var is_player := cell(i) == player and not is_item(i) and hold_map[i] == EMPTY
+			var ck := char_at(cell(i))
+			var is_player := ck != -1 and not is_item(i) and hold_map[i] == EMPTY
 			var d := floor_map[i]
 			var to := cell(i) + DIRS[d]
-			if not in_bounds(to) or to == player:
+			if not in_bounds(to) or char_at(to) != -1:
 				continue
 			var t := idx(to)
 			if is_player:
-				if hold_map[t] == PRISM or not occupied(t):
-					player = to
-				elif color_map[t] == KILL:
-					player = to
-					if kill_live(t):
-						dead = true
+				if hold_map[t] == PRISM or not occupied(t) or color_map[t] == KILL:
+					players[ck] = to
 				else:
 					continue
-				anim_stage["player"] = _stage
+				anim_stage["p%d" % player_ids[ck]] = _stage
 			else:
 				if occupied(t):
 					if hold_map[i] != EMPTY and color_map[t] == KILL:
@@ -996,7 +1038,7 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 		return true
 	if c == TELEPORT:
 		var beyond := cell(t) + DIRS[d]
-		if in_bounds(beyond) and not occupied(idx(beyond)) and not is_z_floor(idx(beyond)) and beyond != player:
+		if in_bounds(beyond) and not occupied(idx(beyond)) and not is_z_floor(idx(beyond)) and char_at(beyond) == -1:
 			var b := idx(beyond)
 			_move_piece(t, b)
 			_zoom(b, d)
@@ -1019,19 +1061,19 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 func _turn_ring(ring: Array[int]) -> void:
 	var saved := []
 	for r in ring:
-		var is_player := cell(r) == player and color_map[r] == EMPTY and hold_map[r] == EMPTY
-		saved.append([r, color_map[r], hold_map[r], id_map[r], is_player])
+		var ck := char_at(cell(r))
+		var is_player := ck != -1 and color_map[r] == EMPTY and hold_map[r] == EMPTY
+		saved.append([r, color_map[r], hold_map[r], id_map[r], ck if is_player else -1])
 		color_map[r] = EMPTY
 		hold_map[r] = EMPTY
 		id_map[r] = EMPTY
 		lock_mask[r] = 0
 		lock_dir[r] = NO_LOCK
-	var new_player := player
 	for item in saved:
 		var to := cell(item[0]) + DIRS[floor_map[item[0]]]
-		if item[4]:
-			new_player = to
-			anim_stage["player"] = _stage
+		if item[4] != -1:
+			players[item[4]] = to
+			anim_stage["p%d" % player_ids[item[4]]] = _stage
 			continue
 		var t := idx(to)
 		color_map[t] = item[1]
@@ -1039,7 +1081,6 @@ func _turn_ring(ring: Array[int]) -> void:
 		id_map[t] = item[3]
 		if item[3] != EMPTY:
 			anim_stage[item[3]] = _stage
-	player = new_player
 
 
 ## Moves the single piece on cell a to cell b (which must be empty).
@@ -1073,7 +1114,7 @@ func _zoom(at: int, d: int) -> void:
 	var start := c
 	while true:
 		var nxt := c + DIRS[d]
-		if not in_bounds(nxt) or nxt == player:
+		if not in_bounds(nxt) or char_at(nxt) != -1:
 			break
 		var ni := idx(nxt)
 		if occupied(ni) or is_z_floor(ni):
@@ -1207,8 +1248,7 @@ func _update_kill() -> void:
 		if on:
 			for j in chain:
 				_kill_on[j] = 1
-	if in_bounds(player) and kill_live(idx(player)):
-		dead = true
+	_check_pops()
 
 
 ## Recomputes which blocks are held, supporting multiple holds per block.
@@ -1472,8 +1512,8 @@ func _tick_pistons() -> bool:
 			var fi := idx(front)
 			if is_z_floor(fi):
 				continue  # a piston head can't go onto a belt or an off toggle block
-			if front == player and not occupied(fi):
-				var pg := _push_group(PLAYER, d, true)
+			if char_at(front) != -1 and not occupied(fi):
+				var pg := _push_group(ptok(char_at(front)), d, true)
 				if pg.is_empty() or pg.has(base):
 					continue
 				_move_group(pg, d)
@@ -1620,23 +1660,26 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 	_reset_contest()
 	_by_piston = true
 	var group: Array[int] = [anchor(start)]
-	if cell(start) == player:
-		group.append(PLAYER)  # the player standing on a kill block the head moves into
+	if char_at(cell(start)) != -1:
+		group.append(ptok(char_at(cell(start))))  # a character on a kill block the head moves into
 	var k := 0
 	while k < group.size():
 		var a := group[k]
 		k += 1
-		if a == PLAYER:
-			var pto := player + DIRS[d]
+		if is_ptok(a):
+			var pto := players[ptok_k(a)] + DIRS[d]
 			if not in_bounds(pto):
 				return []
 			var po := anchor(idx(pto))
 			if po == skip:
 				return []
+			var pc := char_at(pto)
+			if pc != -1:
+				if not group.has(ptok(pc)):
+					group.append(ptok(pc))  # a line of characters is shoved together
+				continue
 			if po != EMPTY and _passes_player(po):
-				if _pops_player(po):
-					_kill_player = true
-				continue  # the player can be on a kill block
+				continue  # a character can be on a kill block
 			if po != EMPTY and not group.has(po):
 				group.append(po)
 			continue
@@ -1655,12 +1698,12 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				return []
 			if not _floor_lets(a, nxt):
 				return []  # only items and the player go onto conveyor belts
-			if nxt == player:
+			var nc := char_at(nxt)
+			if nc != -1:
 				if _passes_player(a):
-					if _pops_player(a):
-						_kill_player = true  # it never shoves the player
-				elif not group.has(PLAYER):
-					group.append(PLAYER)
+					pass  # a kill block never shoves a character
+				elif not group.has(ptok(nc)):
+					group.append(ptok(nc))
 			var front_o := anchor(idx(nxt))
 			if front_o == skip:
 				return []
@@ -1673,7 +1716,7 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 	# against this push and is extending right now (at any height). A piston
 	# standing still is pushed like anything else.
 	for a in group:
-		if a != PLAYER and piston_map[a] == (d ^ 1) and _extending_now.has(a):
+		if not is_ptok(a) and piston_map[a] == (d ^ 1) and _extending_now.has(a):
 			return []
 	return group
 
@@ -1715,20 +1758,20 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 				continue
 			if not _floor_lets(a, to):
 				return false  # only items and the player go onto conveyor belts
-			if to == player and a != PLAYER and _passes_player(a):
-				if _pops_player(a):
-					_kill_player = true  # a live kill block pulled onto the player pops them
-			elif to == player:
+			var ck := char_at(to)
+			if ck != -1 and not is_ptok(a) and _passes_player(a):
+				pass  # a kill block pulled onto a character (pops them if live)
+			elif ck != -1:
 				if not push_player:
 					return false
-				var pto := player + DIRS[d]
+				var pto := to + DIRS[d]
 				if not in_bounds(pto):
 					return false
 				var po := anchor(idx(pto))
-				if po != EMPTY and not group.has(po):
+				if (po != EMPTY and not group.has(po)) or char_at(pto) != -1:
 					return false
-				if not group.has(PLAYER):
-					group.append(PLAYER)
+				if not group.has(ptok(ck)):
+					group.append(ptok(ck))
 				continue
 			var o := anchor(idx(to))
 			if o != EMPTY and (o == skip or not group.has(o)):
@@ -1744,7 +1787,7 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 func is_won() -> bool:
 	var prism := hold_map.find(PRISM)
 	if prism >= 0:
-		return has_player() and not dead and cell(prism) == player
+		return not dead and players.has(cell(prism))  # any one character on the prism
 	chain_cells = find_chain()
 	return not chain_cells.is_empty()
 
@@ -1795,9 +1838,9 @@ func ensure_margin() -> void:
 			var c := cell(i)
 			lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
 			hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-	if in_bounds(player):
-		lo = Vector2i(mini(lo.x, player.x), mini(lo.y, player.y))
-		hi = Vector2i(maxi(hi.x, player.x), maxi(hi.y, player.y))
+	for pc in players:
+		lo = Vector2i(mini(lo.x, pc.x), mini(lo.y, pc.y))
+		hi = Vector2i(maxi(hi.x, pc.x), maxi(hi.y, pc.y))
 	if hi.x < 0:
 		return
 	var left := ROAM_GROW if lo.x < ROAM_MARGIN else 0
@@ -1833,8 +1876,9 @@ func grow(left: int, top: int, right: int, bottom: int) -> void:
 	lock_from = _filled(nw * nh)
 	lock_mask = _filled(nw * nh, 0)
 	var shift := Vector2i(left, top)
-	if in_bounds(player):
-		player += shift
+	for k in players.size():
+		players[k] += shift
+	player += shift
 	for k in chain_cells.size():
 		chain_cells[k] += shift
 	width = nw
@@ -1850,7 +1894,8 @@ func snapshot() -> Dictionary:
 		"width": width,
 		"height": height,
 		"origin": origin,
-		"player": player,
+		"players": players.duplicate(),
+		"player_ids": player_ids.duplicate(),
 		"facing": facing,
 		"color": color_map.duplicate(),
 		"hold": hold_map.duplicate(),
@@ -1873,7 +1918,10 @@ func restore(snap: Dictionary) -> void:
 	origin = snap.get("origin", origin)
 	lock_map = _filled(width * height)
 	lock_from = _filled(width * height)
-	player = snap["player"]
+	players.assign(snap.get("players", [snap.get("player", Vector2i(-1, -1))]))
+	player_ids.assign(snap.get("player_ids", range(players.size())))
+	player = players[0] if not players.is_empty() else Vector2i(-1, -1)
+	popped_cells.clear()
 	facing = snap["facing"]
 	color_map = snap["color"].duplicate()
 	hold_map = snap["hold"].duplicate()

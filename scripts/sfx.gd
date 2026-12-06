@@ -107,7 +107,7 @@ static func measure(s: LevelState) -> Dictionary:
 			prism = i
 		if s.head_map[i] != LevelState.EMPTY:
 			heads += 1
-	return {"holds": holds, "rock": rock, "prism": prism, "heads": heads, "player": s.player, "dead": s.dead}
+	return {"holds": holds, "rock": rock, "prism": prism, "heads": heads, "player": s.players.duplicate(), "dead": s.dead}
 
 
 static func _holds_changed(m0: Dictionary, m1: Dictionary) -> Vector2i:

@@ -6,7 +6,7 @@ var fails := 0
 func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
-	L["player"] = [player.x, player.y]
+	L["players"] = [[player.x, player.y]]
 	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
 		"T": LevelState.TELEPORT, "G": LevelState.TOGGLE}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
@@ -38,7 +38,7 @@ func check(name: String, ok: bool, s: LevelState = null) -> void:
 				var r := ""
 				for x in s.width:
 					var i := s.idx(Vector2i(x, y))
-					r += ("@" if Vector2i(x, y) == s.player else ("%3d" % s.color_map[i] if s.color_map[i] != -1 else ("  P" if s.piston_map[i] != -1 else ("  =" if s.head_map[i] != -1 else ("  f" if s.floor_map[i] != -1 else "  .")))))
+					r += ("@" if s.players.has(Vector2i(x, y)) else ("%3d" % s.color_map[i] if s.color_map[i] != -1 else ("  P" if s.piston_map[i] != -1 else ("  =" if s.head_map[i] != -1 else ("  f" if s.floor_map[i] != -1 else "  .")))))
 				print(r)
 const R := Vector2i.RIGHT
 const L := Vector2i.LEFT
@@ -49,7 +49,7 @@ func _init():
 	# ---- small block
 	s = mk(["..o.."], [], Vector2i(0, 0))
 	s.try_move(R); s.try_move(R)
-	check("player pushes a small block", at(s, 3, 0) == LevelState.SMALL and s.player == Vector2i(2, 0), s)
+	check("player pushes a small block", at(s, 3, 0) == LevelState.SMALL and s.players[0] == Vector2i(2, 0), s)
 	s = mk([".go.."], [], Vector2i(0, 0))
 	s.try_move(R)
 	check("grey pushes the small block but doesn't stick to it", at(s, 2, 0) == 0 and at(s, 3, 0) == LevelState.SMALL, s)
@@ -83,17 +83,17 @@ func _init():
 	check("power at the output end doesn't power the belt", at(s, 1, 0) == LevelState.SMALL, s)
 	s = mk(["......", "..P..."], [">>>>..", "......"], Vector2i(0, 0))
 	s.try_move(R)
-	check("riding a powered belt: 2 cells per press", s.player == Vector2i(2, 0), s)
+	check("walking along a powered belt: 1 cell per press (no double step)", s.players[0] == Vector2i(1, 0), s)
 	s = mk(["......", "..P..."], [">>>>..", "......"], Vector2i(4, 0))
-	check("can't walk onto a powered belt against it", not s.try_move(L) and s.player == Vector2i(4, 0), s)
+	check("can't walk onto a powered belt against it", not s.try_move(L) and s.players[0] == Vector2i(4, 0), s)
 	s = mk(["......", "..P..."], ["<<<<..", "......"], Vector2i(2, 0))
 	check("can't walk against a powered belt you're on", not s.try_move(R), s)
 	s.interact()
-	check("E carries the player along the belt", s.player == Vector2i(1, 0), s)
+	check("E carries the player along the belt", s.players[0] == Vector2i(1, 0), s)
 	# ---- teleport
 	s = mk([".T....k", "......."], [], Vector2i(0, 0))
 	s.try_move(R)
-	check("teleport zooms until it touches something", at(s, 5, 0) == LevelState.TELEPORT and at(s, 6, 0) == 8 and s.player == Vector2i(1, 0), s)
+	check("teleport zooms until it touches something", at(s, 5, 0) == LevelState.TELEPORT and at(s, 6, 0) == 8 and s.players[0] == Vector2i(1, 0), s)
 	check("zoom trail recorded", s.zoom_trails.size() == 1, s)
 	s = mk([".T....", "......"], [], Vector2i(0, 0))
 	s.try_move(R)
@@ -104,7 +104,7 @@ func _init():
 	s.interact()
 	check("E: green turns off into the amethyst floor", at(s, 2, 0) == -1 and s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
 	s.try_move(R)
-	check("walk over an off toggle", s.player == Vector2i(2, 0), s)
+	check("walk over an off toggle", s.players[0] == Vector2i(2, 0), s)
 	s.interact()
 	check("can't turn on with you on it", s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
 	s.try_move(R); s.interact()
@@ -241,6 +241,33 @@ func _init():
 	check("setup: kill live, sensor watching it", s.kill_live(s.idx(Vector2i(0, 1))) and s.sensor_sides(s.idx(Vector2i(1, 1))) == [1], s)
 	s.interact()
 	check("the kill block switching off fires the sensor", not s.kill_live(s.idx(Vector2i(0, 1))) and s._pulsing.size() > 0, s)
+	# ---- several characters: one input moves them all, each on its own
+	var M := lvl([".....", ".....", "....k"], [], Vector2i(0, 0))
+	M["players"] = [[0, 0], [0, 2]]
+	s = LevelState.from_level(M)
+	s.try_move(R)
+	check("one input moves every character", s.players.has(Vector2i(1, 0)) and s.players.has(Vector2i(1, 2)), s)
+	s.try_move(R); s.try_move(R); s.try_move(R)
+	check("a blocked character stays; the other keeps going", s.players.has(Vector2i(4, 0)) and s.players.has(Vector2i(3, 2)), s)
+	M = lvl([".....", "....."], [], Vector2i(0, 0))
+	M["players"] = [[0, 0], [1, 0]]
+	s = LevelState.from_level(M)
+	s.try_move(R)
+	check("a line of characters walks like cars following", s.players.has(Vector2i(1, 0)) and s.players.has(Vector2i(2, 0)), s)
+	M = lvl(["...*", "...."], [], Vector2i(0, 0))
+	M["players"] = [[2, 0], [0, 1]]
+	s = LevelState.from_level(M)
+	s.try_move(R)
+	check("one character on the prism wins", s.is_won(), s)
+	M = lvl(["hrP..", "K....", "....."], [], Vector2i(0, 0))
+	M["players"] = [[1, 1], [1, 2]]
+	s = LevelState.from_level(M)
+	s.try_move(L)
+	check("one pops on a live kill block, the other carries on", s.players.size() == 1 and not s.dead and s.players[0] == Vector2i(0, 2), s)
+	M = lvl(["hrP..", "v....", ".....", ".....", "....."], [], Vector2i(0, 0))
+	M["players"] = [[0, 2], [0, 3]]
+	s = LevelState.from_level(M)
+	check("a piston shoves a line of characters", s.players.has(Vector2i(0, 3)) and s.players.has(Vector2i(0, 4)), s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()

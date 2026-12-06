@@ -153,9 +153,10 @@ var _ext: Array[float] = []    # how far each piston's head is out (0..1), per e
 ## animation a little after the previous one, like falling dominoes.
 const STAGE_DELAY := 0.1
 var _wait: Array[float] = []   # seconds before each entity starts animating
-var _player_wait := 0.0
+var _pl_wait := {}            # character id -> seconds before it starts moving
 var _last_colors := PackedInt32Array()
-var _vis_player := Vector2.ZERO
+var _vis_pl := {}             # character id -> drawn position
+var _pop_fx: Array = []       # [cell px, age] for each character that popped
 var _hop := 0.0
 var _bump := 0.0
 var _time := 0.0
@@ -185,7 +186,7 @@ func set_state(s: LevelState, snap := true) -> void:
 		_ext.fill(0.0)
 		_wait.resize(s.entity_count)
 		_wait.fill(0.0)
-		_player_wait = 0.0
+		_pl_wait.clear()
 		for i in s.id_map.size():
 			if s.id_map[i] != LevelState.EMPTY:
 				_vis[s.id_map[i]] = _cell_px(s.cell(i))
@@ -195,7 +196,9 @@ func set_state(s: LevelState, snap := true) -> void:
 			# one that turns on appears where it is (not sliding in from 0, 0).
 			if s.floor_id[i] != LevelState.EMPTY and s.floor_id[i] < _vis.size():
 				_vis[s.floor_id[i]] = _cell_px(s.cell(i))
-		_vis_player = _cell_px(s.player)
+		_vis_pl.clear()
+		for k in s.players.size():
+			_vis_pl[s.player_ids[k]] = _cell_px(s.players[k])
 		_win_glow = 0.0
 		_belt_ticks = s.belt_ticks
 	_last_colors = _colors_by_id()
@@ -204,6 +207,9 @@ func set_state(s: LevelState, snap := true) -> void:
 
 ## Call after every logical change so colour changes "pop".
 func on_state_changed(moved: bool) -> void:
+	for c in state.popped_cells:
+		_pop_fx.append([_cell_px(c), 0.0])
+	state.popped_cells.clear()
 	for c in state.burned_cells:
 		_puffs.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
 	state.burned_cells.clear()
@@ -229,8 +235,8 @@ func on_state_changed(moved: bool) -> void:
 		_hop = 1.0
 	for key in state.anim_stage:
 		var wait: float = state.anim_stage[key] * STAGE_DELAY
-		if key is String:
-			_player_wait = wait
+		if key is String and key.begins_with("p"):
+			_pl_wait[int(key.substr(1))] = wait
 		elif key < _wait.size():
 			_wait[key] = wait
 	queue_redraw()
@@ -314,10 +320,17 @@ func _process(delta: float) -> void:
 				_ext[id] = move_toward(_ext[id], target, delta * EXTEND_SPEED)
 	for i in _pop.size():
 		_pop[i] = maxf(0.0, _pop[i] - delta * 5.0)
-	if _player_wait > 0.0:
-		_player_wait -= delta
-	else:
-		_vis_player = _vis_player.lerp(_cell_px(state.player), k)
+	for pk in state.players.size():
+		var pid: int = state.player_ids[pk]
+		if not _vis_pl.has(pid):
+			_vis_pl[pid] = _cell_px(state.players[pk])
+		if _pl_wait.get(pid, 0.0) > 0.0:
+			_pl_wait[pid] -= delta
+		else:
+			_vis_pl[pid] = (_vis_pl[pid] as Vector2).lerp(_cell_px(state.players[pk]), k)
+	for f in _pop_fx:
+		f[1] += delta
+	_pop_fx = _pop_fx.filter(func(f): return f[1] < POP_TIME)
 	_hop = maxf(0.0, _hop - delta * 7.0)
 	_bump = maxf(0.0, _bump - delta * 6.0)
 	_win_glow = move_toward(_win_glow, 1.0 if not state.chain_cells.is_empty() else 0.0, delta * 3.0)
@@ -430,11 +443,11 @@ func _draw() -> void:
 	_draw_chain_glow()
 	_draw_puffs()
 	_draw_zooms()
+	for f in _pop_fx:
+		_draw_pop(f[0], f[1])
 	if state.has_player():
-		if state.dead:
-			_draw_pop()
-		else:
-			_draw_player()
+		for pk in state.players.size():
+			_draw_player(_vis_pl.get(state.player_ids[pk], _cell_px(state.players[pk])))
 		_draw_prism_over()
 	if edit_mode:
 		_draw_selection()
@@ -542,7 +555,9 @@ func _draw_prism_over() -> void:
 		if state.hold_map[i] != LevelState.PRISM:
 			continue
 		var pos: Vector2 = _vis[state.id_map[i]]
-		var d := (_vis_player - pos).length() / CELL
+		var d := 99.0
+		for v in _vis_pl.values():
+			d = minf(d, ((v as Vector2) - pos).length() / CELL)
 		if d >= 1.0:
 			return
 		var near := 1.0 - d
@@ -581,11 +596,11 @@ func _draw_puffs() -> void:
 
 
 ## The player popping: a white burst of pixels where they stood.
-func _draw_pop() -> void:
-	var t := clampf(_dead_t / POP_TIME, 0.0, 1.0)
+func _draw_pop(at: Vector2, age: float) -> void:
+	var t := clampf(age / POP_TIME, 0.0, 1.0)
 	if t >= 1.0:
 		return
-	var centre := _vis_player + Vector2(TILE, TILE) * 0.5
+	var centre := at + Vector2(TILE, TILE) * 0.5
 	var sq := ART_PX * 3.0 * (1.0 - t)
 	for k in 10:
 		var ang := k * TAU / 10.0
@@ -597,14 +612,14 @@ func _draw_pop() -> void:
 		draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.9))
 
 
-func _draw_player() -> void:
+func _draw_player(vis: Vector2) -> void:
 	# Pixel perfect: the cat (assets/player_cat.png, 12 x 13) is drawn at 8
 	# screen pixels per sprite pixel and never stretched; it pokes one sprite
 	# pixel above its cell. Animation is whole sprite pixels only: its eyes
 	# look the way it faces, it blinks, and its ear twitches now and then.
 	var hop_y := -10.0 * sin(_hop * PI)
 	var bump_off := Vector2(state.facing) * 10.0 * sin(_bump * PI)
-	var pos := (_vis_player + bump_off + Vector2(0, hop_y)).round()
+	var pos := (vis + bump_off + Vector2(0, hop_y)).round()
 	var tex := cat_tex(state.facing, _blink > 0.0, _twitch > 0.0)
 	var sz := Vector2(tex.get_width(), tex.get_height())
 	draw_texture_rect(tex, Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz), false)
