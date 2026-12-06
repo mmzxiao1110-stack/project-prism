@@ -182,6 +182,10 @@ X1  Contested pieces aren't sticky: when two or more pistons act on the same
     pushed up at both ends and down in the middle splits: the ends go up,
     the middle goes down). A retracting piston doesn't pull a contested
     piece back.
+X2  A retracting piston pulls back what's stuck to its face: the whole
+    sticky chain if it can all come back. If the chain is stuck (something
+    in it can't move), a coloured block (red, blue...) on the face lets go
+    of its chain and comes back on its own.
 
 
 CHARACTERS

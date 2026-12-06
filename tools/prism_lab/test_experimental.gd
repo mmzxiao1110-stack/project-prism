@@ -312,6 +312,14 @@ func _init():
 	check("a small block pushes green, and green brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == LevelState.TOGGLE and at(s, 1, 4) == 1, s)
 	s = mk(["hrP..", "v....", "r....", "rG...", ".....", "....."], [], Vector2i(4, 5))
 	check("(without a small block, a piston still pushes the sticky cluster)", at(s, 0, 4) == 1 and at(s, 1, 4) == LevelState.TOGGLE, s)
+	# ---- a retracting piston pulls its chain back, or just its block if the chain is stuck
+	s = mk(["rP....", "h>.rr.", "...krk", "......"], [], Vector2i(5, 3))
+	check("(setup: piston out, red on its face)", s.is_extended(s.idx(Vector2i(1, 1))) and at(s, 3, 1) == 1, s)
+	s.interact()
+	check("chain stuck: the face block lets go and comes back alone", not s.is_extended(s.idx(Vector2i(1, 1))) and at(s, 2, 1) == 2 and at(s, 3, 1) == -1 and at(s, 4, 1) == 2 and at(s, 4, 2) == 2, s)
+	s = mk(["rP....", "h>.rr.", "....r.", "......"], [], Vector2i(5, 3))
+	s.interact()
+	check("chain free: the whole chain comes back", at(s, 2, 1) == 2 and at(s, 3, 1) == 2 and at(s, 3, 2) == 2, s)
 	# ---- a kill block that pops a Nano goes with it
 	var LKP := lvl(["hrP..", "K....", "....."], [], Vector2i(1, 1))
 	LKP["players"] = [[1, 1], [4, 2]]
