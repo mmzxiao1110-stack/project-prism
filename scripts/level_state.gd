@@ -117,7 +117,7 @@ var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when so
 ## Observer pulses: power-block ids that are on for the coming piston round.
 var _pulsing := {}
 var _linked := PackedByteArray()      # power blocks touching a sensor (off unless pulsing)
-var _sensor_dir := PackedInt32Array() # per sensor cell: the side it watches (DIRS index), or EMPTY
+var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _belt_frozen := PackedByteArray() # powered belts paused by a null block
 var _watch := {}                      # sensor id -> [cell, watched side, what it saw]
@@ -603,33 +603,56 @@ func power_working(i: int) -> bool:
 	return color_map[i] == POWER and (not power_linked(i) or power_pulsing(i))
 
 
-## The side (DIRS index) the sensor on cell i watches, or EMPTY when it isn't
-## touching exactly one power block.
-func sensor_dir(i: int) -> int:
-	return _sensor_dir[i] if i < _sensor_dir.size() else EMPTY
+## The sides (DIRS indexes) the sensor on cell i watches: every side without
+## a power block, as long as it touches 1 to 3 power blocks (none or 4: none).
+func sensor_sides(i: int) -> Array[int]:
+	var out: Array[int] = []
+	if i < _sensor_sides.size():
+		for d in 4:
+			if _sensor_sides[i] & (1 << d):
+				out.append(d)
+	return out
 
 
-## Which power blocks belong to sensors, and which way each sensor looks:
-## away from its one power block.
+## The power blocks touching the sensor on cell i (its outputs).
+func sensor_powers(i: int) -> Array[int]:
+	var out: Array[int] = []
+	for d in 4:
+		var nb := cell(i) + DIRS[d]
+		if in_bounds(nb) and color_map[idx(nb)] == POWER:
+			out.append(idx(nb))
+	return out
+
+
+## Which power blocks belong to sensors, and which sides each sensor watches.
+## 1 power block: the opposite side. 2 (side by side or opposite): the other
+## two sides. 3: the last side. 4: nothing. A change on any watched side
+## pulses every power block touching it.
 func _update_sensors() -> void:
 	var n := color_map.size()
 	_linked.resize(n)
 	_linked.fill(0)
-	_sensor_dir.resize(n)
-	_sensor_dir.fill(EMPTY)
+	_sensor_sides.resize(n)
+	_sensor_sides.fill(0)
 	for i in n:
 		if color_map[i] != SENSOR:
 			continue
-		var found := EMPTY
-		var count := 0
+		var powered := 0
 		for d in 4:
 			var nb := cell(i) + DIRS[d]
 			if in_bounds(nb) and color_map[idx(nb)] == POWER:
 				_linked[idx(nb)] = 1
-				found = d
+				powered |= 1 << d
+		var count := 0
+		for d in 4:
+			if powered & (1 << d):
 				count += 1
 		if count == 1:
-			_sensor_dir[i] = found ^ 1
+			for d in 4:
+				if powered & (1 << d):
+					_sensor_sides[i] = 1 << (d ^ 1)
+		elif count == 2 or count == 3:
+			_sensor_sides[i] = 15 & ~powered
 
 
 ## Conveyor belts joined up, down, left or right form a chain. A chain is on
@@ -749,8 +772,11 @@ func _begin_step(clear_fx := true) -> void:
 	if clear_fx:
 		zoom_trails.clear()
 	for i in color_map.size():
-		if color_map[i] == SENSOR and sensor_dir(i) != EMPTY:
-			_watch[id_map[i]] = [cell(i), sensor_dir(i), _sig(cell(i) + DIRS[sensor_dir(i)])]
+		if color_map[i] == SENSOR and _sensor_sides[i] != 0:
+			var sigs := {}
+			for d in sensor_sides(i):
+				sigs[d] = _sig(cell(i) + DIRS[d])
+			_watch[id_map[i]] = [cell(i), _sensor_sides[i], sigs]
 
 
 ## Sensors that saw a change since _begin_step. Returns the power-block ids
@@ -762,17 +788,20 @@ func _begin_step(clear_fx := true) -> void:
 func _sensor_pulses() -> Dictionary:
 	var out := {}
 	for i in color_map.size():
-		if color_map[i] != SENSOR or not _watch.has(id_map[i]) or sensor_dir(i) == EMPTY:
+		if color_map[i] != SENSOR or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
 		var w: Array = _watch[id_map[i]]
-		if cell(i) != w[0] or sensor_dir(i) != w[1]:
+		if cell(i) != w[0] or _sensor_sides[i] != w[1]:
 			continue  # a sensor only works standing still: moved, it sends nothing
-		var seen := cell(i) + DIRS[sensor_dir(i)]
-		var hit: bool = _sig(seen) != w[2] or (in_bounds(seen) and _passed.has(idx(seen)))
+		var hit := false
+		for d in sensor_sides(i):
+			var seen := cell(i) + DIRS[d]
+			if _sig(seen) != w[2][d] or (in_bounds(seen) and _passed.has(idx(seen))):
+				hit = true
 		if hit:
-			var p := idx(cell(i) + DIRS[sensor_dir(i) ^ 1])
-			if id_map[p] != EMPTY:
-				out[id_map[p]] = true
+			for p in sensor_powers(i):
+				if id_map[p] != EMPTY:
+					out[id_map[p]] = true
 	return out
 
 

@@ -700,13 +700,28 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	if col == LevelState.SENSOR:
-		var d := state.sensor_dir(i)
-		if d == LevelState.EMPTY:
-			draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
-			return
-		var p := state.idx(state.cell(i) + LevelState.DIRS[d ^ 1])
-		var lit := state.power_pulsing(p)
-		draw_texture_rect((SENSOR_LIT_TEX if lit else SENSOR_TEX)[d], rect, false)
+		# The ring, plus a red indicator on every side it watches (lit while
+		# its power blocks pulse).
+		draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
+		var lit := false
+		for p in state.sensor_powers(i):
+			lit = lit or state.power_pulsing(p)
+		var g := size.x / 12.0
+		for d in state.sensor_sides(i):
+			for k in 2:
+				for part in [[8, 0], [9, 0], [10, 1]]:
+					var x: int = part[0]
+					var y: int = 5 + k
+					var q := Vector2i(x, y)
+					match d:
+						1:
+							q = Vector2i(11 - x, y)
+						2:
+							q = Vector2i(y, x)
+						3:
+							q = Vector2i(y, 11 - x)
+					var c: Color = SENSOR_MARK_LIT[part[1]] if lit else SENSOR_MARK[part[1]]
+					draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
 		return
 	var phase := float(id) * 1.7
 	var t := piece_tex(col)
@@ -747,6 +762,11 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 					img.set_pixel(x, y, Color(1, 1, 1, 1))
 		_white_cache[tex] = ImageTexture.create_from_image(img)
 	return _white_cache[tex]
+
+
+## The sensor's indicator: a red 2 x 2 and a lighter 1 x 2, as in its sprite.
+const SENSOR_MARK := [Color8(176, 26, 36), Color8(226, 84, 88)]
+const SENSOR_MARK_LIT := [Color8(255, 56, 56), Color8(255, 160, 150)]
 
 
 ## A null block's indicators: on each side where it's nulling something, a
