@@ -404,6 +404,7 @@ func try_move(dir: Vector2i) -> bool:
 			any = true
 		players[k] = player
 	if any:
+		update_locks()  # e.g. an off belt someone just stepped off stands back up
 		_check_pops()
 		_end_step()
 		if auto_settle:

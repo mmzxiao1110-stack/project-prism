@@ -274,6 +274,12 @@ func _init():
 	M["players"] = [[0, 2], [0, 3]]
 	s = LevelState.from_level(M)
 	check("a piston shoves a line of characters", s.players.has(Vector2i(0, 3)) and s.players.has(Vector2i(0, 4)), s)
+	s = mk([".....", "....."], [".>...", "....."], Vector2i(1, 0))
+	check("an off belt with you on it stays down", s.is_belt(1), s)
+	s.try_move(R)
+	check("step off it and it stands up as a pushable block", at(s, 1, 0) == LevelState.BELT_BLOCK + 0, s)
+	s.try_move(L)
+	check("and you can push it", at(s, 0, 0) == LevelState.BELT_BLOCK + 0 and s.players[0] == Vector2i(1, 0), s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()
