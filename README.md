@@ -26,8 +26,9 @@ Five maps, in order: **Aquarium, Dream, Forest, Farewell, Summit** (each with it
 A map is an invisible 22 × 22 grid; levels sit on every other square. You start on the small white square (the start) and walk the roads as the cat, stop to stop. The other small white square (the end) takes you to the next map.
 - **Main** levels make the main route from start to end, joined by **solid** roads.
 - **Side** levels branch off it, joined by **dotted** roads.
-- **Hard** levels (bigger squares) have no road: link one to the end of a branch, and once that level is done you can jump to it.
-- Looks: completed **green**; playable (a road joins it to the start or a completed level) **blue**; locked main **grey**; locked side **glass**, or **dark grey** once its branch has opened; locked hard **glass**.
+- **Hard** levels have no road (the link isn't drawn): link one to the end of a branch, and once that level is done you can jump to it.
+- **Merges:** a level with two or more roads drawn *into* it (road tool: from the other level to it) opens only once every level those roads come from is done. A branch hanging off a merge stays glass until the merge opens.
+- Looks: completed **green**; playable (a road joins it to the start or a completed level) **blue**; hard **red** once open; locked main **dark**; locked side **glass**, or **light grey** once its branch has opened; locked hard **glass**.
 
 ### Editing a map
 On a map, press **Tab** (you're the only player). The grid shows, with a grey mark on every square a level can go, and a bar at the top: the map's **title**, then **Main / Side / Hard** (click a square, then **New** to make the level in the editor, where **◂ Back to map** brings you back, or **Select** to pick one of your saved levels), **Start**, **End**, **Solid road / Dotted road** (click one level, then the next; click the same pair again to remove a road; link a hard level the same way), **Erase**, and **Done**. Everything saves as you go.

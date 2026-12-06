@@ -99,6 +99,24 @@ func linked(i: int) -> Array[int]:
 	return out
 
 
+## The levels whose roads were drawn INTO level i (road from them to it).
+func incoming(i: int) -> Array[int]:
+	var out: Array[int] = []
+	var id := str(nodes()[i]["id"])
+	for r in map.get("roads", []):
+		if r["b"] == id:
+			var j := Campaign.node_index(map, r["a"])
+			if j != -1 and kind(j) != "hard":
+				out.append(j)
+	return out
+
+
+## A level where two or more roads come in: it opens only once ALL of them
+## are reached (every level they come from is done).
+func is_merge(i: int) -> bool:
+	return kind(i) != "hard" and incoming(i).size() >= 2
+
+
 func is_open(i: int) -> bool:
 	if i < 0 or i >= nodes().size():
 		return false
@@ -106,6 +124,11 @@ func is_open(i: int) -> bool:
 		return true
 	var k := kind(i)
 	if k == "start" or is_done(i):
+		return true
+	if is_merge(i):
+		for j in incoming(i):
+			if not (kind(j) == "start" or is_done(j)):
+				return false
 		return true
 	for j in linked(i):
 		if k == "hard":
@@ -117,7 +140,8 @@ func is_open(i: int) -> bool:
 
 
 ## Has the branch of side level i opened (any side level joined to it, through
-## side levels, open)?
+## side levels, open)? A merge level splits branches: what hangs off it opens
+## only once the merge level itself is open.
 func branch_open(i: int) -> bool:
 	var seen := {i: true}
 	var stack: Array[int] = [i]
@@ -125,6 +149,8 @@ func branch_open(i: int) -> bool:
 		var j: int = stack.pop_back()
 		if is_open(j):
 			return true
+		if j != i and is_merge(j):
+			continue
 		for o in linked(j):
 			if kind(o) == "side" and not seen.has(o):
 				seen[o] = true
@@ -221,12 +247,12 @@ func _draw() -> void:
 ## The bubble: a see-through shape under the levels and roads that hugs
 ## them, rounded on the outside and inside corners. Built on art pixels.
 const BUBBLE_R := 11     # art pixels from a level's centre / a road's line
-const BUBBLE_ROUND := 3  # how round the inside corners are
-const BUBBLE_CORNER := 4 # how round the outside corners are
+const BUBBLE_ROUND := 5  # how round the inside corners are
+const BUBBLE_CORNER := 7 # how round the outside corners are
 const BUBBLE_PAD := 16   # room around the grid so the bubble isn't cut off
 const PLAYER_BUBBLE := 15  # half the size of the bubble around the cat
-const BUBBLE_FILL := Color(0.02, 0.03, 0.07, 0.34)
-const BUBBLE_RIM := Color(0.55, 0.65, 0.8, 0.3)
+const BUBBLE_FILL := Color(0.05, 0.07, 0.12, 0.24)
+const BUBBLE_RIM := Color(0.62, 0.72, 0.88, 0.34)
 
 ## The bubbles (the map's and the cat's) are drawn solid into one layer, and
 ## this shader turns that layer into one see-through shape with a 1 art pixel
@@ -286,7 +312,7 @@ func _draw_bubbles() -> void:
 	var d := (_to - _from).normalized().abs()
 	var h := Vector2(PLAYER_BUBBLE, PLAYER_BUBBLE) + Vector2.ONE * roundf(sin(_time * 2.4))
 	h += d * roundf(4.0 * hop) - (Vector2.ONE - d) * roundf(2.0 * hop)
-	_box(pos.round(), h, BUBBLE_CORNER + 1)
+	_box(pos.round(), h, BUBBLE_CORNER + 2)
 
 
 ## A solid box (art pixels: centre, half size) with rounded corners, drawn
@@ -304,10 +330,11 @@ var _bubble_key := ""
 
 
 func _bubble_tex() -> Texture2D:
-	var segs := []   # [a, b] in art pixels
+	var segs := []   # [a, b, how far out] in art pixels
 	for i in nodes().size():
 		var c := slot_center(slot_of(i)) / PX
-		segs.append([c, c])
+		var big := kind(i) == "start" or kind(i) == "end"   # a bigger bulb, like the cat's
+		segs.append([c, c, PLAYER_BUBBLE if big else BUBBLE_R])
 	for r in map.get("roads", []):
 		var a := Campaign.node_index(map, r["a"])
 		var b := Campaign.node_index(map, r["b"])
@@ -316,14 +343,13 @@ func _bubble_tex() -> Texture2D:
 		var p := slot_center(slot_of(a)) / PX
 		var q := slot_center(slot_of(b)) / PX
 		var corner := Vector2(q.x, p.y)
-		segs.append([p, corner])
-		segs.append([corner, q])
+		segs.append([p, corner, BUBBLE_R])
+		segs.append([corner, q, BUBBLE_R])
 	var key := str(segs)
 	if _bubble and key == _bubble_key:
 		return _bubble
 	_bubble_key = key
 	var n := GRID * 12 + 2 * BUBBLE_PAD
-	var grow := BUBBLE_R + BUBBLE_ROUND
 	var inside := PackedByteArray()
 	inside.resize(n * n)
 	# Grow every line by R + ROUND ...
@@ -331,6 +357,7 @@ func _bubble_tex() -> Texture2D:
 	for sg in segs:
 		var a: Vector2 = sg[0] + pad
 		var b: Vector2 = sg[1] + pad
+		var grow: int = sg[2] + BUBBLE_ROUND
 		var lo := (a.min(b) - Vector2(grow, grow)).floor()
 		var hi := (a.max(b) + Vector2(grow, grow)).ceil()
 		for y in range(maxi(0, int(lo.y)), mini(n, int(hi.y) + 1)):
@@ -339,7 +366,7 @@ func _bubble_tex() -> Texture2D:
 				var v := (pt - Geometry2D.get_closest_point_to_segment(pt, a, b)).abs()
 				if v.x > grow or v.y > grow:
 					continue
-				# A square around the line with slightly rounded corners.
+				# A square around the line with rounded corners.
 				var cr := BUBBLE_CORNER + BUBBLE_ROUND
 				var o := Vector2(maxf(0.0, v.x - (grow - cr)), maxf(0.0, v.y - (grow - cr)))
 				if o.length() <= cr:
