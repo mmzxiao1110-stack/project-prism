@@ -41,26 +41,62 @@ static func path_of(m: Dictionary) -> String:
 	return DIR.path_join("%d-%s.json" % [int(m["order"]), str(m["id"])])
 
 
-## Every map, in order. Missing ones are created (start and end only).
+## A new, empty map (start and end only).
+static func blank(id: String, title: String, order: int, theme: String) -> Dictionary:
+	return {"id": id, "order": order, "title": title, "theme": theme,
+		"nodes": [{"id": "start", "kind": "start", "slot": [0, 4]}, {"id": "end", "kind": "end", "slot": [SLOTS - 1, 4]}],
+		"roads": [], "panels": []}
+
+
+## Every map in the folder, in order. The first time (no maps yet) the
+## five default maps are made.
 static func load_maps() -> Array:
 	DirAccess.make_dir_recursive_absolute(DIR)
 	var maps := []
-	for k in DEFAULTS.size():
-		var id: String = DEFAULTS[k][0]
-		var m := {"id": id, "order": k + 1, "title": DEFAULTS[k][1], "theme": id,
-			"nodes": [{"id": "start", "kind": "start", "slot": [0, 4]}, {"id": "end", "kind": "end", "slot": [7, 4]}],
-			"roads": []}
-		var path := path_of(m)
-		if FileAccess.file_exists(path):
-			var data = JSON.parse_string(FileAccess.get_file_as_string(path))
-			if typeof(data) == TYPE_DICTIONARY:
-				for key in data:
-					m[key] = data[key]
-		else:
-			save_map(m)
+	for file in DirAccess.get_files_at(DIR):
+		if not file.ends_with(".json"):
+			continue
+		var data = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join(file)))
+		if typeof(data) != TYPE_DICTIONARY or not data.has("id"):
+			continue
+		var m := blank(str(data["id"]), str(data["id"]).capitalize(), 1, "dream")
+		for key in data:
+			m[key] = data[key]
 		_clean(m)
 		maps.append(m)
+	if maps.is_empty():
+		for k in DEFAULTS.size():
+			var m := blank(DEFAULTS[k][0], DEFAULTS[k][1], k + 1, DEFAULTS[k][0])
+			save_map(m)
+			maps.append(m)
+	maps.sort_custom(func(x, y): return int(x["order"]) < int(y["order"]))
 	return maps
+
+
+## After maps were added, removed or moved: numbers them 1, 2, 3 ... in the
+## array's order and renames their files to match.
+static func renumber(maps: Array) -> void:
+	for k in maps.size():
+		var m: Dictionary = maps[k]
+		if int(m["order"]) != k + 1:
+			var old := path_of(m)
+			m["order"] = k + 1
+			if FileAccess.file_exists(old):
+				DirAccess.remove_absolute(old)
+		save_map(m)
+
+
+## A map id not used yet ("map6", "map7", ...).
+static func new_map_id(maps: Array) -> String:
+	var k := maps.size() + 1
+	while maps.any(func(m): return str(m["id"]) == "map%d" % k):
+		k += 1
+	return "map%d" % k
+
+
+static func delete_map(m: Dictionary) -> void:
+	if FileAccess.file_exists(path_of(m)):
+		DirAccess.remove_absolute(path_of(m))
 
 
 static func _clean(m: Dictionary) -> void:
