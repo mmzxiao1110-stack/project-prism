@@ -992,6 +992,18 @@ func _run_belts() -> void:
 								moved[i] = true
 								progress = true
 						continue
+					if color_map[i] == SMALL and color_map[t] != KILL and color_map[t] != TELEPORT and not belt_running(t):
+						# A small block on a belt pushes the row ahead of it, as
+						# you would (power, null, sensor, green, red, blue,
+						# black...), and follows.
+						var row := _push_group(t, d, false)
+						if not row.is_empty():
+							_move_group(row, d)
+							if not occupied(t):
+								_move_piece(i, t)
+								moved[i] = true
+								progress = true
+								continue
 					if color_map[i] == SMALL and _small_hits(i, t, d):
 						moved[i] = true
 						progress = true
