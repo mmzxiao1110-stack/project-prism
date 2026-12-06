@@ -853,16 +853,23 @@ func _sensor_pulses() -> Dictionary:
 		var w: Array = _watch[id_map[i]]
 		if cell(i) != w[0] or _sensor_sides[i] != w[1]:
 			continue  # a sensor only works standing still: moved, it sends nothing
-		var hit := false
 		for d in sensor_sides(i):
 			var seen := cell(i) + DIRS[d]
 			if _sig(seen) != w[2][d] or (in_bounds(seen) and _passed.has(idx(seen))):
-				hit = true
-		if hit:
-			for p in sensor_powers(i):
-				if id_map[p] != EMPTY:
+				# A change on one side pulses only the power block on the
+				# opposite side (if there is one).
+				var p := sensor_opposite_power(i, d)
+				if p != EMPTY and id_map[p] != EMPTY:
 					out[id_map[p]] = true
 	return out
+
+
+## The power block on the side of the sensor on cell i opposite side d, or EMPTY.
+func sensor_opposite_power(i: int, d: int) -> int:
+	var c := cell(i) - DIRS[d]
+	if in_bounds(c) and color_map[idx(c)] == POWER:
+		return idx(c)
+	return EMPTY
 
 
 ## Ends an action: sensors that saw a change pulse their power block for the
@@ -1075,9 +1082,11 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 		var rid := id_map[i]
 		if _belt_contact.get(rid, EMPTY) != id_map[t]:
 			_belt_contact[rid] = id_map[t]
-			for p in sensor_powers(t):
-				if id_map[p] != EMPTY:
-					_pulsing[id_map[p]] = true
+			# The small block touches the sensor from behind direction d: the
+			# power block on the far side pulses.
+			var p := sensor_opposite_power(t, d ^ 1)
+			if p != EMPTY and id_map[p] != EMPTY:
+				_pulsing[id_map[p]] = true
 		return false
 	return false
 

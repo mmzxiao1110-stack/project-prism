@@ -211,7 +211,10 @@ func _init():
 	s = mk([".....", ".POP.", "..P..", "....."], [], Vector2i(4, 0), false)
 	check("3: it watches the last side", s.sensor_sides(s.idx(Vector2i(2, 1))) == [3], s)
 	s.try_move(L); s.try_move(L)
-	check("a change there pulses all 3 power blocks", s._pulsing.size() == 3, s)
+	check("a change there pulses only the opposite power block", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(2, 2))), s)
+	s = mk([".....", ".PO..", "..P..", "....."], [], Vector2i(4, 1), false)
+	s.try_move(L)
+	check("a change on the right pulses the left power block only", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(1, 1))), s)
 	s = mk(["..P..", ".POP.", "..P..", "....."], [], Vector2i(4, 3), false)
 	check("4: it watches nothing", s.sensor_sides(s.idx(Vector2i(2, 1))).is_empty(), s)
 	# ---- a small block carried into a kill block, a teleport block, a sensor
@@ -228,10 +231,11 @@ func _init():
 	s.interact()
 	check("small block carried into a teleport block pushes it (and it zooms)", at(s, 2, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.TELEPORT, s)
 	s = mk(["....", ".oO.", ".PP."], ["....", ".>..", "...."], Vector2i(3, 0), false)
-	s.color_map[s.idx(Vector2i(3, 1))] = 8
+	s.color_map[s.idx(Vector2i(3, 1))] = 7
+	s.id_map[s.idx(Vector2i(3, 1))] = 999
 	s.update_locks()
 	s.interact()
-	check("small block carried against a sensor it can't push triggers it", s._pulsing.size() > 0, s)
+	check("small block carried against a sensor it can't push triggers the power block opposite it", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(3, 1))), s)
 	s.step_round()
 	s.interact()
 	check("only on first contact", s._pulsing.is_empty(), s)
