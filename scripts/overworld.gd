@@ -312,7 +312,7 @@ func _draw_bubbles() -> void:
 	var d := (_to - _from).normalized().abs()
 	var h := Vector2(PLAYER_BUBBLE, PLAYER_BUBBLE) + Vector2.ONE * roundf(sin(_time * 2.4))
 	h += d * roundf(4.0 * hop) - (Vector2.ONE - d) * roundf(2.0 * hop)
-	_box(pos.round(), h, BUBBLE_CORNER + 4)
+	_box(pos.round(), h, PLAYER_BUBBLE - 2)
 
 
 ## A solid box (art pixels: centre, half size) with rounded corners, drawn
@@ -332,9 +332,13 @@ var _bubble_key := ""
 func _bubble_tex() -> Texture2D:
 	var segs := []   # [a, b, how far out] in art pixels
 	for i in nodes().size():
+		if kind(i) == "hard":
+			continue   # boss levels stand outside the bubble
 		var c := slot_center(slot_of(i)) / PX
-		var big := kind(i) == "start" or kind(i) == "end"   # a bigger bulb, like the cat's
-		segs.append([c, c, PLAYER_BUBBLE if big else BUBBLE_R])
+		if kind(i) == "start" or kind(i) == "end":
+			segs.append([c, c, PLAYER_BUBBLE, PLAYER_BUBBLE])   # a big round bulb
+		else:
+			segs.append([c, c, BUBBLE_R, BUBBLE_CORNER])
 	for r in map.get("roads", []):
 		var a := Campaign.node_index(map, r["a"])
 		var b := Campaign.node_index(map, r["b"])
@@ -343,8 +347,8 @@ func _bubble_tex() -> Texture2D:
 		var p := slot_center(slot_of(a)) / PX
 		var q := slot_center(slot_of(b)) / PX
 		var corner := Vector2(q.x, p.y)
-		segs.append([p, corner, BUBBLE_R])
-		segs.append([corner, q, BUBBLE_R])
+		segs.append([p, corner, BUBBLE_R, BUBBLE_CORNER])
+		segs.append([corner, q, BUBBLE_R, BUBBLE_CORNER])
 	var key := str(segs)
 	if _bubble and key == _bubble_key:
 		return _bubble
@@ -367,7 +371,7 @@ func _bubble_tex() -> Texture2D:
 				if v.x > grow or v.y > grow:
 					continue
 				# A square around the line with rounded corners.
-				var cr := BUBBLE_CORNER + BUBBLE_ROUND
+				var cr: int = mini(sg[3] + BUBBLE_ROUND, grow)
 				var o := Vector2(maxf(0.0, v.x - (grow - cr)), maxf(0.0, v.y - (grow - cr)))
 				if o.length() <= cr:
 					inside[y * n + x] = 1
