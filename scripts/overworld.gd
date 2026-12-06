@@ -246,11 +246,11 @@ func _draw() -> void:
 
 ## The bubble: a see-through shape under the levels and roads that hugs
 ## them, rounded on the outside and inside corners. Built on art pixels.
-const BUBBLE_R := 11     # art pixels from a level's centre / a road's line
-const BUBBLE_ROUND := 5  # how round the inside corners are
-const BUBBLE_CORNER := 7 # how round the outside corners are
-const BUBBLE_PAD := 16   # room around the grid so the bubble isn't cut off
-const PLAYER_BUBBLE := 15  # half the size of the bubble around the cat
+const BUBBLE_R := 16     # art pixels from a level's centre / a road's line
+const BUBBLE_ROUND := 8  # how round the inside corners are
+const BUBBLE_CORNER := 12 # how round the outside corners are
+const BUBBLE_PAD := 26   # room around the grid so the bubble isn't cut off
+const PLAYER_BUBBLE := 21  # half the size of the bubble around the cat
 const BUBBLE_FILL := Color(0.05, 0.07, 0.12, 0.24)
 const BUBBLE_RIM := Color(0.62, 0.72, 0.88, 0.34)
 
@@ -312,7 +312,7 @@ func _draw_bubbles() -> void:
 	var d := (_to - _from).normalized().abs()
 	var h := Vector2(PLAYER_BUBBLE, PLAYER_BUBBLE) + Vector2.ONE * roundf(sin(_time * 2.4))
 	h += d * roundf(4.0 * hop) - (Vector2.ONE - d) * roundf(2.0 * hop)
-	_box(pos.round(), h, BUBBLE_CORNER + 2)
+	_box(pos.round(), h, BUBBLE_CORNER + 4)
 
 
 ## A solid box (art pixels: centre, half size) with rounded corners, drawn
