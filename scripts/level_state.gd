@@ -404,6 +404,7 @@ func try_move(dir: Vector2i) -> bool:
 			any = true
 		players[k] = player
 	if any:
+		update_locks()  # e.g. an off belt someone just stepped off stands back up
 		_check_pops()
 		_end_step()
 		if auto_settle:
@@ -894,8 +895,10 @@ func _flip_toggles() -> void:
 
 
 ## Toggle blocks that don't switch this E: every chain of green blocks (joined
-## up, down, left or right), and every chain of purple ones, that touches a
-## null block.
+## up, down, left or right) or of purple ones that touches a null block, and
+## every purple chain with anything (or any character) sitting on one of its
+## tiles. Green that turns purple next to a held chain joins it, so it's held
+## from then on too.
 func _null_toggle_chains() -> Dictionary:
 	var stay := {}
 	var seen := {}
@@ -910,6 +913,10 @@ func _null_toggle_chains() -> Dictionary:
 		while k < chain.size():
 			var j := chain[k]
 			k += 1
+			# Purple: anything (or any character) on any tile of the chain keeps
+			# the whole chain purple.
+			if not green and (occupied(j) or char_at(cell(j)) != -1):
+				nulled = true
 			for d in 4:
 				var nb := cell(j) + DIRS[d]
 				if not in_bounds(nb):
@@ -1026,13 +1033,15 @@ func _run_belts() -> void:
 
 
 ## A small (white) block a belt carries into something:
-## - a kill block: both are destroyed;
+## - a kill block that's on: both are destroyed (an off one stops it);
 ## - a teleport block: it's pushed (and zooms), the small block follows;
 ## - a sensor: its power blocks pulse, once per contact (it stays put).
 ## Returns true if the small block moved or was destroyed.
 func _small_hits(i: int, t: int, d: int) -> bool:
 	var c := color_map[t]
 	if c == KILL:
+		if not kill_live(t):
+			return false  # an off kill block just stops it (for now)
 		_burn(t)
 		_burn(i)
 		return true

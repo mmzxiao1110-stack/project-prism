@@ -87,8 +87,9 @@ B11 An OFF belt stands up as a block: you (and pistons) push it like any
 B12 A null block touching a chain of ON belts pauses it: it stays on, but E
     carries nothing, its arrows don't move, and you can walk on it freely
     (no one-way, no double step).
-B13 A small (white) block a belt carries into a kill block: both are
-    destroyed. Into a teleport block: it pushes it (it zooms) and follows.
+B13 A small (white) block a belt carries into a LIVE kill block: both are
+    destroyed (an off kill block just stops it). Into a teleport block: it
+    pushes it (it zooms) and follows.
     Into a sensor: the sensor fires (all its power blocks pulse) once per
     contact; it fires again only after the small block has left and come back.
 B14 A junction a belt carries into a kill block pushes it (and the row
@@ -143,8 +144,10 @@ G2  ON (green): a real block, like red / blue: pushable, sticks to green,
     grey and a piston's front face, burns on a live kill block.
 G3  OFF (purple): a Z-block (Z1). It never moves. Only the player, items
     and junctions can be on it; everything else treats it as a wall.
-G4  An off toggle block with anything on it (including you) can't turn on:
-    it stays off until the cell is free on an E press.
+G4  Anything on a purple tile (you, another character, an item, a junction)
+    keeps that tile AND every purple tile joined to it (up, down, left,
+    right) from turning green. Green that turns purple next to a held chain
+    joins it and is held from then on too.
 G5  Power blocks don't power it and junctions don't hold it. A null block
     touching a chain of green blocks (or a chain of purple ones) stops that
     whole chain switching on E.
