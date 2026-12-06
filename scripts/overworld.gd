@@ -32,6 +32,7 @@ var player := Vector2i.ZERO       # slot of the stop the cat is at
 var editing := false
 var hover_slot := Vector2i(-1, -1)
 var selected := -1                # editing: a node picked (road start)
+var preview_road := true          # editing: draw a road from the picked node to the mouse
 
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
@@ -263,7 +264,7 @@ func _draw() -> void:
 		var lit := is_open(a) and is_open(b)
 		_draw_road(slot_center(slot_of(a)), slot_center(slot_of(b)), str(r["style"]) == "dotted",
 			ROAD if lit else ROAD_DIM, 8 * PX, 8 * PX)
-	if editing and selected >= 0 and selected < nodes().size() and hover_slot.x >= 0:
+	if editing and preview_road and selected >= 0 and selected < nodes().size() and hover_slot.x >= 0:
 		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, 8 * PX, 8 * PX)
 	for i in nodes().size():
 		_draw_node(i)

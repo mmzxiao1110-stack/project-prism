@@ -174,6 +174,7 @@ func _show_map(i: int) -> void:
 	Sfx.minor = str(m.get("theme", "")) == "farewell"  # the sad map plays in a minor key
 	overworld = Overworld.new()
 	overworld.editing = map_editing
+	overworld.preview_road = _map_tool in ["solid", "dotted"]
 	world.add_child(overworld)
 	var spot := Vector2i(-99999, -99999)   # setup falls back to the start
 	if map_spots.has(m["id"]):
@@ -249,7 +250,7 @@ func _process(delta: float) -> void:
 		map_name_label.visible = screen == Screen.MAP and not maps.is_empty()
 		if map_name_label.visible:
 			map_name_label.text = str(maps[map_index].get("title", "")).to_upper()
-			map_name_label.offset_top = 148 if map_editing else 128
+			map_name_label.offset_top = 156 if map_editing else 128
 	if screen != Screen.LEVEL or state == null:
 		return
 	if won:
@@ -924,6 +925,11 @@ var _slot_menu: PanelContainer
 var _slot_target := -1        # node the slot menu is for
 var _pick_panel: Control
 var _pick_list: VBoxContainer
+var _map_count: Label
+var _map_theme_button: Button
+var _undo: Array[String] = []     # map editing: earlier versions of this map (JSON)
+var _redo: Array[String] = []
+var _move_node := -1              # Move tool: the level being dragged
 const NO_CELL := -99999
 var _panel_from := Vector2i(NO_CELL, NO_CELL)   # Panel tool: where the drag started
 
@@ -941,9 +947,12 @@ func _build_map_editor() -> void:
 	_map_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_map_bar.visible = false
 	fx.add_child(_map_bar)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 8)
+	_map_bar.add_child(rows)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	_map_bar.add_child(row)
+	rows.add_child(row)
 	_map_title = LineEdit.new()
 	_map_title.custom_minimum_size = Vector2(220, 40)
 	_map_title.placeholder_text = "Map title"
@@ -954,7 +963,7 @@ func _build_map_editor() -> void:
 	row.add_child(_map_title)
 	var group := ButtonGroup.new()
 	for t in [["main", "Main"], ["side", "Side"], ["hard", "Hard"], ["start", "Start"], ["end", "End"],
-			["solid", "Solid road"], ["dotted", "Dotted road"], ["panel", "Panel"], ["erase", "Erase"]]:
+			["solid", "Solid road"], ["dotted", "Dotted road"], ["move", "Move"], ["panel", "Panel"], ["erase", "Erase"]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -964,24 +973,42 @@ func _build_map_editor() -> void:
 		b.pressed.connect(func():
 			_map_tool = tool
 			if overworld:
-				overworld.selected = -1)
+				overworld.selected = -1
+				overworld.preview_road = tool in ["solid", "dotted"])
 		row.add_child(b)
 		_map_tool_buttons[tool] = b
-	for t in [["Copy", _map_copy], ["Paste", _map_paste], ["Download", _map_download]]:
-		var b := Button.new()
-		b.text = t[0]
-		b.focus_mode = Control.FOCUS_NONE
-		var act: Callable = t[1]
-		b.pressed.connect(func(): act.call(b))
-		row.add_child(b)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
+	_map_bar_button(row, "Undo", func(_b): _map_undo(), "Ctrl+Z")
+	_map_bar_button(row, "Redo", func(_b): _map_redo(), "Ctrl+Y")
 	var done := Button.new()
 	done.text = "Done  [Tab]"
 	done.focus_mode = Control.FOCUS_NONE
 	done.pressed.connect(func(): _set_map_editing(false))
 	row.add_child(done)
+
+	# Second row: which map, and the maps themselves.
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 8)
+	rows.add_child(row2)
+	_map_bar_button(row2, "◂", func(_b): _switch_map(map_index - 1), "Previous map")
+	_map_count = Label.new()
+	_map_count.custom_minimum_size = Vector2(120, 0)
+	_map_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_map_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row2.add_child(_map_count)
+	_map_bar_button(row2, "▸", func(_b): _switch_map(map_index + 1), "Next map")
+	_map_bar_button(row2, "New map", func(_b): _new_map(), "Add an empty map after this one")
+	_map_bar_button(row2, "Delete map", _delete_map, "Click twice to delete this map")
+	_map_bar_button(row2, "Move ◂", func(_b): _move_map(-1), "Swap this map with the one before")
+	_map_bar_button(row2, "Move ▸", func(_b): _move_map(1), "Swap this map with the one after")
+	_map_theme_button = _map_bar_button(row2, "", func(_b): _cycle_theme(), "Change the map's background")
+	var spacer2 := Control.new()
+	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_child(spacer2)
+	for t in [["Copy", _map_copy], ["Paste", _map_paste], ["Download", _map_download]]:
+		_map_bar_button(row2, t[0], t[1], "")
 	_map_tool_buttons["main"].button_pressed = true
 
 	_slot_menu = PanelContainer.new()
@@ -1023,6 +1050,118 @@ func _build_map_editor() -> void:
 	box.add_child(cancel)
 
 
+func _map_bar_button(row: Control, text: String, act: Callable, tip: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): act.call(b))
+	row.add_child(b)
+	return b
+
+
+# ---------------------------------------------------------- map list
+
+## Editing: go to another map (stays in the editor).
+func _switch_map(i: int) -> void:
+	if i < 0 or i >= maps.size() or i == map_index:
+		return
+	_undo.clear()
+	_redo.clear()
+	_show_map(i)
+
+
+func _new_map() -> void:
+	var id := Campaign.new_map_id(maps)
+	var m := Campaign.blank(id, "New map", map_index + 2, str(maps[map_index].get("theme", "dream")))
+	maps.insert(map_index + 1, m)
+	Campaign.renumber(maps)
+	_switch_map(map_index + 1)
+
+
+## Twice to delete (the first click asks). The map's level files stay.
+func _delete_map(b: Button) -> void:
+	if maps.size() <= 1:
+		_flash(b, "Last map")
+		return
+	if b.text != "Sure?":
+		_flash(b, "Sure?")
+		return
+	Campaign.delete_map(maps[map_index])
+	maps.remove_at(map_index)
+	Campaign.renumber(maps)
+	_undo.clear()
+	_redo.clear()
+	b.text = "Delete map"
+	_show_map(mini(map_index, maps.size() - 1))
+
+
+func _move_map(d: int) -> void:
+	var j := map_index + d
+	if j < 0 or j >= maps.size():
+		return
+	var m = maps[map_index]
+	maps[map_index] = maps[j]
+	maps[j] = m
+	Campaign.renumber(maps)
+	map_index = j
+	_refresh_map_editor()
+	_save_progress()
+
+
+func _cycle_theme() -> void:
+	var m: Dictionary = maps[map_index]
+	var order: Array = PixelSky.PRESET_ORDER
+	m["theme"] = order[(order.find(str(m.get("theme", "dream"))) + 1) % order.size()]
+	Campaign.save_map(m)
+	sky.set_preset(str(m["theme"]))
+	_refresh_map_editor()
+
+
+# ---------------------------------------------------------- undo / redo
+
+func _map_snap() -> String:
+	return JSON.stringify(maps[map_index])
+
+
+## Call with the map as it was before a change (if it did change).
+func _map_changed(before: String) -> void:
+	if _map_snap() == before:
+		return
+	_undo.append(before)
+	if _undo.size() > 200:
+		_undo.pop_front()
+	_redo.clear()
+
+
+func _map_restore(json: String) -> void:
+	var data = JSON.parse_string(json)
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var m: Dictionary = maps[map_index]
+	m.clear()
+	m.merge(data)
+	Campaign._clean(m)
+	Campaign.save_map(m)
+	overworld.selected = -1
+	overworld.setup(m, completed, overworld.player)
+	_refresh_map_editor()
+
+
+func _map_undo() -> void:
+	if _undo.is_empty():
+		return
+	_redo.append(_map_snap())
+	_map_restore(_undo.pop_back())
+
+
+func _map_redo() -> void:
+	if _redo.is_empty():
+		return
+	_undo.append(_map_snap())
+	_map_restore(_redo.pop_back())
+
+
 ## Shows a word on a button for a moment (Copied, Pasted, ...).
 func _flash(b: Button, word: String) -> void:
 	var was := b.text
@@ -1049,6 +1188,7 @@ func _map_paste(b: Button) -> void:
 		_flash(b, "Not a map")
 		return
 	var m: Dictionary = maps[map_index]
+	var before := _map_snap()
 	m["nodes"] = data["nodes"]
 	m["roads"] = data.get("roads", [])
 	m["panels"] = data.get("panels", [])
@@ -1056,6 +1196,7 @@ func _map_paste(b: Button) -> void:
 		m["title"] = str(data["title"])
 	Campaign._clean(m)
 	Campaign.save_map(m)
+	_map_changed(before)
 	overworld.selected = -1
 	overworld.setup(m, completed, overworld.player)
 	_refresh_map_editor()
@@ -1103,7 +1244,10 @@ func _refresh_map_editor() -> void:
 	var show := map_editing and screen == Screen.MAP
 	_map_bar.visible = show
 	if show:
-		_map_title.text = str(maps[map_index].get("title", ""))
+		if not _map_title.has_focus():
+			_map_title.text = str(maps[map_index].get("title", ""))
+		_map_count.text = "Map %d / %d" % [map_index + 1, maps.size()]
+		_map_theme_button.text = "Theme: %s" % str(maps[map_index].get("theme", "dream")).capitalize()
 	if not show:
 		_slot_menu.visible = false
 
@@ -1111,6 +1255,24 @@ func _refresh_map_editor() -> void:
 func _input(event: InputEvent) -> void:
 	if not map_editing or screen != Screen.MAP or overworld == null or _pick_panel.visible:
 		return
+	var k := event as InputEventKey
+	if k and k.pressed and not k.echo and (k.ctrl_pressed or k.meta_pressed) and not _map_title.has_focus():
+		if k.keycode == KEY_Z and not k.shift_pressed:
+			_map_undo()
+			get_viewport().set_input_as_handled()
+		elif k.keycode == KEY_Y or (k.keycode == KEY_Z and k.shift_pressed):
+			_map_redo()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton:
+		var before := _map_snap()
+		_map_input(event)
+		_map_changed(before)
+	elif event is InputEventMouseMotion:
+		_map_input(event)
+
+
+func _map_input(event: InputEvent) -> void:
 	var local := overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * event.position) if event is InputEventMouse else Vector2.ZERO
 	if event is InputEventMouseMotion:
 		if event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
@@ -1127,6 +1289,16 @@ func _input(event: InputEvent) -> void:
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if not mb.pressed:
+		if _move_node != -1:
+			# Move tool: drop the level on an empty spot (its roads follow).
+			var to := overworld.slot_at(local)
+			var mm: Dictionary = maps[map_index]
+			if to.x >= 0 and Campaign.node_at(mm, to) == -1 and _move_node < mm["nodes"].size():
+				mm["nodes"][_move_node]["slot"] = [to.x, to.y]
+				Campaign.save_map(mm)
+			_move_node = -1
+			overworld.selected = -1
+			return
 		if _panel_from.x != NO_CELL:
 			# Panel tool: let go to place the rectangle dragged out.
 			var r := _panel_rect(_panel_from, overworld.cell_at(local))
@@ -1142,6 +1314,11 @@ func _input(event: InputEvent) -> void:
 	_slot_menu.visible = false
 	var slot := overworld.slot_at(local)
 	var cell := overworld.cell_at(local)
+	if _map_tool == "move":
+		_move_node = Campaign.node_at(maps[map_index], slot) if slot.x >= 0 else -1
+		overworld.selected = _move_node
+		get_viewport().set_input_as_handled()
+		return
 	if _map_tool == "panel" and overworld.PANEL_AREA.has_point(cell):
 		get_viewport().set_input_as_handled()
 		_panel_from = cell
