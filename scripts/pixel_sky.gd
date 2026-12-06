@@ -12,8 +12,8 @@ const PRESETS := {
 	"snow": {"ground": "#B9C4E4", "panel": "#E8ECF8", "you": "#5E63C1", "special": "#C18A5E"},
 	"mono": {"ground": "#0C0C0E", "panel": "#2A2A30", "you": "#BBBBBB", "special": "#C1C15E"},
 	# Solid colours: every layer the same, so the background is one flat colour.
-	"black": {"ground": "#323238", "panel": "#323238", "you": "#323238", "special": "#323238"},      # the black block
-	"teleport": {"ground": "#321652", "panel": "#321652", "you": "#321652", "special": "#321652"},   # the teleport block
+	"black": {"ground": "#323238", "panel": "#323238", "you": "#323238", "special": "#323238", "solid": true},      # the black block
+	"teleport": {"ground": "#321652", "panel": "#321652", "you": "#321652", "special": "#321652", "solid": true},   # the teleport block
 }
 const PRESET_ORDER := ["aquarium", "dream", "farewell", "summit", "forest", "snow", "mono", "black", "teleport"]
 
@@ -36,8 +36,10 @@ func set_preset(name: String) -> void:
 		return
 	preset = name
 	var p: Dictionary = PRESETS[name]
-	for key in p:
-		(material as ShaderMaterial).set_shader_parameter(key, Color(p[key]))
+	var mat := material as ShaderMaterial
+	for key in ["ground", "panel", "you", "special"]:
+		mat.set_shader_parameter(key, Color(p[key]))
+	mat.set_shader_parameter("solid", bool(p.get("solid", false)))
 
 
 ## Always cover the whole screen.
