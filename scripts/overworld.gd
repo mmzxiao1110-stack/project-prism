@@ -230,7 +230,8 @@ func _draw_grid() -> void:
 			if Campaign.node_at(map, s) != -1:
 				continue
 			var c := slot_center(s)
-			draw_texture(tile("black"), c - Vector2(6, 6) * PX)
+			# An empty spot: a small grey square.
+			draw_rect(Rect2(c - Vector2(2, 2) * PX, Vector2(4, 4) * PX), Color8(150, 150, 160, 170))
 	if hover_slot.x >= 0:
 		var c2 := slot_center(hover_slot)
 		_frame(Rect2(c2 - Vector2(7, 7) * PX, Vector2(14, 14) * PX), Color(1, 1, 1, 0.7))
@@ -295,13 +296,13 @@ func _draw_node(i: int) -> void:
 	if is_done(i):
 		look = "green"
 	elif editing:
-		look = {"main": "grey", "side": "black", "hard": "red"}.get(k, "grey")
+		look = {"main": "black", "side": "grey", "hard": "red"}.get(k, "grey")
 	elif is_open(i):
 		look = "red" if k == "hard" else "blue"
 	elif k == "main":
-		look = "grey"
+		look = "black"
 	elif k == "side":
-		look = "black" if branch_open(i) else "glass"
+		look = "grey" if branch_open(i) else "glass"
 	else:
 		look = "glass"
 	draw_texture(tile(look), c - Vector2(h, h))
