@@ -80,7 +80,7 @@ const DASH_COLOR := Color8(26, 10, 44)  # their colour: the teleport block's out
 ## The sprite for a block / item code in color_map (experimental ones too).
 static func piece_tex(code: int) -> Texture2D:
 	match code:
-		LevelState.SENSOR: return SENSOR_IDLE_TEX
+		LevelState.SENSOR, LevelState.SENSOR_AND: return SENSOR_IDLE_TEX
 		LevelState.SMALL: return SMALL_TEX
 		LevelState.TELEPORT: return TELEPORT_TEX
 		LevelState.TOGGLE: return TOGGLE_ON_TEX
@@ -714,9 +714,9 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		draw_texture_rect(BELT_OFF_TEX[0], Rect2(-size * 0.5, size), false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	if col == LevelState.SENSOR:
+	if LevelState.is_sensor(col):
 		# The ring, plus a red indicator on every side it watches (lit while
-		# its power blocks pulse).
+		# its power blocks pulse). An AND sensor's indicators are gold.
 		draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
 		var lit := false
 		for p in state.sensor_powers(i):
@@ -735,7 +735,8 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 							q = Vector2i(y, x)
 						3:
 							q = Vector2i(y, 11 - x)
-					var c: Color = SENSOR_MARK_LIT[part[1]] if lit else SENSOR_MARK[part[1]]
+					var marks: Array = (AND_MARK_LIT if lit else AND_MARK) if col == LevelState.SENSOR_AND else (SENSOR_MARK_LIT if lit else SENSOR_MARK)
+					var c: Color = marks[part[1]]
 					draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
 		return
 	var phase := float(id) * 1.7
@@ -782,6 +783,9 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 ## The sensor's indicator: a red 2 x 2 and a lighter 1 x 2, as in its sprite.
 const SENSOR_MARK := [Color8(176, 26, 36), Color8(226, 84, 88)]
 const SENSOR_MARK_LIT := [Color8(255, 56, 56), Color8(255, 160, 150)]
+## An AND sensor's indicator (gold instead of red).
+const AND_MARK := [Color8(184, 132, 24), Color8(232, 190, 80)]
+const AND_MARK_LIT := [Color8(255, 204, 40), Color8(255, 236, 150)]
 
 
 ## A null block's indicators: on each side where it's nulling something, a

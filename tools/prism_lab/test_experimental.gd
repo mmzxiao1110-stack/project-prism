@@ -324,6 +324,23 @@ func _init():
 	s = mk(["rP....", "h>.rr.", "....r.", "......"], [], Vector2i(5, 3))
 	s.interact()
 	check("chain free: the whole chain comes back", at(s, 2, 1) == 2 and at(s, 3, 1) == 2 and at(s, 3, 2) == 2, s)
+	# ---- sensors with power on two opposite sides: normal (either side) / AND (both sides)
+	var LA := lvl([".....", ".....", ".POP.", ".....", "....."], [], Vector2i(2, 0))
+	LA["players"] = [[2, 0], [4, 4]]
+	s = LevelState.from_level(LA)
+	s.auto_settle = false
+	s.try_move(D)
+	check("normal sensor, power on both sides: one watched side changes, both power blocks pulse", s.power_pulsing(s.idx(Vector2i(1, 2))) and s.power_pulsing(s.idx(Vector2i(3, 2))), s)
+	LA["blocks"][2][2] = LevelState.SENSOR_AND
+	s = LevelState.from_level(LA)
+	s.auto_settle = false
+	s.try_move(D)
+	check("AND sensor: only one watched side changes, nothing pulses", s._pulsing.is_empty(), s)
+	LA["players"] = [[1, 1], [1, 3]]
+	s = LevelState.from_level(LA)
+	s.auto_settle = false
+	s.try_move(R)
+	check("AND sensor: both watched sides change on the same move, both pulse", s.power_pulsing(s.idx(Vector2i(1, 2))) and s.power_pulsing(s.idx(Vector2i(3, 2))), s)
 	# ---- a kill block that pops a Nano goes with it
 	var LKP := lvl(["hrP..", "K....", "....."], [], Vector2i(1, 1))
 	LKP["players"] = [[1, 1], [4, 2]]
