@@ -120,6 +120,7 @@ var _linked := PackedByteArray()      # power blocks touching a sensor (off unle
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _belt_frozen := PackedByteArray() # powered belts paused by a null block
+var _belt_contact := {}               # small block id -> sensor id it's resting against (one pulse per contact)
 var _watch := {}                      # sensor id -> [cell, watched side, what it saw]
 var _passed := {}                     # cells a zooming teleport block went through this step
 ## For the board: effects from the last action or round.
@@ -234,7 +235,15 @@ func lamp_lit(i: int) -> bool:
 	var c := cell(i)
 	for d in 4:
 		var nb := c + DIRS[d]
-		if in_bounds(nb) and _coloured(idx(nb)):
+		if not in_bounds(nb):
+			continue
+		var j := idx(nb)
+		if _coloured(j):
+			return true
+		# A null block is lit whenever it's nulling anything: green or purple
+		# toggle blocks, or a belt that's on, too.
+		if color_map[i] == NULL_BLOCK and (color_map[j] == TOGGLE or belt_on(j)
+				or (floor_map[j] == FLOOR_TOGGLE and color_map[j] == EMPTY)):
 			return true
 	return false
 
@@ -762,7 +771,7 @@ func _sig(c: Vector2i) -> Array:
 	if not in_bounds(c):
 		return []
 	var i := idx(c)
-	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], player == c]
+	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], player == c, kill_live(i)]
 
 
 ## Starts an action or a piston round: remembers what every sensor sees.
@@ -877,6 +886,17 @@ func _null_toggle_chains() -> Dictionary:
 ## their direction. Nothing gets pushed: a rider only moves into a free cell
 ## (or one a rider ahead just left).
 func _run_belts() -> void:
+	# A contact ends once that small block no longer touches that sensor.
+	for rid in _belt_contact.keys():
+		var at := id_map.find(rid)
+		var still := false
+		if at != -1:
+			for dd in 4:
+				var nb := cell(at) + DIRS[dd]
+				if in_bounds(nb) and id_map[idx(nb)] == _belt_contact[rid]:
+					still = true
+		if not still:
+			_belt_contact.erase(rid)
 	var riders: Array[int] = []
 	var any := false
 	for i in floor_map.size():
@@ -912,8 +932,23 @@ func _run_belts() -> void:
 				anim_stage["player"] = _stage
 			else:
 				if occupied(t):
+					if hold_map[i] != EMPTY and color_map[t] == KILL:
+						# A junction on a belt pushes a kill block (and the row
+						# ahead of it, like you would) and follows.
+						var group := _push_group(t, d, false)
+						if not group.is_empty():
+							_move_group(group, d)
+							if not occupied(t):
+								_move_piece(i, t)
+								moved[i] = true
+								progress = true
+						continue
+					if color_map[i] == SMALL and _small_hits(i, t, d):
+						moved[i] = true
+						progress = true
 					continue
 				_move_piece(i, t)
+				_belt_contact.erase(id_map[t])
 			moved[i] = true
 			progress = true
 	# Riders still stuck may be waiting on each other round a loop: a ring of
@@ -946,6 +981,37 @@ func _run_belts() -> void:
 			_turn_ring(ring)
 			for r in ring:
 				moved[r] = true
+
+
+## A small (white) block a belt carries into something:
+## - a kill block: both are destroyed;
+## - a teleport block: it's pushed (and zooms), the small block follows;
+## - a sensor: its power blocks pulse, once per contact (it stays put).
+## Returns true if the small block moved or was destroyed.
+func _small_hits(i: int, t: int, d: int) -> bool:
+	var c := color_map[t]
+	if c == KILL:
+		_burn(t)
+		_burn(i)
+		return true
+	if c == TELEPORT:
+		var beyond := cell(t) + DIRS[d]
+		if in_bounds(beyond) and not occupied(idx(beyond)) and not is_z_floor(idx(beyond)) and beyond != player:
+			var b := idx(beyond)
+			_move_piece(t, b)
+			_zoom(b, d)
+			_move_piece(i, t)
+			return true
+		return false
+	if c == SENSOR:
+		var rid := id_map[i]
+		if _belt_contact.get(rid, EMPTY) != id_map[t]:
+			_belt_contact[rid] = id_map[t]
+			for p in sensor_powers(t):
+				if id_map[p] != EMPTY:
+					_pulsing[id_map[p]] = true
+		return false
+	return false
 
 
 ## Moves every rider in `ring` (cells, each heading into the next) one step
@@ -1797,6 +1863,7 @@ func snapshot() -> Dictionary:
 		"floor": floor_map.duplicate(),
 		"floor_id": floor_id.duplicate(),
 		"pulsing": _pulsing.duplicate(),
+		"contact": _belt_contact.duplicate(),
 	}
 
 
@@ -1819,6 +1886,7 @@ func restore(snap: Dictionary) -> void:
 	floor_map = snap.get("floor", _filled(color_map.size())).duplicate()
 	floor_id = snap.get("floor_id", _filled(color_map.size())).duplicate()
 	_pulsing = snap.get("pulsing", {}).duplicate()
+	_belt_contact = snap.get("contact", {}).duplicate()
 	burned_cells.clear()
 	zoom_trails.clear()
 	chain_cells = []
