@@ -312,6 +312,12 @@ func _init():
 	check("a small block pushes green, and green brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == LevelState.TOGGLE and at(s, 1, 4) == 1, s)
 	s = mk(["hrP..", "v....", "r....", "rG...", ".....", "....."], [], Vector2i(4, 5))
 	check("(without a small block, a piston still pushes the sticky cluster)", at(s, 0, 4) == 1 and at(s, 1, 4) == LevelState.TOGGLE, s)
+	# ---- a kill block that pops a Nano goes with it
+	var LKP := lvl(["hrP..", "K....", "....."], [], Vector2i(1, 1))
+	LKP["players"] = [[1, 1], [4, 2]]
+	s = LevelState.from_level(LKP)
+	s.try_move(Vector2i.LEFT)
+	check("a Nano pops on a live kill block, and the kill block is gone", s.players.size() == 1 and at(s, 0, 1) == -1, s)
 	# ---- pieces two pistons act on at once aren't sticky
 	s = mk(["..hrP.", "..v...", ".bbb..", ".^.^..", ".h.h..", ".r.r..", ".P.P.."], [], Vector2i(5, 6))
 	check("contested blue row splits: middle down, sides up", at(s, 2, 3) == 2 and at(s, 1, 1) == 2 and at(s, 3, 1) == 2 and at(s, 2, 2) == -1, s)
