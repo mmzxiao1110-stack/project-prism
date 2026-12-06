@@ -914,6 +914,14 @@ var _slot_menu: PanelContainer
 var _slot_target := -1        # node the slot menu is for
 var _pick_panel: Control
 var _pick_list: VBoxContainer
+const NO_CELL := -99999
+var _panel_from := Vector2i(NO_CELL, NO_CELL)   # Panel tool: where the drag started
+
+
+## The panel between two grid squares (both included), kept to where panels may go.
+func _panel_rect(a: Vector2i, b: Vector2i) -> Rect2i:
+	var r := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	return r.intersection(Overworld.PANEL_AREA)
 
 
 func _build_map_editor() -> void:
@@ -936,7 +944,7 @@ func _build_map_editor() -> void:
 	row.add_child(_map_title)
 	var group := ButtonGroup.new()
 	for t in [["main", "Main"], ["side", "Side"], ["hard", "Hard"], ["start", "Start"], ["end", "End"],
-			["solid", "Solid road"], ["dotted", "Dotted road"], ["erase", "Erase"]]:
+			["solid", "Solid road"], ["dotted", "Dotted road"], ["panel", "Panel"], ["erase", "Erase"]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -1022,18 +1030,45 @@ func _refresh_map_editor() -> void:
 func _input(event: InputEvent) -> void:
 	if not map_editing or screen != Screen.MAP or overworld == null or _pick_panel.visible:
 		return
+	var local := overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * event.position) if event is InputEventMouse else Vector2.ZERO
 	if event is InputEventMouseMotion:
-		overworld.hover_slot = overworld.slot_at(overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * event.position))
+		overworld.hover_slot = overworld.slot_at(local)
+		if _panel_from.x != NO_CELL:
+			overworld.panel_drag = _panel_rect(_panel_from, overworld.cell_at(local))
 		return
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not mb.pressed:
+		if _panel_from.x != NO_CELL:
+			# Panel tool: let go to place the rectangle dragged out.
+			var r := _panel_rect(_panel_from, overworld.cell_at(local))
+			_panel_from = Vector2i(NO_CELL, NO_CELL)
+			overworld.panel_drag = Rect2i()
+			maps[map_index]["panels"].append([r.position.x, r.position.y, r.size.x, r.size.y])
+			Campaign.save_map(maps[map_index])
 		return
 	if _slot_menu.visible and _slot_menu.get_global_rect().has_point(mb.position):
 		return
 	if _map_bar.get_global_rect().has_point(mb.position):
 		return
 	_slot_menu.visible = false
-	var slot := overworld.slot_at(overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * mb.position))
+	var slot := overworld.slot_at(local)
+	var cell := overworld.cell_at(local)
+	if _map_tool == "panel" and overworld.PANEL_AREA.has_point(cell):
+		get_viewport().set_input_as_handled()
+		_panel_from = cell
+		overworld.panel_drag = _panel_rect(cell, cell)
+		return
+	if _map_tool == "erase" and (slot.x < 0 or Campaign.node_at(maps[map_index], slot) == -1):
+		# Erase a panel: the last one placed under the click.
+		var panels: Array = maps[map_index]["panels"]
+		for k in range(panels.size() - 1, -1, -1):
+			if Rect2i(panels[k][0], panels[k][1], panels[k][2], panels[k][3]).has_point(cell):
+				panels.remove_at(k)
+				Campaign.save_map(maps[map_index])
+				get_viewport().set_input_as_handled()
+				return
 	if slot.x < 0:
 		return
 	get_viewport().set_input_as_handled()

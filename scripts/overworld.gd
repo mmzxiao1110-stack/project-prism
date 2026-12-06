@@ -241,67 +241,40 @@ func _draw() -> void:
 		_draw_cat()
 
 
-## Panels: see-through rounded rectangles placed at random (the same for
-## a map until its layout changes) in the empty space around the levels,
-## mostly near the middle, some running off the grid. They never cover a
-## level or a road, and keep 2 art pixels clear of them and of each other.
+## Panels: see-through rounded rectangles you place in the map editor
+## (Panel tool: drag out a rectangle), behind the levels and roads. Stored in
+## the map as "panels": [[x, y, w, h], ...] in grid squares; they can run off
+## the grid.
 const PANEL_INSET := 2
-const PANEL_RADIUS := 10
+const PANEL_RADIUS := 14
 const PANEL_FILL := Color(0.05, 0.07, 0.12, 0.24)
 const PANEL_RIM := Color(0.62, 0.72, 0.88, 0.34)
-const PANEL_AREA := Rect2i(-6, -1, GRID + 12, GRID + 2)   # in grid squares
+const PANEL_AREA := Rect2i(-9, -1, GRID + 18, GRID + 2)   # where panels may go, in grid squares
+var panel_drag := Rect2i()     # editing: the panel being dragged out (none if empty)
 var _panels: Texture2D
 var _panels_key := ""
 
 
+## The grid square under a point (any square, on the grid or off it).
+func cell_at(local: Vector2) -> Vector2i:
+	return Vector2i((local / CELL).floor())
+
+
+func panel_rects() -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	for p in map.get("panels", []):
+		out.append(Rect2i(int(p[0]), int(p[1]), int(p[2]), int(p[3])))
+	return out
+
+
 func _panels_tex() -> Texture2D:
-	# Squares taken by a level, or by a road between two levels.
-	var wall := {}
-	for i in nodes().size():
-		wall[slot_of(i) * 2] = true
-	for r in map.get("roads", []):
-		var a := Campaign.node_index(map, r["a"])
-		var b := Campaign.node_index(map, r["b"])
-		if a < 0 or b < 0 or kind(a) == "hard" or kind(b) == "hard":
-			continue
-		var p := slot_of(a) * 2
-		var q := slot_of(b) * 2
-		var at := p
-		for target in [Vector2i(q.x, p.y), q]:
-			while at != target:
-				at += (target - at).sign()
-				wall[at] = true
-	var cells := wall.keys()
-	cells.sort()
-	var key := str(map.get("id", "")) + str(cells)
+	var rects := panel_rects()
+	if panel_drag.has_area():
+		rects.append(panel_drag)
+	var key := str(rects)
 	if _panels and key == _panels_key:
 		return _panels
 	_panels_key = key
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(key)
-	var taken := wall.duplicate()
-	var rects: Array[Rect2i] = []
-	var mid := Vector2(GRID, GRID) / 2.0
-	# Big ones first, then smaller ones fill what's left.
-	for size_try in range(6, 1, -1):
-		for attempt in 120:
-			var w := rng.randi_range(2, size_try)
-			var h := rng.randi_range(2, size_try)
-			var c := Vector2(rng.randfn(mid.x, 7.0), rng.randfn(mid.y, 6.0))
-			var r := Rect2i(Vector2i(roundi(c.x - w / 2.0), roundi(c.y - h / 2.0)), Vector2i(w, h))
-			if not PANEL_AREA.encloses(r):
-				continue
-			var free := true
-			for y in range(r.position.y, r.end.y):
-				for x in range(r.position.x, r.end.x):
-					if taken.has(Vector2i(x, y)):
-						free = false
-			if not free:
-				continue
-			for y in range(r.position.y, r.end.y):
-				for x in range(r.position.x, r.end.x):
-					taken[Vector2i(x, y)] = true
-			rects.append(r)
 	var size := PANEL_AREA.size * 12
 	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	for r in rects:
@@ -312,10 +285,13 @@ func _panels_tex() -> Texture2D:
 		var rad := mini(PANEL_RADIUS, mini(w, h) / 2)
 		for y in h:
 			for x in w:
+				var px := Vector2i(x0 + x, y0 + y)
+				if px.x < 0 or px.y < 0 or px.x >= size.x or px.y >= size.y:
+					continue
 				if _in_round_rect(x, y, w, h, rad):
 					var rim := not (_in_round_rect(x - 1, y, w, h, rad) and _in_round_rect(x + 1, y, w, h, rad)
 						and _in_round_rect(x, y - 1, w, h, rad) and _in_round_rect(x, y + 1, w, h, rad))
-					img.set_pixel(x0 + x, y0 + y, PANEL_RIM if rim else PANEL_FILL)
+					img.set_pixelv(px, PANEL_RIM if rim else PANEL_FILL)
 	img.resize(size.x * PX, size.y * PX, Image.INTERPOLATE_NEAREST)
 	_panels = ImageTexture.create_from_image(img)
 	return _panels

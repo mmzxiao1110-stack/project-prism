@@ -11,7 +11,8 @@ extends RefCounted
 ##       {"id": "n3", "kind": "hard", "slot": [1, 2], "file": "..."},
 ##       {"id": "end", "kind": "end", "slot": [10, 5]}
 ##     ],
-##     "roads": [{"a": "start", "b": "n1", "style": "solid"}, ...]
+##     "roads": [{"a": "start", "b": "n1", "style": "solid"}, ...],
+##     "panels": [[x, y, w, h], ...]   (see-through backdrop panels, in grid squares)
 ##   }
 ##
 ## The layout is a 22 x 22 grid with a level spot on every other square:
@@ -71,6 +72,10 @@ static func _clean(m: Dictionary) -> void:
 	for r in m.get("roads", []):
 		roads.append({"a": str(r["a"]), "b": str(r["b"]), "style": "dotted" if str(r.get("style", "solid")) == "dotted" else "solid"})
 	m["roads"] = roads
+	var panels := []
+	for p in m.get("panels", []):
+		panels.append([int(p[0]), int(p[1]), int(p[2]), int(p[3])])
+	m["panels"] = panels
 
 
 static func save_map(m: Dictionary) -> void:
