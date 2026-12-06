@@ -202,9 +202,9 @@ func _draw() -> void:
 			continue  # a hard level's link is a jump, not a road
 		var lit := is_open(a) and is_open(b)
 		_draw_road(slot_center(slot_of(a)), slot_center(slot_of(b)), str(r["style"]) == "dotted" or hard,
-			(Color8(200, 120, 255, 150) if hard else (ROAD if lit else ROAD_DIM)), _half(a), _half(b))
+			(Color8(200, 120, 255, 150) if hard else (ROAD if lit else ROAD_DIM)), 6 * PX, 6 * PX)
 	if editing and selected >= 0 and selected < nodes().size() and hover_slot.x >= 0:
-		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, _half(selected), 0)
+		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, 6 * PX, 6 * PX)
 	for i in nodes().size():
 		_draw_node(i)
 	if editing and selected >= 0 and selected < nodes().size():
@@ -249,18 +249,22 @@ func _draw_road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: int, t
 	if p.x != q.x and p.y != q.y:
 		var corner := Vector2(q.x, p.y)
 		_draw_road(p, corner, dotted, col, trim_a, -PX)
-		_draw_road(corner, q, dotted, col, -PX, trim_b)
+		_draw_road(corner, q, dotted, col, -PX, trim_b)  # the corner square overlaps
 		return
 	var length := roundi(p.distance_to(q))
 	if length <= 0:
 		return
 	var dir := ((q - p) / float(length)).round()
 	var w := 2 * PX
-	var start := trim_a + 2 * PX
-	var stop := length - trim_b - 2 * PX
+	# From the edge of one box to the edge of the next: the road fills the
+	# gap between them.
+	var start := trim_a
+	var stop := length - trim_b
 	if dotted:
-		# 2 x 2 art-pixel dots, one every 6 art pixels.
-		var s := start
+		# 2 x 2 art-pixel dots, one every 6 art pixels, centred in the gap.
+		var n := (stop - start - w) / (6 * PX) + 1
+		var s := start + (stop - start - ((n - 1) * 6 * PX + w)) / 2
+		s = s / PX * PX
 		while s + w <= stop:
 			_seg(p, dir, s, s + w, w, col)
 			s += 6 * PX
