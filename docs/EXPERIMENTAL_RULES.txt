@@ -144,8 +144,10 @@ G2  ON (green): a real block, like red / blue: pushable, sticks to green,
     grey and a piston's front face, burns on a live kill block.
 G3  OFF (purple): a Z-block (Z1). It never moves. Only the player, items
     and junctions can be on it; everything else treats it as a wall.
-G4  An off toggle block with anything on it (including you) can't turn on:
-    it stays off until the cell is free on an E press.
+G4  Anything on a purple tile (you, another character, an item, a junction)
+    keeps that tile AND every purple tile joined to it (up, down, left,
+    right) from turning green. Green that turns purple next to a held chain
+    joins it and is held from then on too.
 G5  Power blocks don't power it and junctions don't hold it. A null block
     touching a chain of green blocks (or a chain of purple ones) stops that
     whole chain switching on E.
