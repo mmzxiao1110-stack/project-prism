@@ -21,7 +21,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | Esc | Menu |
 
 ### The campaign
-Every level has **one Prism**, **exactly one solution** (the order of independent moves doesn't count as a different solution; walking never does) and **every piece is essential**: remove any one piece and the level can't be solved, gets a second solution, or is solved differently. All of this is checked by the solver (see *Prism Lab*). Puzzles only use two colours, red and blue.
+Every level has **one Prism**, **exactly one solution** (the order of independent moves doesn't count as a different solution; walking never does) and **every piece is essential**: remove any one piece and the level can't be solved, gets a second solution, or is solved differently.  Puzzles only use two colours, red and blue.
 
 Maps and their layouts live in `levels/campaign/maps.json`, made with the **map creator** (below). The old generated levels were removed; their JSON is kept in `levels/saved-levels.txt`.
 
@@ -122,7 +122,7 @@ Levels are JSON. The board is stored as two number matrices, one for blocks and 
 ```json
 {
 	"name": "My level", "width": 16, "height": 10, "colors": 3,
-	"player": [8, 5],
+	"players": [[8, 5], [3, 2]],
 	"goal": [1, 2, 3],
 	"blocks": [[ -1,  0,  2, ...], ...],
 	"holds":  [[ -1, -1, 100, ...], ...],
@@ -136,46 +136,8 @@ Newer pieces: blocks `11` sensor, `12` small block, `13` teleport, `15` green to
 
 They're saved in Godot's user folder (`user://levels`). The Open dialog shows the full path.
 
-## Prism Lab (simulations)
-`tools/prism_lab/` is a fast C++ copy of the game rules for designing puzzles:
-
-```bash
-g++ -O2 -std=c++17 -o prism_lab tools/prism_lab/prism_lab.cpp
-```
-
-```bash
-./prism_lab solve levels/some-level.json
-```
-
-```bash
-./prism_lab generate out.json 1 600 10 10 3
-```
-
-```bash
-./prism_lab improve out.json better.json 2 600 1500000
-```
-
-- **solve** finds the optimal solution: the fewest pushes and colour shifts. It prints the keys to press, how many separate decisions the solution needs, and how many board positions it searched.
-- **generate** runs a simulated-annealing search that builds random levels with walls (OFF holds braced by OFF blocks on every side, so they can't move). It solves each candidate, mutates the hardest, and keeps going for the given number of seconds. Arguments: output file, seed, seconds, width, height, colours. Difficulty is scored mainly by decisions: one long push of the same block counts once. Using colour shifts and pushing holds earns a bonus.
-
-  Every candidate also gets a **necessity test**: each piece is removed in turn and the level re-solved. If the puzzle is still solvable and no shorter without a piece, that piece is useless and costs heavy score. A final pass strips any that remain, so every piece in a generated puzzle is needed.
-- **improve** keeps refining an existing level the same way.
-
-**Logic gates.** The AND, OR and NAND gate levels were removed with the other generated levels; their JSON is in `levels/saved-levels.txt`.
-
-**Pre-simulation check.** `tools/prism_lab/bench_rules.gd` times the game rules on a folder of random levels and records the whole board after every step. Run it before and after changing `level_state.gd`; the two recordings must be identical, so a speed-up can't change any rule.
-
-Two checks keep the lab honest:
-- **`tools/prism_lab/fuzz_parity.sh <godot>`** plays random keys on random levels in both the lab and the real game, and compares every board.
-- **`godot --headless --path . --script res://tools/prism_lab/verify_solutions.gd`** replays the stored solution of every puzzle in `levels/` through the real game.
-
-### Level design tools
-- `tools/prism_lab/solver.gd` (`LevelSolver`): breadth-first solver on the real rules. Walking is free; a move is a push or an E press (from any cell the player can reach, since where they stand can matter: written `E@x,y`); pistons tick until they settle, and the level is won once the player can walk onto the prism. Reports the shortest length, how many different end boards the shortest solutions have (`ends`, 1 = unique), and which pieces are essential.
-- `tools/prism_lab/check_ascii.gd`: solve and check levels drawn as text (legend in the file); saves the ones that pass as JSON.
-- `tools/prism_lab/polish.gd`: takes a hand-made idea and rearranges its pieces until it has one solution with every piece essential.
-- `tools/prism_lab/prism_sim.cpp`: a fast C++ copy of all the puzzle rules (blocks, holds, power and null blocks, black blocks, pistons) with the reach-the-prism goal. `solve < level.txt` solves a level; `back KIND SEED SECONDS MIN_LEN MAX_PIECES [WMIN WMAX HMIN HMAX [CAP]]` generates levels backwards: it starts with the player on the prism, walks time back with pulls (a push of a block undone) and E presses, keeping each step only if the level is still solvable, then reshapes the pieces until the level has one solution, a long one, and every piece is essential (black-block borders are allowed). `prism_parity.gd` checks it agrees with the real rules.
-- `tools/prism_lab/prism_art.py`: draws the prism sprite sheets.
-- `tools/prism_lab/verify_campaign.gd`: replays every campaign solution the way the game runs and checks each level is won (and not won at the start).
+## Tools
+`tools/prism_lab/` keeps a few small scripts: the experimental rule tests (`test_experimental.gd`), solution replay and checks (`replay.gd`, `verify_solutions.gd`), and benchmarks. The solver, the C++ simulator and the level generator were removed.
 
 ## Code
 - `scripts/game.gd`: the game (main scene): main menu, settings, community levels, maps and levels.

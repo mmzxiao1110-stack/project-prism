@@ -342,7 +342,7 @@ func _rotate_selection(clockwise: bool) -> void:
 	var region := _extract_region(level, r)
 	var turn: Array = ROT_CW if clockwise else ROT_CCW
 	var out := {"w": h, "h": w, "blocks": LevelData.matrix(h, w, -1), "holds": LevelData.matrix(h, w, -1),
-		"pistons": LevelData.matrix(h, w, -1), "floor": LevelData.matrix(h, w, -1), "player": Vector2i(-1, -1)}
+		"pistons": LevelData.matrix(h, w, -1), "floor": LevelData.matrix(h, w, -1), "players": []}
 	for y in h:
 		for x in w:
 			var nx := (h - 1 - y) if clockwise else y
@@ -353,9 +353,8 @@ func _rotate_selection(clockwise: bool) -> void:
 			out["pistons"][ny][nx] = turn[pv] if pv != -1 else -1
 			var fv: int = region["floor"][y][x]
 			out["floor"][ny][nx] = turn[fv] if fv >= 0 and fv < 4 else fv
-	var pl: Vector2i = region["player"]
-	if pl.x >= 0:
-		out["player"] = Vector2i((h - 1 - pl.y) if clockwise else pl.y, pl.x if clockwise else (w - 1 - pl.x))
+	for pl in region["players"]:
+		out["players"].append(Vector2i((h - 1 - pl.y) if clockwise else pl.y, pl.x if clockwise else (w - 1 - pl.x)))
 	var before := LevelData.copy(level)
 	var pos := r.position
 	var size := Vector2i(h, w)
@@ -422,6 +421,14 @@ func _rect_from_cells(a: Vector2i, b: Vector2i) -> Rect2i:
 	return Rect2i(tl, br - tl + Vector2i.ONE)
 
 
+## The level's characters as a plain list, made the only form ("players").
+func _players(lvl: Dictionary) -> Array:
+	var ps := LevelData.players_of(lvl)
+	lvl["players"] = ps
+	lvl.erase("player")
+	return ps
+
+
 func _ensure_pistons(lvl: Dictionary) -> Array:
 	if not lvl.has("pistons"):
 		lvl["pistons"] = LevelData.matrix(int(lvl["width"]), int(lvl["height"]), -1)
@@ -443,10 +450,10 @@ func _extract_region(src: Dictionary, rect: Rect2i) -> Dictionary:
 			holds[dy][dx] = src["holds"][sy][sx]
 			pistons[dy][dx] = src_pistons[sy][sx]
 			floors[dy][dx] = src_floor[sy][sx]
-	var pl := Vector2i(-1, -1)
-	var p: Array = src["player"]
-	if int(p[0]) >= 0 and int(p[1]) >= 0 and rect.has_point(Vector2i(int(p[0]), int(p[1]))):
-		pl = Vector2i(int(p[0]), int(p[1])) - rect.position
+	var pl := []
+	for p in _players(src):
+		if rect.has_point(Vector2i(int(p[0]), int(p[1]))):
+			pl.append(Vector2i(int(p[0]), int(p[1])) - rect.position)
 	return {
 		"w": rect.size.x,
 		"h": rect.size.y,
@@ -454,7 +461,7 @@ func _extract_region(src: Dictionary, rect: Rect2i) -> Dictionary:
 		"holds": holds,
 		"pistons": pistons,
 		"floor": floors,
-		"player": pl,
+		"players": pl,
 	}
 
 
@@ -471,9 +478,7 @@ func _clear_region(dst: Dictionary, rect: Rect2i) -> void:
 			dst["holds"][y][x] = -1
 			dst_pistons[y][x] = -1
 			dst_floor[y][x] = -1
-	var p: Array = dst["player"]
-	if int(p[0]) >= 0 and int(p[1]) >= 0 and rect.has_point(Vector2i(int(p[0]), int(p[1]))):
-		dst["player"] = [-1, -1]
+	dst["players"] = _players(dst).filter(func(p): return not rect.has_point(Vector2i(int(p[0]), int(p[1]))))
 
 
 func _stamp_region(dst: Dictionary, region: Dictionary, origin: Vector2i) -> void:
@@ -491,17 +496,17 @@ func _stamp_region(dst: Dictionary, region: Dictionary, origin: Vector2i) -> voi
 			dst["holds"][y][x] = region["holds"][dy][dx]
 			dst_pistons[y][x] = region["pistons"][dy][dx]
 			dst_floor[y][x] = region.get("floor", [])[dy][dx] if region.has("floor") else -1
-			if int(dst["player"][0]) == x and int(dst["player"][1]) == y:
-				dst["player"] = [-1, -1]
-	var pl: Vector2i = region["player"]
-	if pl.x >= 0 and pl.y >= 0:
-		var px := origin.x + pl.x
-		var py := origin.y + pl.y
+	var rect := Rect2i(origin, Vector2i(int(region["w"]), int(region["h"])))
+	var ps: Array = _players(dst).filter(func(p): return not rect.has_point(Vector2i(int(p[0]), int(p[1]))))
+	for pl in region.get("players", []):
+		var px: int = origin.x + pl.x
+		var py: int = origin.y + pl.y
 		if px >= 0 and py >= 0 and px < w and py < h:
-			dst["player"] = [px, py]
+			ps.append([px, py])
 			dst["blocks"][py][px] = -1
 			dst["holds"][py][px] = -1
 			dst_pistons[py][px] = -1
+	dst["players"] = ps
 
 
 func copy_selection() -> void:
@@ -690,7 +695,7 @@ func _reach(w: Vector2i) -> bool:
 ## drags don't leave gaps.
 func _paint_to(c: Vector2i) -> void:
 	var cells: Array[Vector2i] = [c]
-	if _stroke_has_last and tools[tool_index]["kind"] != "player":
+	if _stroke_has_last:
 		cells = _line(_stroke_last, c)
 	var changed := false
 	for cell in cells:
@@ -726,14 +731,19 @@ func _apply_tool(world: Vector2i) -> bool:
 		level["pistons"] = LevelData.matrix(int(level["width"]), int(level["height"]), -1)
 	var pistons: Array = level["pistons"]
 	var floors: Array = LevelData.floor_of(level)
-	var is_player: bool = int(level["player"][0]) == c.x and int(level["player"][1]) == c.y
+	var ps := _players(level)
+	var is_player := false
+	for p in ps:
+		if int(p[0]) == c.x and int(p[1]) == c.y:
+			is_player = true
 	var t := tools[tool_index]
 	var kind: String = "erase" if _stroke_erase else t["kind"]
 	var on_z_floor := int(floors[c.y][c.x]) != -1   # a belt or an off toggle block
 	match kind:
 		"erase":
-			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1 and floors[c.y][c.x] == -1:
+			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1 and floors[c.y][c.x] == -1 and not is_player:
 				return false
+			level["players"] = ps.filter(func(p): return not (int(p[0]) == c.x and int(p[1]) == c.y))
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
@@ -750,9 +760,10 @@ func _apply_tool(world: Vector2i) -> bool:
 				blocks[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
 		"player":
+			# Characters are placed like blocks: as many as you like.
 			if is_player:
 				return false
-			level["player"] = [c.x, c.y]
+			ps.append([c.x, c.y])
 			blocks[c.y][c.x] = -1
 			holds[c.y][c.x] = -1
 			pistons[c.y][c.x] = -1
@@ -998,7 +1009,7 @@ func _set_mode(m: int) -> void:
 	board.edit_mode = not playing
 	board.hover_cell = Vector2i(-1, -1)
 	if playing:
-		play_state = LevelState.from_level(level, false)
+		play_state = LevelState.from_level(LevelData.for_play(level), false)
 		play_state.auto_settle = false
 		_piston_clock = 0.0
 		play_undo.clear()
@@ -1035,8 +1046,11 @@ func _log_input(key: String) -> void:
 func _play_move(dir: Vector2i) -> void:
 	var snap := play_state.snapshot()
 	var m0 := Sfx.measure(play_state)
-	var ahead := play_state.player + dir
-	var pushing := play_state.in_bounds(ahead) and play_state.occupied(play_state.idx(ahead))
+	var pushing := false
+	for c in play_state.players:
+		var ahead: Vector2i = c + dir
+		if play_state.in_bounds(ahead) and play_state.occupied(play_state.idx(ahead)):
+			pushing = true
 	if play_state.try_move(dir):
 		Sfx.after_action("push" if pushing else "walk", m0, play_state)
 		play_undo.append(snap)
@@ -1116,7 +1130,7 @@ func _autoplay_tick(delta: float) -> void:
 	elif tok.contains("@"):
 		var xy := tok.substr(tok.find("@") + 1).split(",")
 		var at := Vector2i(int(xy[0]), int(xy[1]))
-		if play_state.player != at:
+		if not play_state.players.is_empty() and play_state.players[0] != at:
 			var step := _walk_step(at)
 			if step == Vector2i.ZERO:
 				_autoplay_wait = PISTON_TICK  # blocked for now (pistons moving): try again soon
@@ -1148,8 +1162,11 @@ func _finish_autoplay_walk() -> void:
 ## counts as walkable), or ZERO if it can't be reached.
 func _walk_step(to: Vector2i) -> Vector2i:
 	var s := play_state
-	var prev := {s.player: s.player}
-	var q: Array[Vector2i] = [s.player]
+	if s.players.is_empty():
+		return Vector2i.ZERO
+	var me: Vector2i = s.players[0]   # walk-to steps follow the first character
+	var prev := {me: me}
+	var q: Array[Vector2i] = [me]
 	while not q.is_empty():
 		var c: Vector2i = q.pop_front()
 		if c == to:
@@ -1163,9 +1180,9 @@ func _walk_step(to: Vector2i) -> Vector2i:
 	if not prev.has(to):
 		return Vector2i.ZERO
 	var c2 := to
-	while prev[c2] != s.player:
+	while prev[c2] != me:
 		c2 = prev[c2]
-	return c2 - s.player
+	return c2 - me
 
 
 func _autoplay_step(k: String) -> void:
@@ -1194,7 +1211,7 @@ func play_restart() -> void:
 	_log_undo.append(play_log.duplicate())
 	play_log.clear()
 	_ticks_since = 0
-	play_state.restore(LevelState.from_level(level, false).snapshot())
+	play_state.restore(LevelState.from_level(LevelData.for_play(level), false).snapshot())
 	Sfx.play("41-top-out")
 	Sfx.reset()
 	won = false
@@ -2400,7 +2417,7 @@ func show_keys() -> void:
 		grid.add_theme_constant_override("h_separation", 24)
 		grid.add_theme_constant_override("v_separation", 6)
 		col.add_child(grid)
-		var keys := [["P", "player"], ["O", "prism"], ["1 – 3", "grey, red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
+		var keys := [["P", "player (place as many as you like: one input moves them all)"], ["O", "prism"], ["2 – 3", "red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
 			["H", "wild junction"], ["N", "power block"], ["M", "null block"], ["B", "black block"], ["K", "kill block"],
 			["I", "piston"], ["S", "select"], ["X", "eraser"], ["Q / E", "rotate"], ["Ctrl+C / V", "copy / paste"],
 			["Ctrl+Z / Y", "undo / redo"], ["Ctrl+S", "save"], ["Wheel", "zoom"], ["Middle-drag", "pan"], ["F", "fit"],

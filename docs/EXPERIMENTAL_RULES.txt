@@ -98,7 +98,7 @@ B6b Loops keep turning: a ring of 3 or more riders, each heading into the
     Two riders heading straight into each other just block.
 B7  Carried into things: the player carried onto the prism wins, onto a
     live kill block pops.
-B8  Walking on an ON belt in its direction moves you 2 cells per key press.
+B8  (Gone: walking along a belt no longer gives a double step.)
 B9  You can't walk against an ON belt: not while standing on it, not
     stepping onto it. One-way path.
 B10 (Only the player is one-way; items can be pushed against a belt.)
@@ -161,6 +161,24 @@ N2  Indicators: on each side where a null block is
     blue, green, purple (a toggle block that's off) or metal (a belt that's
     on). Up to all 4 sides at once. Null blocks are never sticky. A null
     block lights up whenever it's nulling anything.
+
+
+CHARACTERS
+------------------------------------------------------------------------
+C1  A level can have any number of characters (identical cats). Place them
+    with the Player tool like blocks (paint, drag, select, copy, rotate).
+C2  One input moves them all at the same time, each on its own: a blocked
+    character stays put while the others move. A line of them walks like
+    cars following each other. One can't walk into another (it's blocked).
+C3  Pistons shove characters, a whole line of them at once.
+C4  Each character pops on its own (on a live kill block); the rest carry on.
+    Once every character has popped, only undo or restart are left.
+C5  Any one character on the prism wins.
+C6  Sensors see every character: one stepping off as another steps on (two
+    different cells) is two changes.
+C7  Free roam levels are played as a fixed board: the smallest rectangle
+    holding everything placed. Its edges are walls, and it fills the screen.
+C8  Files: "players": [[x, y], ...]. Older files with "player": [x, y] load.
 
 
 EDITOR CATEGORIES

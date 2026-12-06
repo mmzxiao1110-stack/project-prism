@@ -187,7 +187,7 @@ func _show_level(node: Dictionary) -> void:
 	_close_menu()
 	_clear_world()
 	level_node = node
-	level_data = LevelData.load_file(str(node["file"]))
+	level_data = LevelData.for_play(LevelData.load_file(str(node["file"])))
 	Sfx.reset()
 	state = LevelState.from_level(level_data, false)
 	state.auto_settle = false
@@ -376,11 +376,14 @@ func _map_key(k: InputEventKey) -> void:
 
 
 func _step(d: Vector2i) -> void:
-	var ahead := state.player + d
-	var pushing := state.in_bounds(ahead) and state.occupied(state.idx(ahead))
-	var snap_player := state.player
+	var pushing := false
+	for c in state.players:
+		var ahead: Vector2i = c + d
+		if state.in_bounds(ahead) and state.occupied(state.idx(ahead)):
+			pushing = true
+	var before := state.players.duplicate()
 	_act(func(): return state.try_move(d), "push" if pushing else "walk")
-	if state.player == snap_player:
+	if state.players == before:
 		Sfx.play("04-rotate-180")
 
 

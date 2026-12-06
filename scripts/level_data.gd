@@ -7,7 +7,9 @@ extends RefCounted
 ##   {
 ##     "name": "My level", "width": 16, "height": 10,
 ##     "colors": 3,              # colours in the cycle (1..6), not counting OFF
-##     "player": [8, 5],         # start cell, [-1, -1] if not placed
+##     "players": [[8, 5], [3, 2]],  # every character's start cell (any number; one
+##                                   # input moves them all). Older files have
+##                                   # "player": [x, y] (one character) and still load.
 ##     "goal": [1, 2, 3],        # the chain to build (colour numbers)
 ##     "blocks": [[-1, 0, 2, ...], ...],   # block colour per cell
 ##     "holds":  [[-1, -1, 100, ...], ...] # hold colour per cell (100 = wild)
@@ -46,13 +48,43 @@ static func create(w := 16, h := 10, colors := 2) -> Dictionary:
 		"width": w,
 		"height": h,
 		"colors": colors,
-		"player": [w / 2, h / 2],
+		"players": [[w / 2, h / 2]],
 		"goal": [],
 		"blocks": matrix(w, h, -1),
 		"holds": matrix(w, h, -1),
 		"pistons": matrix(w, h, -1),
 		"floor": matrix(w, h, -1),
 	}
+
+
+## The level as it's played. A free-roam level becomes a fixed board: the
+## smallest rectangle holding everything placed in it. Its edges are walls
+## (for the characters and everything else), and it's what the screen frames.
+static func for_play(level: Dictionary) -> Dictionary:
+	if level.is_empty() or not bool(level.get("infinite", false)):
+		return level
+	var r := content_rect(level)
+	if r.is_empty():
+		return level
+	var out := cropped(level, int(r[0]), int(r[1]), int(r[2]), int(r[3]))
+	out["infinite"] = false
+	return out
+
+
+## Every character's start cell, [[x, y], ...]: from "players", or an older
+## file's single "player" ([-1, -1] = none).
+static func players_of(level: Dictionary) -> Array:
+	var out := []
+	var src = level.get("players", null)
+	if typeof(src) == TYPE_ARRAY:
+		for p in src:
+			if typeof(p) == TYPE_ARRAY and p.size() == 2 and int(p[0]) >= 0 and int(p[1]) >= 0:
+				out.append([int(p[0]), int(p[1])])
+		return out
+	var one = level.get("player", null)
+	if typeof(one) == TYPE_ARRAY and one.size() == 2 and int(one[0]) >= 0 and int(one[1]) >= 0:
+		out.append([int(one[0]), int(one[1])])
+	return out
 
 
 static func matrix(w: int, h: int, value: int) -> Array:
@@ -81,9 +113,8 @@ static func resized(level: Dictionary, w: int, h: int) -> Dictionary:
 			for x in mini(w, int(level["width"])):
 				m[y][x] = old[y][x]
 		out[key] = m
-	var p: Array = out["player"]
-	if int(p[0]) >= w or int(p[1]) >= h:
-		out["player"] = [-1, -1]
+	out["players"] = players_of(out).filter(func(p): return int(p[0]) < w and int(p[1]) < h)
+	out.erase("player")
 	return out
 
 
@@ -104,9 +135,8 @@ static func grown(level: Dictionary, left: int, top: int, right: int, bottom: in
 			for x in w:
 				m[y + top][x + left] = old[y][x]
 		out[key] = m
-	var p: Array = level["player"]
-	if int(p[0]) >= 0 and int(p[1]) >= 0:
-		out["player"] = [int(p[0]) + left, int(p[1]) + top]
+	out["players"] = players_of(level).map(func(p): return [int(p[0]) + left, int(p[1]) + top])
+	out.erase("player")
 	var org: Array = level.get("origin", [0, 0])
 	out["origin"] = [int(org[0]) - left, int(org[1]) - top]
 	return out
@@ -125,8 +155,7 @@ static func content_rect(level: Dictionary) -> Array:
 			for x in rows[y].size():
 				if int(rows[y][x]) != -1:
 					x0 = mini(x0, x); y0 = mini(y0, y); x1 = maxi(x1, x); y1 = maxi(y1, y)
-	var p: Array = level["player"]
-	if int(p[0]) >= 0 and int(p[1]) >= 0:
+	for p in players_of(level):
 		x0 = mini(x0, int(p[0])); y0 = mini(y0, int(p[1]))
 		x1 = maxi(x1, int(p[0])); y1 = maxi(y1, int(p[1]))
 	if x1 < 0:
@@ -152,10 +181,14 @@ static func cropped(level: Dictionary, x: int, y: int, w: int, h: int) -> Dictio
 				if sx >= 0 and sy >= 0 and sx < lw and sy < lh:
 					m[yy][xx] = old[sy][sx]
 		out[key] = m
-	var p: Array = level["player"]
-	var px := int(p[0]) - x
-	var py := int(p[1]) - y
-	out["player"] = [px, py] if int(p[0]) >= 0 and px >= 0 and py >= 0 and px < w and py < h else [-1, -1]
+	var kept := []
+	for p in players_of(level):
+		var px := int(p[0]) - x
+		var py := int(p[1]) - y
+		if px >= 0 and py >= 0 and px < w and py < h:
+			kept.append([px, py])
+	out["players"] = kept
+	out.erase("player")
 	var org: Array = level.get("origin", [0, 0])
 	out["origin"] = [int(org[0]) + x, int(org[1]) + y]
 	return out
@@ -174,7 +207,7 @@ static func to_json(level: Dictionary) -> String:
 	var org: Array = level.get("origin", [0, 0])
 	if int(org[0]) != 0 or int(org[1]) != 0:
 		lines.append('\t"origin": [%d, %d],' % [int(org[0]), int(org[1])])
-	lines.append('\t"player": %s,' % JSON.stringify(level["player"]))
+	lines.append('\t"players": %s,' % JSON.stringify(players_of(level)))
 	lines.append('\t"goal": %s,' % JSON.stringify(level["goal"]))
 	for key in ["author", "published", "id"]:
 		if level.has(key):
@@ -236,9 +269,7 @@ static func from_json(text: String) -> Dictionary:
 				if key == "blocks" and (v == 14 or (v >= 20 and v <= 35)):
 					v = -1  # spikes, keys, coins and doors were removed
 				level[key][y][x] = v
-	var p = data.get("player", [-1, -1])
-	if typeof(p) == TYPE_ARRAY and p.size() == 2:
-		level["player"] = [int(p[0]), int(p[1])]
+	level["players"] = players_of(data)
 	var goal := []
 	for c in data.get("goal", []):
 		goal.append(int(c))
