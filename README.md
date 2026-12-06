@@ -1,4 +1,4 @@
-# Project Prism
+# TESERRA
 
 A dreamy, colour-cycling block puzzle game with a built-in level editor, made with **Godot 4.7.2**.
 Open the folder in Godot and press F5: it opens on the **main menu**: a big **Play** button (the campaign maps), **Editor** (the level editor, with every developer tool including the map creator) and **Online** (levels made by players) below it, and **Quit** and **Settings** (volume, fullscreen) at the bottom. The menu's background is the map you're on.

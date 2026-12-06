@@ -1,6 +1,6 @@
 class_name LevelState
 extends RefCounted
-## Pure game rules for one Project Prism puzzle. No rendering lives here, so the
+## Pure game rules for one TESERRA puzzle. No rendering lives here, so the
 ## same code drives play mode, undo (snapshots) and the editor preview.
 ##
 ## The board is stored as matrices: every grid cell has a hidden number in each

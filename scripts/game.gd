@@ -1,5 +1,5 @@
 extends Node2D
-## Project Prism: the game. A title screen, then maps you walk around (like
+## TESERRA: the game. A title screen, then maps you walk around (like
 ## Baba Is You), each with its own dreamy background and its own new piece,
 ## and the levels themselves.
 ##
@@ -564,7 +564,7 @@ func _build_fx() -> void:
 	title_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fx.add_child(title_screen)
 	var name_l := Label.new()
-	name_l.text = "PROJECT PRISM"
+	name_l.text = "TESERRA"
 	name_l.add_theme_font_override("font", font)
 	name_l.add_theme_font_size_override("font_size", 96)
 	name_l.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0))
@@ -1212,7 +1212,7 @@ func _map_download(b: Button) -> void:
 		_map_save_dialog = FileDialog.new()
 		_map_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
 		_map_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-		_map_save_dialog.filters = PackedStringArray(["*.json ; Project Prism map"])
+		_map_save_dialog.filters = PackedStringArray(["*.json ; TESERRA map"])
 		_map_save_dialog.use_native_dialog = true
 		_map_save_dialog.title = "Save map layout as JSON"
 		_map_save_dialog.file_selected.connect(func(path: String):
