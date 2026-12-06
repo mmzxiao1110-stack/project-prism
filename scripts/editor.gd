@@ -67,6 +67,7 @@ var height_value: Label
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
+var _sensor_kind := LevelState.SENSOR   # sensor brush: normal or AND (Q / E toggle it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
@@ -312,6 +313,12 @@ func rotate_object(clockwise: bool) -> void:
 		_rebuild_tools()
 		_select_tool_by("piston", -1)
 		return
+	if kind == "block" and LevelState.is_sensor(int(tools[tool_index]["color"])):
+		_sensor_kind = LevelState.SENSOR_AND if _sensor_kind == LevelState.SENSOR else LevelState.SENSOR
+		_rebuild_tools()
+		_select_tool_by("block", _sensor_kind)
+		_toast("Sensor brush: %s" % ("AND (both watched sides at once)" if _sensor_kind == LevelState.SENSOR_AND else "normal"))
+		return
 	if kind == "floor" and int(tools[tool_index]["color"]) < 4:
 		_belt_dir = turn[_belt_dir]
 		_rebuild_tools()
@@ -325,13 +332,19 @@ func rotate_object(clockwise: bool) -> void:
 			pistons[c.y][c.x] = turn[pistons[c.y][c.x]]
 			_level_changed()
 			return
+		var bl: int = int(level["blocks"][c.y][c.x])
+		if LevelState.is_sensor(bl):
+			_push_undo()
+			level["blocks"][c.y][c.x] = LevelState.SENSOR_AND if bl == LevelState.SENSOR else LevelState.SENSOR
+			_level_changed()
+			return
 		var floors: Array = LevelData.floor_of(level)
 		if int(floors[c.y][c.x]) >= 0 and int(floors[c.y][c.x]) < 4:
 			_push_undo()
 			floors[c.y][c.x] = turn[int(floors[c.y][c.x])]
 			_level_changed()
 			return
-	_toast("Q / E rotate a selection (S), the piston or belt brush, or the piston / belt under the mouse")
+	_toast("Q / E rotate a selection (S), the piston or belt brush, or the piston / belt under the mouse (on a sensor: AND toggle)")
 
 
 func _rotate_selection(clockwise: bool) -> void:
@@ -847,9 +860,10 @@ func _rebuild_tools() -> void:
 		"tex": Board.BLOCK_TEX[LevelState.POWER], "section": "function"})
 	tools.append({"kind": "block", "color": LevelState.NULL_BLOCK, "name": "Null block", "key": "M",
 		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK], "section": "function"})
-	tools.append({"kind": "block", "color": LevelState.SENSOR, "section": "function",
-		"name": "Sensor (watches the cell opposite its power block; pulses that power block when it changes)",
-		"key": "", "tex": Board.SENSOR_IDLE_TEX})
+	tools.append({"kind": "block", "color": _sensor_kind, "section": "function",
+		"name": ("AND sensor (power on two opposite sides: both watched sides must change at once)" if _sensor_kind == LevelState.SENSOR_AND
+			else "Sensor (a change on a side pulses the power block opposite it; with power on two opposite sides, either side pulses both)"),
+		"key": "Q / E: AND toggle", "tex": Board.SENSOR_IDLE_TEX})
 	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "function",
 		"name": "Teleport block (zooms until it touches something when pushed)", "key": "", "tex": Board.TELEPORT_TEX})
 	# Z-BLOCKS: only the player, items and junctions go onto belts and off toggle blocks.

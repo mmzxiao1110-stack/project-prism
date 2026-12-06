@@ -41,6 +41,7 @@ const KILL := 10
 # SENSOR up is "special": it never changes colour, holds never take it, and it
 # doesn't power or get powered like red / blue blocks do.
 const SENSOR := 11    # the observer: watches one cell, pulses its power block
+const SENSOR_AND := 16  # a sensor toggled to AND (see _sensor_pulses)
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
 const TELEPORT := 13  # zooms on until it touches something when pushed
 const TOGGLE := 15    # green toggle block (on). Off it's the amethyst floor tile.
@@ -217,6 +218,10 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 ## they do: they never change colour, holds never take them, and they stick
 ## only to a piston's front face (and to grey, with the level toggle).
 ## Glue: grey, and (experimental) green. Sticks to everything but black.
+static func is_sensor(c: int) -> bool:
+	return c == SENSOR or c == SENSOR_AND
+
+
 static func is_glue(c: int) -> bool:
 	return c == OFF or c == TOGGLE
 
@@ -695,7 +700,7 @@ func _update_sensors() -> void:
 	_sensor_sides.resize(n)
 	_sensor_sides.fill(0)
 	for i in n:
-		if color_map[i] != SENSOR:
+		if not is_sensor(color_map[i]):
 			continue
 		var powered := 0
 		for d in 4:
@@ -832,7 +837,7 @@ func _begin_step(clear_fx := true) -> void:
 	if clear_fx:
 		zoom_trails.clear()
 	for i in color_map.size():
-		if color_map[i] == SENSOR and _sensor_sides[i] != 0:
+		if is_sensor(color_map[i]) and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
 				sigs[d] = _sig(cell(i) + DIRS[d])
@@ -848,20 +853,49 @@ func _begin_step(clear_fx := true) -> void:
 func _sensor_pulses() -> Dictionary:
 	var out := {}
 	for i in color_map.size():
-		if color_map[i] != SENSOR or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+		if not is_sensor(color_map[i]) or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
 		var w: Array = _watch[id_map[i]]
 		if cell(i) != w[0] or _sensor_sides[i] != w[1]:
 			continue  # a sensor only works standing still: moved, it sends nothing
+		var hits: Array[int] = []
 		for d in sensor_sides(i):
 			var seen := cell(i) + DIRS[d]
 			if _sig(seen) != w[2][d] or (in_bounds(seen) and _passed.has(idx(seen))):
-				# A change on one side pulses only the power block on the
-				# opposite side (if there is one).
-				var p := sensor_opposite_power(i, d)
-				if p != EMPTY and id_map[p] != EMPTY:
+				hits.append(d)
+		if hits.is_empty():
+			continue
+		var pair := sensor_pair(i)
+		if not pair.is_empty():
+			# Power blocks on two opposite sides: a normal sensor pulses both
+			# when either watched side changes; an AND sensor only when both
+			# watched sides change in the same step.
+			if color_map[i] == SENSOR_AND and hits.size() < 2:
+				continue
+			for p in pair:
+				if id_map[p] != EMPTY:
 					out[id_map[p]] = true
+			continue
+		for d in hits:
+			# A change on one side pulses only the power block on the
+			# opposite side (if there is one).
+			var p := sensor_opposite_power(i, d)
+			if p != EMPTY and id_map[p] != EMPTY:
+				out[id_map[p]] = true
 	return out
+
+
+## The two power blocks of a sensor that has power on two opposite sides
+## (and nothing else: it watches the other two sides), or [].
+func sensor_pair(i: int) -> Array[int]:
+	var ps := sensor_powers(i)
+	if ps.size() != 2:
+		return []
+	var a := cell(ps[0])
+	var b := cell(ps[1])
+	if a.x != b.x and a.y != b.y:
+		return []   # side by side, not opposite
+	return ps
 
 
 ## The power block on the side of the sensor on cell i opposite side d, or EMPTY.
@@ -1078,15 +1112,23 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 			_move_piece(i, t)
 			return true
 		return false
-	if c == SENSOR:
+	if is_sensor(c):
 		var rid := id_map[i]
 		if _belt_contact.get(rid, EMPTY) != id_map[t]:
 			_belt_contact[rid] = id_map[t]
 			# The small block touches the sensor from behind direction d: the
-			# power block on the far side pulses.
-			var p := sensor_opposite_power(t, d ^ 1)
-			if p != EMPTY and id_map[p] != EMPTY:
-				_pulsing[id_map[p]] = true
+			# power block on the far side pulses (a normal sensor with an
+			# opposite pair pulses both; an AND sensor needs both sides).
+			var pair := sensor_pair(t)
+			if not pair.is_empty():
+				if c == SENSOR:
+					for q in pair:
+						if id_map[q] != EMPTY:
+							_pulsing[id_map[q]] = true
+			else:
+				var p := sensor_opposite_power(t, d ^ 1)
+				if p != EMPTY and id_map[p] != EMPTY:
+					_pulsing[id_map[p]] = true
 		return false
 	return false
 
@@ -1226,7 +1268,7 @@ func burn_kind(a: int) -> String:
 		POWER: return "power"
 		NULL_BLOCK: return "null"
 		KILL: return "kill"
-		SENSOR: return "sensor"
+		SENSOR, SENSOR_AND: return "sensor"
 		SMALL: return "small"
 		TELEPORT: return "teleport"
 		TOGGLE: return "green"
@@ -1756,7 +1798,7 @@ func _special_sticks(a: int, b: int) -> bool:
 			return false
 	var mine := a if ca >= SENSOR else b
 	var other := b if mine == a else a
-	if color_map[mine] == SENSOR:
+	if is_sensor(color_map[mine]):
 		if piston_map[other] != EMPTY:
 			return cell(mine) == _piston_front(other)
 		return is_glue(color_map[other])
