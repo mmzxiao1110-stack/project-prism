@@ -1562,6 +1562,15 @@ func _tick_pistons() -> bool:
 				var group := _cluster(idx(stuck), base)
 				if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
 					_move_group(group, d ^ 1)
+				else:
+					# The whole chain can't come back: a coloured block on the
+					# face lets go of its chain and comes back on its own.
+					var a := anchor(idx(stuck))
+					var c := color_map[a]
+					if c >= RED and c <= ORANGE and not _contested.has(id_map[a]):
+						var solo: Array[int] = [a]
+						if _cluster_can_move(solo, d ^ 1, base, head, false):
+							_move_group(solo, d ^ 1)
 			changed = true
 	_extending_now.clear()
 	_contested.clear()
