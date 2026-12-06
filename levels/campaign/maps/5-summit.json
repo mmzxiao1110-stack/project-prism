@@ -6,7 +6,7 @@
 			"kind": "start",
 			"slot": [
 				0,
-				4
+				7
 			]
 		},
 		{
@@ -14,11 +14,127 @@
 			"kind": "end",
 			"slot": [
 				7,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/n1.json",
+			"id": "n1",
+			"kind": "hard",
+			"slot": [
+				0,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/n2.json",
+			"id": "n2",
+			"kind": "main",
+			"slot": [
+				1,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/n3.json",
+			"id": "n3",
+			"kind": "main",
+			"slot": [
+				1,
+				6
+			]
+		},
+		{
+			"id": "n4",
+			"kind": "main",
+			"slot": [
+				2,
+				6
+			]
+		},
+		{
+			"id": "n5",
+			"kind": "main",
+			"slot": [
+				2,
+				5
+			]
+		},
+		{
+			"id": "n6",
+			"kind": "main",
+			"slot": [
+				3,
+				5
+			]
+		},
+		{
+			"id": "n7",
+			"kind": "main",
+			"slot": [
+				3,
 				4
+			]
+		},
+		{
+			"id": "n8",
+			"kind": "main",
+			"slot": [
+				4,
+				4
+			]
+		},
+		{
+			"id": "n9",
+			"kind": "main",
+			"slot": [
+				4,
+				3
+			]
+		},
+		{
+			"id": "n10",
+			"kind": "main",
+			"slot": [
+				5,
+				3
+			]
+		},
+		{
+			"id": "n11",
+			"kind": "main",
+			"slot": [
+				5,
+				2
+			]
+		},
+		{
+			"id": "n12",
+			"kind": "main",
+			"slot": [
+				6,
+				2
+			]
+		},
+		{
+			"id": "n13",
+			"kind": "main",
+			"slot": [
+				6,
+				1
+			]
+		},
+		{
+			"id": "n14",
+			"kind": "main",
+			"slot": [
+				7,
+				1
 			]
 		}
 	],
 	"order": 5,
+	"panels": [],
 	"roads": [],
 	"theme": "summit",
 	"title": "Summit"
