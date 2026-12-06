@@ -85,24 +85,17 @@ var open_list: VBoxContainer
 var win_overlay: Control
 var top_bar: PanelContainer     # hidden in play mode, so a level looks like the real game
 var status_bar: PanelContainer
-var map_editor: MapEditor
 var level_folder := ""        # the folder of your levels this level saves into
 var _browse := ""             # the folder shown in the Open dialog
 var _export_dialog: FileDialog
 ## Set while a level is being played from the map creator's test walk:
 ## {"level": the level you were editing, "node": the stop's id}.
-var _map_play: Dictionary = {}
-var _map_win_timer := -1.0
 
 
 func _notification(what: int) -> void:
 	# Quitting saves the maps you were working on (levels autosave already).
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_EXIT_TREE:
-		if map_editor and map_editor.dirty:
-			map_editor.autosave()
-		if not _map_play.is_empty():
-			LevelData.autosave(_map_play["level"])  # not the level played from the map
-		elif not level.is_empty():
+		if not level.is_empty():
 			LevelData.autosave(level)
 
 
@@ -123,6 +116,14 @@ func _ready() -> void:
 	level = LevelData.load_autosave()
 	if level.is_empty():
 		level = LevelData.create()
+	# Making a campaign map's level: open it, save it as you go, and swap the
+	# Menu button for Back to map.
+	if not Campaign.edit_return.is_empty():
+		var l := LevelData.load_file(str(Campaign.edit_return["path"]))
+		if not l.is_empty():
+			level = l
+		_menu_btn.text = "◂ Back to map"
+		_menu_btn.tooltip_text = "Save this level and go back to the map"
 	_rebuild_tools()
 	_level_changed(false)
 	_select_tool(1)
@@ -165,10 +166,6 @@ func _process(delta: float) -> void:
 				_update_status()
 				if not won and play_state.is_won():
 					_on_won()
-	if _map_win_timer > 0.0:
-		_map_win_timer -= delta
-		if _map_win_timer <= 0.0:
-			_return_to_map(true)
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:
@@ -193,6 +190,8 @@ func _level_changed(autosave := true) -> void:
 	_layout()
 	if autosave:
 		_autosave_timer = 0.6
+		if not Campaign.edit_return.is_empty():
+			Campaign.write_level(str(Campaign.edit_return["path"]), level)
 
 
 ## Saves an undo point before changing the level.
@@ -1225,8 +1224,6 @@ func play_restart() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed:
 		return
-	if map_editor and map_editor.visible:
-		return  # the map creator handles its own keys
 	var k := event as InputEventKey
 	if open_dialog.visible:
 		if k.keycode == KEY_ESCAPE:
@@ -1352,10 +1349,7 @@ func _handle_play_key(k: InputEventKey) -> bool:
 	match k.keycode:
 		KEY_ESCAPE:
 			if not k.echo:
-				if not _map_play.is_empty():
-					_return_to_map(false)
-				else:
-					_set_mode(Mode.EDIT)
+				_set_mode(Mode.EDIT)
 		KEY_Z, KEY_BACKSPACE, KEY_U:
 			play_undo_action()
 		KEY_R:
@@ -1758,6 +1752,7 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_theme_constant_override("separation", 10)
 	top_bar.add_child(bar)
 	var menu_b := _button("◂ Menu", go_to_menu, "Back to the main menu")
+	_menu_btn = menu_b
 	menu_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(menu_b)
 
@@ -1819,9 +1814,6 @@ func _build_top_bar(root: Control) -> void:
 	bar.add_child(file_actions)
 	_board_btn = _button("Board", show_board_settings, "Board size, free roam, grid and background")
 	file_actions.add_child(_board_btn)
-	var maps_btn := _button("Maps", open_maps, "The map creator: build the campaign maps")
-	maps_btn.add_theme_color_override("font_color", UITheme.SPECIAL)
-	file_actions.add_child(maps_btn)
 	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
 	file_actions.add_child(_button("Keys", show_keys, "Every keyboard shortcut"))
 	file_actions.add_child(_button("Copy JSON", _copy_level, "Copy this level as JSON text, to share or paste anywhere"))
@@ -2040,7 +2032,12 @@ func _publish() -> void:
 
 
 ## Back to the main menu (the level is autosaved).
+var _menu_btn: Button
+
+
 func go_to_menu() -> void:
+	if not Campaign.edit_return.is_empty():
+		Campaign.write_level(str(Campaign.edit_return["path"]), level)  # then the game opens the map again
 	LevelData.autosave(level)
 	WaveTransition.play(get_tree(), func(): get_tree().change_scene_to_file("res://scenes/game.tscn"))
 
@@ -2219,88 +2216,10 @@ func _button(text: String, cb: Callable, tip := "") -> Button:
 	return b
 
 
-# ---------------------------------------------------------------- map creator
-
 func _on_won() -> void:
 	won = true
-	if not _map_play.is_empty():
-		_map_win_timer = 1.4  # let the win land, then back to the map
-	else:
-		win_overlay.visible = true
-		_publish_box.visible = false
-
-
-func _editor_panels(on: bool) -> void:
-	top_bar.visible = on
-	status_bar.visible = on
-	left_panel.visible = on and mode == Mode.EDIT
-	if not on and board_popup:
-		board_popup.hide()
-	board.visible = on
-
-
-func open_maps() -> void:
-	if mode == Mode.PLAY:
-		_set_mode(Mode.EDIT)
-	if map_editor == null:
-		map_editor = MapEditor.new()
-		map_editor.host = self
-		board_area.get_parent().add_child(map_editor)
-		board_area.get_parent().move_child(map_editor, board_area.get_index() + 1)
-		map_editor.closed.connect(_on_maps_closed)
-		map_editor.play_level.connect(_on_map_play_level)
-		map_editor.edit_level.connect(_on_map_edit_level)
-	_editor_panels(false)
-	board_area.visible = false
-	map_editor.open()
-
-
-func _on_maps_closed() -> void:
-	_editor_panels(true)
-	board_area.visible = true
-	var preset: String = PixelSky.PRESET_ORDER[maxi(0, bg_option.selected)]
-	sky.set_preset(preset)
-	_layout()
-
-
-## Plays a level from the map creator's test walk, then comes back to the map.
-func _on_map_play_level(path: String, node_id: String) -> void:
-	var lvl := LevelData.load_file(path)
-	if lvl.is_empty():
-		map_editor.level_result(node_id, false)
-		return
-	_map_play = {"level": LevelData.copy(level), "node": node_id}
-	level = lvl
-	_level_changed(false)
-	board.visible = true
-	board_area.visible = true
-	_set_mode(Mode.PLAY)
-
-
-func _return_to_map(won_it: bool) -> void:
-	_map_win_timer = -1.0
-	var back: Dictionary = _map_play
-	_map_play = {}
-	_set_mode(Mode.EDIT)
-	level = back["level"]
-	_level_changed(false)
-	_editor_panels(false)
-	board_area.visible = false
-	map_editor.level_result(str(back["node"]), won_it)
-
-
-## "Edit this level" in the map creator: open it here to change it.
-func _on_map_edit_level(path: String) -> void:
-	var lvl := LevelData.load_file(path)
-	if lvl.is_empty():
-		return
-	_push_undo()
-	level = lvl
-	_editor_panels(true)
-	board_area.visible = true
-	_level_changed()
-	_layout()
-	_toast("Editing “%s”  ·  Save, then Save in Maps to update the map" % level["name"])
+	win_overlay.visible = true
+	_publish_box.visible = false
 
 
 # ---------------------------------------------------------------- kill blocks
