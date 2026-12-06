@@ -127,6 +127,7 @@ var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when so
 ## Observer pulses: power-block ids that are on for the coming piston round.
 var _pulsing := {}
 var _linked := PackedByteArray()      # power blocks touching a sensor (off unless pulsing)
+var _inverted := PackedByteArray()    # a sensor's power blocks that are inverted (on unless pulsing)
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _belt_frozen := PackedByteArray() # powered belts paused by a null block
@@ -250,7 +251,7 @@ func lamp_lit(i: int) -> bool:
 	if not lamp_works(i):
 		return false
 	if power_linked(i):
-		return power_pulsing(i)  # a sensor's power block is only on during a pulse
+		return power_working(i)  # a sensor's power block: on only during a pulse (inverted: off only during one)
 	var c := cell(i)
 	for d in 4:
 		var nb := c + DIRS[d]
@@ -663,9 +664,17 @@ func power_pulsing(i: int) -> bool:
 	return id_map[i] != EMPTY and _pulsing.has(id_map[i])
 
 
-## Does the power block on cell i power things right now?
+## Is the power block on cell i an inverted sensor output (on, and off
+## during a pulse)?
+func power_inverted(i: int) -> bool:
+	return i >= 0 and i < _inverted.size() and _inverted[i] == 1
+
+
+## Does the power block on cell i power things right now? A sensor's power
+## block is off and a pulse turns it on for a round; an inverted one is on and
+## a pulse turns it off for a round.
 func power_working(i: int) -> bool:
-	return color_map[i] == POWER and (not power_linked(i) or power_pulsing(i))
+	return color_map[i] == POWER and (not power_linked(i) or (power_inverted(i) != power_pulsing(i)))
 
 
 ## The sides (DIRS indexes) the sensor on cell i watches: every side without
@@ -699,15 +708,29 @@ func _update_sensors() -> void:
 	_linked.fill(0)
 	_sensor_sides.resize(n)
 	_sensor_sides.fill(0)
+	_inverted.resize(n)
+	_inverted.fill(0)
 	for i in n:
 		if not is_sensor(color_map[i]):
 			continue
 		var powered := 0
+		var nulled := false
 		for d in 4:
 			var nb := cell(i) + DIRS[d]
 			if in_bounds(nb) and color_map[idx(nb)] == POWER:
 				_linked[idx(nb)] = 1
 				powered |= 1 << d
+			if in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK:
+				nulled = true
+		# Inverting: a null block on any side of the sensor inverts each power
+		# block's axis, except an axis whose far side IS the null block (that
+		# one stays normal, watching the null).
+		if nulled:
+			for d in 4:
+				if powered & (1 << d):
+					var far := cell(i) + DIRS[d ^ 1]
+					if not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
+						_inverted[idx(cell(i) + DIRS[d])] = 1
 		var count := 0
 		for d in 4:
 			if powered & (1 << d):
@@ -865,23 +888,34 @@ func _sensor_pulses() -> Dictionary:
 				hits.append(d)
 		if hits.is_empty():
 			continue
-		var pair := sensor_pair(i)
-		if not pair.is_empty():
-			# Power blocks on two opposite sides: a normal sensor pulses both
-			# when either watched side changes; an AND sensor only when both
-			# watched sides change in the same step.
-			if color_map[i] == SENSOR_AND and hits.size() < 2:
-				continue
-			for p in pair:
-				if id_map[p] != EMPTY:
-					out[id_map[p]] = true
-			continue
-		for d in hits:
-			# A change on one side pulses only the power block on the
-			# opposite side (if there is one).
-			var p := sensor_opposite_power(i, d)
-			if p != EMPTY and id_map[p] != EMPTY:
+		for p in _sensor_triggered(i, hits):
+			if id_map[p] != EMPTY:
 				out[id_map[p]] = true
+	return out
+
+
+## The power blocks of sensor i that a change on `hits` (sides) pulses. A
+## power block's axis is it and the side opposite it: a change there pulses
+## it. Power on two opposite sides: a change on either other side pulses both
+## (an AND sensor needs both other sides to change). A pulse flips the power
+## block for a round: on for a normal one, off for an inverted one.
+func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
+	var out: Array[int] = []
+	var pair := sensor_pair(i)
+	if not pair.is_empty():
+		var free := 0   # watched sides that aren't a null block
+		for d in sensor_sides(i):
+			var nb := cell(i) + DIRS[d]
+			if not (in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK):
+				free += 1
+		var need := 2 if color_map[i] == SENSOR_AND and free >= 2 else 1
+		if hits.size() >= need:
+			out.append_array(pair)
+		return out
+	for d in hits:
+		var p := sensor_opposite_power(i, d)
+		if p != EMPTY:
+			out.append(p)
 	return out
 
 
@@ -1116,19 +1150,12 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 		var rid := id_map[i]
 		if _belt_contact.get(rid, EMPTY) != id_map[t]:
 			_belt_contact[rid] = id_map[t]
-			# The small block touches the sensor from behind direction d: the
-			# power block on the far side pulses (a normal sensor with an
-			# opposite pair pulses both; an AND sensor needs both sides).
-			var pair := sensor_pair(t)
-			if not pair.is_empty():
-				if c == SENSOR:
-					for q in pair:
-						if id_map[q] != EMPTY:
-							_pulsing[id_map[q]] = true
-			else:
-				var p := sensor_opposite_power(t, d ^ 1)
-				if p != EMPTY and id_map[p] != EMPTY:
-					_pulsing[id_map[p]] = true
+			# The small block touches the sensor on side d ^ 1: that's a
+			# change on that side.
+			var side: Array[int] = [d ^ 1]
+			for q in _sensor_triggered(t, side):
+				if id_map[q] != EMPTY:
+					_pulsing[id_map[q]] = true
 		return false
 	return false
 

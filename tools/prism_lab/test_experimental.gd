@@ -341,6 +341,19 @@ func _init():
 	s.auto_settle = false
 	s.try_move(R)
 	check("AND sensor: both watched sides change on the same move, both pulse", s.power_pulsing(s.idx(Vector2i(1, 2))) and s.power_pulsing(s.idx(Vector2i(3, 2))), s)
+	# ---- inverted sensors (a null block on a side)
+	s = mk([".....", "..N..", ".POP.", ".....", "....."], [], Vector2i(2, 4), false)
+	check("power on both sides + null on one other side: both power blocks are on (inverted)", s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(3, 2))), s)
+	s.try_move(U)
+	check("...a change on the last side: both get an off pulse", not s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(3, 2))) and s.power_pulsing(s.idx(Vector2i(1, 2))), s)
+	s.step_round()
+	check("...and are back on after it", s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(3, 2))), s)
+	s = mk([".....", "..P..", ".PO..", "..N..", "....."], [], Vector2i(1, 3), false)
+	check("adjacent powers, null on the up power's far side: left axis inverted (on), up axis normal (off)", s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(2, 1))), s)
+	s.try_move(R)
+	check("pushing the null off: left goes off (normal now) and up pulses on", at(s, 3, 3) == LevelState.NULL_BLOCK and not s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(2, 1))), s)
+	s.step_round()
+	check("...then up is off again: one input, a 1 -> 0 and a 0 -> 1 -> 0", not s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(2, 1))), s)
 	# ---- a kill block that pops a Nano goes with it
 	var LKP := lvl(["hrP..", "K....", "....."], [], Vector2i(1, 1))
 	LKP["players"] = [[1, 1], [4, 2]]
