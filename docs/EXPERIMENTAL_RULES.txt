@@ -173,6 +173,17 @@ N2  Indicators: on each side where a null block is
     block lights up whenever it's nulling anything.
 
 
+PISTONS
+------------------------------------------------------------------------
+X1  Contested pieces aren't sticky: when two or more pistons act on the same
+    piece in the same round (pushing or pulling, from any directions), that
+    piece sticks to nothing for that round. Each piston only moves its own
+    row, so it's clear where everything lands (a row of three blue blocks
+    pushed up at both ends and down in the middle splits: the ends go up,
+    the middle goes down). A retracting piston doesn't pull a contested
+    piece back.
+
+
 CHARACTERS
 ------------------------------------------------------------------------
 C1  A level can have any number of characters (identical cats). Place them

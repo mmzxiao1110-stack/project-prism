@@ -312,6 +312,11 @@ func _init():
 	check("a small block pushes green, and green brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == LevelState.TOGGLE and at(s, 1, 4) == 1, s)
 	s = mk(["hrP..", "v....", "r....", "rG...", ".....", "....."], [], Vector2i(4, 5))
 	check("(without a small block, a piston still pushes the sticky cluster)", at(s, 0, 4) == 1 and at(s, 1, 4) == LevelState.TOGGLE, s)
+	# ---- pieces two pistons act on at once aren't sticky
+	s = mk(["..hrP.", "..v...", ".bbb..", ".^.^..", ".h.h..", ".r.r..", ".P.P.."], [], Vector2i(5, 6))
+	check("contested blue row splits: middle down, sides up", at(s, 2, 3) == 2 and at(s, 1, 1) == 2 and at(s, 3, 1) == 2 and at(s, 2, 2) == -1, s)
+	s = mk(["..hrP.", "..v...", ".bbb..", "......", "......", "......", "......"], [], Vector2i(5, 6))
+	check("(one piston alone still pushes the whole sticky row)", at(s, 1, 3) == 2 and at(s, 2, 3) == 2 and at(s, 3, 3) == 2, s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()
