@@ -5,24 +5,24 @@ extends RefCounted
 ##   {
 ##     "id": "aquarium", "order": 1, "title": "Aquarium", "theme": "aquarium",
 ##     "nodes": [
-##       {"id": "start", "kind": "start", "slot": [0, 5]},
+##       {"id": "start", "kind": "start", "slot": [0, 10]},
 ##       {"id": "n1", "kind": "main", "slot": [1, 5], "file": "res://levels/campaign/aquarium/n1.json"},
 ##       {"id": "n2", "kind": "side", "slot": [1, 4], "file": "..."},
 ##       {"id": "n3", "kind": "hard", "slot": [1, 2], "file": "..."},
-##       {"id": "end", "kind": "end", "slot": [10, 5]}
+##       {"id": "end", "kind": "end", "slot": [21, 10]}
 ##     ],
 ##     "roads": [{"a": "start", "b": "n1", "style": "solid"}, ...]
 ##   }
 ##
-## The layout is an invisible 22 x 22 grid; levels sit on every other square,
-## so "slot" is [0..10, 0..10] (grid cell 2 * slot + 1). Kinds: start, end
+## The layout is a 22 x 22 grid of level spots (an invisible 44 x 44 grid,
+## levels on every other square): "slot" is [0..21, 0..21]. Kinds: start, end
 ## (leads to the next map), main (the main route: solid roads), side (branches:
 ## dotted roads) and hard (no road: a link to the end of a branch unlocks it
 ## once that level is done, and you jump to it from there).
 
 const DIR := "res://levels/campaign/maps"
 const LEVEL_ROOT := "res://levels/campaign"
-const SLOTS := 11
+const SLOTS := 22
 const DEFAULTS := [
 	["aquarium", "Aquarium"],
 	["dream", "Dream"],
@@ -47,7 +47,7 @@ static func load_maps() -> Array:
 	for k in DEFAULTS.size():
 		var id: String = DEFAULTS[k][0]
 		var m := {"id": id, "order": k + 1, "title": DEFAULTS[k][1], "theme": id,
-			"nodes": [{"id": "start", "kind": "start", "slot": [0, 5]}, {"id": "end", "kind": "end", "slot": [10, 5]}],
+			"nodes": [{"id": "start", "kind": "start", "slot": [0, 10]}, {"id": "end", "kind": "end", "slot": [21, 10]}],
 			"roads": []}
 		var path := path_of(m)
 		if FileAccess.file_exists(path):

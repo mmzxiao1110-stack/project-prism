@@ -1,9 +1,9 @@
 class_name Overworld
 extends Node2D
-## A campaign map (see Campaign): levels on an invisible 22 x 22 grid (every
-## other square), joined by roads. You travel a whole road at once, stop to
-## stop. Pixel perfect: every size is a whole number of art pixels, and one art
-## pixel is 2 screen pixels (a grid square is 24 art pixels).
+## A campaign map (see Campaign): a 22 x 22 grid of level spots (an invisible
+## 44 x 44 grid, levels on every other square), joined by roads. You travel a
+## whole road at once, stop to stop. Pixel perfect: one art pixel is 2 screen
+## pixels; a level is a 12 x 12 art-pixel block (the black block's tile style).
 ##
 ## Who's open: the start always; a main / side level or the end once a road
 ## joins it to the start or to a completed level; a hard level once a level
@@ -13,8 +13,8 @@ extends Node2D
 ## small white squares.
 
 const PX := 2                 # screen pixels per art pixel
-const CELL := 24 * PX         # one grid square
-const GRID := 22
+const CELL := 12 * PX         # one grid square (a level block fills one)
+const GRID := 44
 const TRAVEL_SPEED := 900.0   # screen pixels per second along a road
 
 const WHITE := Color(1, 1, 1)
@@ -68,14 +68,14 @@ func kind(i: int) -> String:
 
 
 func slot_center(s: Vector2i) -> Vector2:
-	return Vector2((2 * s.x + 1) * CELL + CELL / 2, (2 * s.y + 1) * CELL + CELL / 2)
+	return Vector2(2 * s.x * CELL + CELL / 2, 2 * s.y * CELL + CELL / 2)
 
 
 func slot_at(local: Vector2) -> Vector2i:
 	var g := Vector2i(floori(local.x / CELL), floori(local.y / CELL))
-	if g.x < 0 or g.y < 0 or g.x >= GRID or g.y >= GRID or g.x % 2 == 0 or g.y % 2 == 0:
+	if g.x < 0 or g.y < 0 or g.x >= GRID or g.y >= GRID or g.x % 2 == 1 or g.y % 2 == 1:
 		return Vector2i(-1, -1)
-	return Vector2i((g.x - 1) / 2, (g.y - 1) / 2)
+	return Vector2i(g.x / 2, g.y / 2)
 
 
 func is_done(i: int) -> bool:
@@ -219,10 +219,8 @@ func _draw() -> void:
 func _half(i: int) -> int:
 	match kind(i):
 		"start", "end":
-			return 4 * PX
-		"hard":
-			return 10 * PX
-	return 8 * PX
+			return 3 * PX
+	return 6 * PX
 
 
 func _draw_grid() -> void:
@@ -232,10 +230,10 @@ func _draw_grid() -> void:
 			if Campaign.node_at(map, s) != -1:
 				continue
 			var c := slot_center(s)
-			draw_rect(Rect2(c - Vector2(3, 3) * PX, Vector2(6, 6) * PX), Color(1, 1, 1, 0.22))
+			draw_texture(tile("black"), c - Vector2(6, 6) * PX, Color(1, 1, 1, 0.45))
 	if hover_slot.x >= 0:
 		var c2 := slot_center(hover_slot)
-		_frame(Rect2(c2 - Vector2(10, 10) * PX, Vector2(20, 20) * PX), Color(1, 1, 1, 0.6))
+		_frame(Rect2(c2 - Vector2(7, 7) * PX, Vector2(14, 14) * PX), Color(1, 1, 1, 0.7))
 
 
 func _frame(r: Rect2, col: Color) -> void:
@@ -245,71 +243,111 @@ func _frame(r: Rect2, col: Color) -> void:
 	draw_rect(Rect2(r.position + Vector2(r.size.x - PX, 0), Vector2(PX, r.size.y)), col)
 
 
-## A straight road (roads join slots in a row or column; others are drawn as
-## an L, across then down), solid or dotted, 2 art pixels thick.
+## A road (an L when the two ends aren't in a row or column: across, then
+## down), solid or dotted, 4 art pixels thick, on whole art pixels.
 func _draw_road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: int, trim_b: int) -> void:
 	if p.x != q.x and p.y != q.y:
 		var corner := Vector2(q.x, p.y)
-		_draw_road(p, corner, dotted, col, trim_a, 0)
-		_draw_road(corner, q, dotted, col, 0, trim_b)
+		_draw_road(p, corner, dotted, col, trim_a, -2 * PX)
+		_draw_road(corner, q, dotted, col, -2 * PX, trim_b)
 		return
-	var length := p.distance_to(q)
-	if length <= 0.0:
+	var length := roundi(p.distance_to(q))
+	if length <= 0:
 		return
-	var dir := (q - p) / length
-	var start := float(trim_a + 2 * PX)
-	var stop := length - float(trim_b + 2 * PX)
-	var w := 2 * PX
+	var dir := ((q - p) / float(length)).round()
+	var w := 4 * PX
+	var start := trim_a + 2 * PX
+	var stop := length - trim_b - 2 * PX
 	if dotted:
-		# 2 x 2 art-pixel dots, one every 4 art pixels.
+		# 4 x 4 art-pixel dots, one every 8 art pixels.
 		var s := start
-		while s <= stop:
-			var c := (p + dir * s).round()
-			draw_rect(Rect2(c - Vector2(w, w) * 0.5, Vector2(w, w)), col)
-			s += 4 * PX
-		return
-	var a := (p + dir * start).round()
-	var b := (p + dir * stop).round()
-	draw_rect(Rect2(a.min(b) - Vector2(w, w) * 0.5, (b - a).abs() + Vector2(w, w)), col)
+		while s + w <= stop:
+			_seg(p, dir, s, s + w, w, col)
+			s += 8 * PX
+	elif stop > start:
+		_seg(p, dir, start, stop, w, col)
+
+
+## The stretch of road from `from` to `to` (distances along dir from p), w wide.
+func _seg(p: Vector2, dir: Vector2, from: int, to: int, w: int, col: Color) -> void:
+	var a := p + dir * from
+	var b := p + dir * to
+	var lo := a.min(b)
+	var r: Rect2
+	if dir.y == 0:
+		r = Rect2(lo.x, p.y - w / 2, absf(b.x - a.x), w)
+	else:
+		r = Rect2(p.x - w / 2, lo.y, w, absf(b.y - a.y))
+	draw_rect(r, col)
 
 
 func _draw_node(i: int) -> void:
 	var c := slot_center(slot_of(i))
 	var h := _half(i)
-	var r := Rect2(c - Vector2(h, h), Vector2(h, h) * 2)
 	var k := kind(i)
 	if k == "start" or k == "end":
-		draw_rect(r, WHITE)
+		draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2), WHITE)
 		return
-	var col: Color
+	var look := "grey"
 	if is_done(i):
-		col = GREEN
-	elif is_open(i) and not editing:
-		col = BLUE
+		look = "green"
 	elif editing:
-		col = {"main": GREY, "side": DARK, "hard": Color8(150, 90, 200)}.get(k, GREY)
+		look = {"main": "grey", "side": "black", "hard": "red"}.get(k, "grey")
+	elif is_open(i):
+		look = "red" if k == "hard" else "blue"
 	elif k == "main":
-		col = GREY
+		look = "grey"
 	elif k == "side":
-		col = DARK if branch_open(i) else GLASS
+		look = "black" if branch_open(i) else "glass"
 	else:
-		col = GLASS
-	var glass := col == GLASS
-	# Body, a 1-pixel darker outline (white for glass), a lit top-left pixel.
-	draw_rect(r, col)
-	_frame(r, Color(1, 1, 1, 0.45) if glass else col.darkened(0.35))
-	if not glass:
-		draw_rect(Rect2(r.position + Vector2(PX, PX), Vector2(PX * 2, PX)), col.lightened(0.45))
+		look = "glass"
+	draw_texture(tile(look), c - Vector2(h, h))
 	if editing and str(nodes()[i].get("file", "")) == "":
 		# No level picked yet: a small dot in the middle.
-		draw_rect(Rect2(c - Vector2(PX, PX), Vector2(PX, PX) * 2), Color(1, 1, 1, 0.8))
+		draw_rect(Rect2(c - Vector2(PX, PX), Vector2(PX, PX) * 2), Color(1, 1, 1, 0.9))
+
+
+## The level block: the black block's tile pattern (outline, a bright frame
+## with a lit corner, a flat middle, corners cut), 12 x 12 art pixels, in
+## different colours. "glass" is see-through.
+const TILE_PALETTES := {
+	"black": [Color8(22, 22, 26), Color8(76, 76, 84), Color8(50, 50, 56), Color8(104, 104, 112), Color8(132, 132, 140)],
+	"grey": [Color8(64, 64, 72), Color8(176, 176, 186), Color8(140, 140, 150), Color8(204, 204, 212), Color8(228, 228, 236)],
+	"blue": [Color8(24, 52, 110), Color8(112, 170, 250), Color8(74, 134, 232), Color8(152, 196, 255), Color8(204, 226, 255)],
+	"green": [Color8(30, 90, 40), Color8(122, 220, 132), Color8(86, 190, 98), Color8(162, 236, 168), Color8(206, 250, 208)],
+	"red": [Color8(110, 20, 30), Color8(240, 92, 102), Color8(210, 50, 62), Color8(250, 142, 150), Color8(255, 196, 200)],
+	"glass": [Color(1, 1, 1, 0.38), Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0.42)],
+}
+static var _tiles := {}
+
+
+static func tile(look: String) -> Texture2D:
+	if not _tiles.has(look):
+		var p: Array = TILE_PALETTES[look]
+		var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+		for y in 12:
+			for x in 12:
+				var c: Color = p[2]
+				if x in [0, 11] or y in [0, 11]:
+					c = p[0]
+				elif x in [1, 10] or y in [1, 10]:
+					c = p[1]
+				img.set_pixel(x, y, c)
+		img.set_pixel(1, 1, p[4])
+		img.set_pixel(2, 1, p[3])
+		img.set_pixel(1, 2, p[3])
+		for q in [Vector2i(0, 0), Vector2i(11, 0), Vector2i(0, 11), Vector2i(11, 11)]:
+			img.set_pixelv(q, Color(0, 0, 0, 0))
+		img.resize(12 * PX, 12 * PX, Image.INTERPOLATE_NEAREST)
+		_tiles[look] = ImageTexture.create_from_image(img)
+	return _tiles[look]
 
 
 func _draw_cat() -> void:
 	var t := _t
 	var pos := _from.lerp(_to, t)
-	var hop := -6.0 * PX * sin(t * PI) if t < 1.0 else 0.0
+	var hop := -4.0 * PX * sin(t * PI) if t < 1.0 else 0.0
 	var tex := Board.cat_tex(_face, false, false)
-	var sz := Vector2(tex.get_width(), tex.get_height()) * 0.5   # cat pixels = 2 art pixels
+	var sz := Vector2(tex.get_width(), tex.get_height()) * 0.25   # one cat pixel = one art pixel
 	var at := (pos - Vector2(sz.x * 0.5, sz.y - 6 * PX) + Vector2(0, hop)).snapped(Vector2(PX, PX))
 	draw_texture_rect(tex, Rect2(at, sz), false)
