@@ -208,10 +208,6 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _t < 1.0:
 		_t = minf(1.0, _t + delta / maxf(_dur, 0.001))
-	if _group:
-		var sc := get_viewport().get_final_transform().get_scale() * get_global_transform_with_canvas().get_scale()
-		(_group.material as ShaderMaterial).set_shader_parameter("step_px", sc * PX)
-		_blob.queue_redraw()
 	queue_redraw()
 
 
@@ -220,6 +216,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if map.is_empty():
 		return
+	draw_texture(_gaps_tex(), Vector2.ZERO)
 	if editing:
 		_draw_grid()
 	for r in map.get("roads", []):
@@ -244,208 +241,88 @@ func _draw() -> void:
 		_draw_cat()
 
 
-## The bubble: a see-through shape under the levels and roads that hugs
-## them, rounded on the outside and inside corners. Built on art pixels.
-const BUBBLE_R := 16     # art pixels from a level's centre / a road's line
-const BUBBLE_ROUND := 22  # how round the inside corners are
-const BUBBLE_CORNER := 12 # how round the outside corners are
-const BUBBLE_PAD := 48   # room around the grid so the bubble isn't cut off
-const PLAYER_BUBBLE := 21  # half the size of the bubble around the cat
-const BUBBLE_FILL := Color(0.05, 0.07, 0.12, 0.24)
-const BUBBLE_RIM := Color(0.62, 0.72, 0.88, 0.34)
-
-## The bubbles (the map's and the cat's) are drawn solid into one layer, and
-## this shader turns that layer into one see-through shape with a 1 art pixel
-## rim, so where the two overlap they merge.
-const BUBBLE_SHADER := """
-shader_type canvas_item;
-render_mode unshaded;
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
-uniform vec2 step_px = vec2(4.0);
-uniform vec4 fill : source_color;
-uniform vec4 rim : source_color;
-void fragment() {
-	float a = textureLod(screen_texture, SCREEN_UV, 0.0).a;
-	if (a < 0.5) {
-		COLOR = vec4(0.0);
-	} else {
-		vec2 o = step_px * SCREEN_PIXEL_SIZE;
-		float m = min(min(textureLod(screen_texture, SCREEN_UV + vec2(o.x, 0.0), 0.0).a,
-			textureLod(screen_texture, SCREEN_UV - vec2(o.x, 0.0), 0.0).a),
-			min(textureLod(screen_texture, SCREEN_UV + vec2(0.0, o.y), 0.0).a,
-			textureLod(screen_texture, SCREEN_UV - vec2(0.0, o.y), 0.0).a));
-		COLOR = m < 0.5 ? rim : fill;
-	}
-}
-"""
-var _group: CanvasGroup
-var _blob: Node2D
+## The gaps: empty squares the routes close in (you can't get to them from
+## the edge of the grid without crossing a level or a road) get a see-through
+## panel with a 1 art pixel rim, kept 2 art pixels clear of what's around.
+const GAP_INSET := 2
+const GAP_FILL := Color(0.05, 0.07, 0.12, 0.24)
+const GAP_RIM := Color(0.62, 0.72, 0.88, 0.34)
+var _gaps: Texture2D
+var _gaps_key := ""
 
 
-func _ready() -> void:
-	_group = CanvasGroup.new()
-	_group.show_behind_parent = true
-	_group.fit_margin = 0.0
-	_group.clear_margin = 8.0 * PX
-	var mat := ShaderMaterial.new()
-	mat.shader = Shader.new()
-	mat.shader.code = BUBBLE_SHADER
-	mat.set_shader_parameter("fill", BUBBLE_FILL)
-	mat.set_shader_parameter("rim", BUBBLE_RIM)
-	_group.material = mat
-	add_child(_group)
-	_blob = Node2D.new()
-	_blob.draw.connect(_draw_bubbles)
-	_group.add_child(_blob)
-
-
-## Solid shapes; the group's shader gives them their look.
-func _draw_bubbles() -> void:
-	if map.is_empty():
-		return
-	_blob.draw_texture(_bubble_tex(), -Vector2(BUBBLE_PAD, BUBBLE_PAD) * PX)
-	if editing:
-		return
-	# The cat's bubble: it follows the cat, breathes, and stretches as it hops.
-	var pos := _from.lerp(_to, _t) / PX
-	var hop := sin(_t * PI) if _t < 1.0 else 0.0
-	var d := (_to - _from).normalized().abs()
-	var h := Vector2(PLAYER_BUBBLE, PLAYER_BUBBLE) + Vector2.ONE * roundf(sin(_time * 2.4))
-	h += d * roundf(4.0 * hop) - (Vector2.ONE - d) * roundf(2.0 * hop)
-	_box(pos.round(), h, PLAYER_BUBBLE - 2)
-
-
-## A solid box (art pixels: centre, half size) with rounded corners, drawn
-## row by row on whole art pixels.
-func _box(c: Vector2, h: Vector2, r: int) -> void:
-	for y in range(int(-h.y), int(h.y)):
-		var dy := maxf(0.0, absf(y + 0.5) - (h.y - r))
-		var inset := 0.0
-		if dy > 0.0:
-			inset = roundf(r - sqrt(maxf(0.0, r * r - dy * dy)))
-		var x0 := -h.x + inset
-		_blob.draw_rect(Rect2((c + Vector2(x0, y)) * PX, Vector2(2.0 * (h.x - inset), 1.0) * PX), Color.WHITE)
-var _bubble: Texture2D
-var _bubble_key := ""
-
-
-func _bubble_tex() -> Texture2D:
-	var segs := []   # [a, b, how far out] in art pixels
+func _gaps_tex() -> Texture2D:
+	# Squares taken by a level, or by a road between two levels.
+	var wall := PackedByteArray()
+	wall.resize(GRID * GRID)
 	for i in nodes().size():
-		if kind(i) == "hard":
-			continue   # boss levels stand outside the bubble
-		var c := slot_center(slot_of(i)) / PX
-		if kind(i) == "start" or kind(i) == "end":
-			segs.append([c, c, PLAYER_BUBBLE, PLAYER_BUBBLE])   # a big round bulb
-		else:
-			segs.append([c, c, BUBBLE_R, BUBBLE_CORNER])
+		if kind(i) != "hard":
+			var c := slot_of(i) * 2
+			wall[c.y * GRID + c.x] = 1
 	for r in map.get("roads", []):
 		var a := Campaign.node_index(map, r["a"])
 		var b := Campaign.node_index(map, r["b"])
 		if a < 0 or b < 0 or kind(a) == "hard" or kind(b) == "hard":
 			continue
-		var p := slot_center(slot_of(a)) / PX
-		var q := slot_center(slot_of(b)) / PX
-		var corner := Vector2(q.x, p.y)
-		segs.append([p, corner, BUBBLE_R, BUBBLE_CORNER])
-		segs.append([corner, q, BUBBLE_R, BUBBLE_CORNER])
-	var key := str(segs)
-	if _bubble and key == _bubble_key:
-		return _bubble
-	_bubble_key = key
-	var n := GRID * 12 + 2 * BUBBLE_PAD
-	# The skeleton: the road lines, and a disc at start and end ...
-	var free := PackedByteArray()
-	free.resize(n * n)
-	free.fill(1)
-	var pad := Vector2(BUBBLE_PAD, BUBBLE_PAD)
-	for sg in segs:
-		var a: Vector2 = (sg[0] + pad).floor()
-		var b: Vector2 = (sg[1] + pad).floor()
-		var r: int = sg[2] - BUBBLE_R
-		var lo := a.min(b) - Vector2(r, r)
-		var hi := a.max(b) + Vector2(r, r)
-		for y in range(maxi(0, int(lo.y)), mini(n, int(hi.y) + 1)):
-			for x in range(maxi(0, int(lo.x)), mini(n, int(hi.x) + 1)):
-				var pt := Vector2(x, y)
-				if pt.distance_to(Geometry2D.get_closest_point_to_segment(pt, a, b)) <= r:
-					free[y * n + x] = 0
-	# ... grown into a round blob, R + ROUND out from it ...
-	var from_skel := _edt(free, n)
-	var inside := PackedByteArray()
-	inside.resize(n * n)
-	var g2 := float((BUBBLE_R + BUBBLE_ROUND) * (BUBBLE_R + BUBBLE_ROUND))
-	for idx in n * n:
-		if from_skel[idx] <= g2:
-			inside[idx] = 1
-	# ... then shrink it by ROUND (keep what's further than ROUND from the
-	# outside), which rounds the inside corners and smooths zig-zags.
-	var dist := _edt(inside, n)
+		var p := slot_of(a) * 2
+		var q := slot_of(b) * 2
+		var at := p
+		for target in [Vector2i(q.x, p.y), q]:
+			while at != target:
+				at += (target - at).sign()
+				wall[at.y * GRID + at.x] = 1
+	var key := wall.hex_encode()
+	if _gaps and key == _gaps_key:
+		return _gaps
+	_gaps_key = key
+	# Everything reachable from the edge is outside.
+	var out := PackedByteArray()
+	out.resize(GRID * GRID)
+	var stack: Array[Vector2i] = []
+	for k in GRID:
+		for c in [Vector2i(k, 0), Vector2i(k, GRID - 1), Vector2i(0, k), Vector2i(GRID - 1, k)]:
+			stack.append(c)
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		if c.x < 0 or c.y < 0 or c.x >= GRID or c.y >= GRID:
+			continue
+		var idx := c.y * GRID + c.x
+		if wall[idx] == 1 or out[idx] == 1:
+			continue
+		out[idx] = 1
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			stack.append(c + d)
+	var n := GRID * 12
 	var keep := PackedByteArray()
 	keep.resize(n * n)
-	var k2 := float(BUBBLE_ROUND * BUBBLE_ROUND)
-	for idx in n * n:
-		if dist[idx] > k2:
-			keep[idx] = 1
+	var k := GAP_INSET
+	for y in n:
+		for x in n:
+			var ok := true
+			for corner in [Vector2i(x - k, y - k), Vector2i(x + k, y - k), Vector2i(x - k, y + k), Vector2i(x + k, y + k)]:
+				var c: Vector2i = corner / 12
+				if corner.x < 0 or corner.y < 0 or c.x >= GRID or c.y >= GRID:
+					ok = false
+				elif wall[c.y * GRID + c.x] == 1 or out[c.y * GRID + c.x] == 1:
+					ok = false
+			if ok:
+				keep[y * n + x] = 1
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
 		for x in n:
-			if keep[y * n + x] == 1:
-				img.set_pixel(x, y, Color.WHITE)   # the look comes from BUBBLE_SHADER
+			if keep[y * n + x] == 0:
+				continue
+			var rim := false
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					var xx: int = x + dx
+					var yy: int = y + dy
+					if xx < 0 or yy < 0 or xx >= n or yy >= n or keep[yy * n + xx] == 0:
+						rim = true
+			img.set_pixel(x, y, GAP_RIM if rim else GAP_FILL)
 	img.resize(n * PX, n * PX, Image.INTERPOLATE_NEAREST)
-	_bubble = ImageTexture.create_from_image(img)
-	return _bubble
-
-
-## Squared distance from each pixel to the nearest pixel that's outside
-## (exact, Felzenszwalb's two-pass method).
-static func _edt(inside: PackedByteArray, n: int) -> PackedFloat32Array:
-	var big := 1e9
-	var f := PackedFloat32Array()
-	f.resize(n * n)
-	for idx in n * n:
-		f[idx] = big if inside[idx] == 1 else 0.0
-	var line := PackedFloat32Array()
-	line.resize(n)
-	for pass_ in 2:
-		for a in n:
-			for t in n:
-				line[t] = f[t * n + a] if pass_ == 0 else f[a * n + t]
-			var d := _edt_1d(line, n)
-			for t in n:
-				if pass_ == 0:
-					f[t * n + a] = d[t]
-				else:
-					f[a * n + t] = d[t]
-	return f
-
-
-static func _edt_1d(g: PackedFloat32Array, n: int) -> PackedFloat32Array:
-	var d := PackedFloat32Array()
-	d.resize(n)
-	var v := PackedInt32Array()
-	v.resize(n)
-	var z := PackedFloat32Array()
-	z.resize(n + 1)
-	var k := 0
-	v[0] = 0
-	z[0] = -1e20
-	z[1] = 1e20
-	for q in range(1, n):
-		var s := ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k])
-		while s <= z[k]:
-			k -= 1
-			s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k])
-		k += 1
-		v[k] = q
-		z[k] = s
-		z[k + 1] = 1e20
-	k = 0
-	for q in n:
-		while z[k + 1] < q:
-			k += 1
-		d[q] = (q - v[k]) * (q - v[k]) + g[v[k]]
-	return d
+	_gaps = ImageTexture.create_from_image(img)
+	return _gaps
 
 
 ## Half the size of node i's square, in screen pixels.
