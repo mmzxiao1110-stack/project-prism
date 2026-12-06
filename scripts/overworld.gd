@@ -310,7 +310,7 @@ static func _in_round_rect(x: int, y: int, w: int, h: int, rad: int) -> bool:
 func _half(i: int) -> int:
 	match kind(i):
 		"start", "end":
-			return 3 * PX
+			return 4 * PX
 	return 6 * PX
 
 
@@ -381,7 +381,7 @@ func _draw_node(i: int) -> void:
 	var h := _half(i)
 	var k := kind(i)
 	if k == "start" or k == "end":
-		draw_rect(Rect2(c - Vector2(h, h), Vector2(h, h) * 2), WHITE)
+		draw_texture(mark_tile(k == "start"), c - Vector2(h, h))
 		return
 	var look := "grey"
 	if is_done(i):
@@ -414,6 +414,33 @@ const TILE_PALETTES := {
 	"glass": [Color(1, 1, 1, 0.38), Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.3), Color(1, 1, 1, 0.42)],
 }
 static var _tiles := {}
+static var _marks := {}
+
+
+## Start and end: a small white tile, 8 x 8 art pixels, in the same pattern as
+## the level blocks. The end is solid, the start hollow (just its frame).
+static func mark_tile(hollow: bool) -> Texture2D:
+	if not _marks.has(hollow):
+		var edge := Color8(150, 150, 162)
+		var frame := Color8(244, 244, 250)
+		var fill := Color8(214, 214, 224)
+		var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		for y in 8:
+			for x in 8:
+				var c := fill
+				if x in [0, 7] or y in [0, 7]:
+					c = edge
+				elif x in [1, 6] or y in [1, 6]:
+					c = frame
+				elif hollow:
+					c = edge if (x in [2, 5] or y in [2, 5]) else Color(0, 0, 0, 0)
+				img.set_pixel(x, y, c)
+		img.set_pixel(1, 1, Color.WHITE)
+		for q in [Vector2i(0, 0), Vector2i(7, 0), Vector2i(0, 7), Vector2i(7, 7)]:
+			img.set_pixelv(q, Color(0, 0, 0, 0))
+		img.resize(8 * PX, 8 * PX, Image.INTERPOLATE_NEAREST)
+		_marks[hollow] = ImageTexture.create_from_image(img)
+	return _marks[hollow]
 
 
 static func tile(look: String) -> Texture2D:
