@@ -115,6 +115,10 @@ M2  Sticks to nothing (not grey, not pistons, not other small blocks).
 M3  Inert: no powers; power, null blocks and junctions ignore it.
 M4  It's an item: it can go onto belts and purple blocks, and rides belts.
 M5  Burns on a live kill block (only the small block burns).
+M6  What a small block pushes sticks like it does for the player: when a
+    piston shoves a small block into a row, the pieces it pushes don't pull
+    what they're stuck to along (red, blue, power... come away), except glue:
+    green and grey still bring what's stuck to them.
 
 
 PRISM  (item)

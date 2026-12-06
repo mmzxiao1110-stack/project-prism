@@ -1680,6 +1680,7 @@ func _special_sticks(a: int, b: int) -> bool:
 func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 	_reset_contest()
 	_by_piston = true
+	var small_pushed := {}
 	var group: Array[int] = [anchor(start)]
 	if char_at(cell(start)) != -1:
 		group.append(ptok(char_at(cell(start))))  # a character on a kill block the head moves into
@@ -1706,14 +1707,23 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 			continue
 		if is_immovable(a):
 			return []
+		# Pieces a small block pushes ahead of it (and what they push in turn)
+		# stick like they do for the player: only glue (grey, green) brings
+		# what's stuck to it along.
+		var player_like := small_pushed.has(a)
 		for c in _piece_cells(a):
 			for sd in 4:
 				var nb := c + DIRS[sd]
 				if not in_bounds(nb):
 					continue
 				var o := anchor(idx(nb))
-				if o != EMPTY and o != skip and not group.has(o) and _pieces_stick(a, o):
-					group.append(o)
+				if o == EMPTY or o == skip or group.has(o) or not _pieces_stick(a, o):
+					continue
+				if player_like and (not is_glue(color_map[a]) or hold_map[o] != EMPTY):
+					continue
+				group.append(o)
+				if player_like:
+					small_pushed[o] = true
 			var nxt := c + DIRS[d]
 			if not in_bounds(nxt):
 				return []
@@ -1732,6 +1742,8 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				continue
 			if not _resolve_contest(a, front_o):
 				group.append(front_o)
+				if color_map[a] == SMALL or player_like:
+					small_pushed[front_o] = true
 	# Head to head: two pistons firing against each other in the same tick
 	# cancel out. Nothing moves if the group holds a piston that faces back
 	# against this push and is extending right now (at any height). A piston

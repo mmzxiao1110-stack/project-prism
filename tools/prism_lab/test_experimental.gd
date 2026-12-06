@@ -305,6 +305,13 @@ func _init():
 	s = LevelState.from_level(LG)
 	s.interact()
 	check("green ahead turns purple on the same E, so the small block rolls onto it", at(s, 2, 0) == LevelState.SMALL and s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
+	# ---- a small block pushed by a piston pushes like the player: no sticking
+	s = mk(["hrP..", "v....", "o....", "rG...", ".....", "....."], [], Vector2i(4, 5))
+	check("a small block pushes red without pulling what red sticks to", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 1 and at(s, 1, 3) == LevelState.TOGGLE, s)
+	s = mk(["hrP..", "v....", "o....", "Gr...", ".....", "....."], [], Vector2i(4, 5))
+	check("a small block pushes green, and green brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == LevelState.TOGGLE and at(s, 1, 4) == 1, s)
+	s = mk(["hrP..", "v....", "r....", "rG...", ".....", "....."], [], Vector2i(4, 5))
+	check("(without a small block, a piston still pushes the sticky cluster)", at(s, 0, 4) == 1 and at(s, 1, 4) == LevelState.TOGGLE, s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()
