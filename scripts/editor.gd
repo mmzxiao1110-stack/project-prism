@@ -1,5 +1,5 @@
 extends Node2D
-## Project Prism level editor. The game opens straight into it.
+## TESERRA level editor. The game opens straight into it.
 ##
 ## Edit mode: paint blocks, holds, pistons, the prism and the player start onto
 ## the grid and set the board size, then press Play to test the level. Play
@@ -1649,7 +1649,7 @@ func export_level() -> void:
 		_export_dialog = FileDialog.new()
 		_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
 		_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-		_export_dialog.filters = PackedStringArray(["*.json ; Project Prism level"])
+		_export_dialog.filters = PackedStringArray(["*.json ; TESERRA level"])
 		_export_dialog.use_native_dialog = true
 		_export_dialog.title = "Save level as JSON"
 		_export_dialog.file_selected.connect(func(path: String):
@@ -1670,7 +1670,7 @@ func export_level() -> void:
 func _paste_level() -> void:
 	var pasted := LevelData.from_json(DisplayServer.clipboard_get())
 	if pasted.is_empty():
-		_toast("The clipboard doesn't contain a Project Prism level")
+		_toast("The clipboard doesn't contain a TESERRA level")
 		return
 	_load_level(pasted)
 	_toast("Pasted “%s”" % pasted["name"])
@@ -1768,7 +1768,7 @@ func _build_top_bar(root: Control) -> void:
 	brand.alignment = BoxContainer.ALIGNMENT_CENTER
 	brand.add_theme_constant_override("separation", -2)
 	bar.add_child(brand)
-	brand.add_child(_label("PROJECT PRISM", 19, UITheme.TEXT))
+	brand.add_child(_label("TESERRA", 19, UITheme.TEXT))
 	brand.add_child(_label("LEVEL EDITOR", 12, UITheme.ACCENT))
 
 	bar.add_child(_vsep())
