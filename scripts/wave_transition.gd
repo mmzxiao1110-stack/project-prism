@@ -40,7 +40,7 @@ func _ready() -> void:
 	add_child(_rect)
 	var snd := AudioStreamPlayer.new()
 	snd.stream = SOUND
-	snd.volume_db = -4.0
+	snd.volume_db = -15.0   # levelled with the sound effects (see Sfx.VOLUME)
 	add_child(snd)
 	snd.play()
 	_fit()

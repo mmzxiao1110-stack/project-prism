@@ -43,8 +43,39 @@ const NAMES := [
 	"45-garbage-land-1", "46-garbage-land-8", "47-key-preview", "50-menu-pick",
 	"51-forfeit",
 ]
-## Per-sound volume (dB). Empty: the pack is already levelled.
-const VOLUME := {}
+## Per-sound volume (dB), measured with ffmpeg volumedetect so every sound
+## plays at about the same loudness (mean -38 dB), and no peak goes above
+## -14 dB. Sounds already quieter than that are left as they are (0 dB), so
+## nothing gets louder; the loud ones come down a lot.
+const VOLUME := {
+	"01-move": 0.0,
+	"02-rotate-right": 0.0,
+	"03-rotate-left": 0.0,
+	"04-rotate-180": 0.0,
+	"05-hold": 0.0,
+	"06-soft-drop-land": -9.3,
+	"07-hard-drop": -11.0,
+	"10-clear-single": -7.0,
+	"11-clear-double": -9.7,
+	"12-clear-triple": -10.6,
+	"13-clear-quad": -12.4,
+	"14-clear-quad-back-to-back": -12.2,
+	"15-spin-no-lines": 0.0,
+	"16-spin-single": -7.1,
+	"17-spin-double": -12.4,
+	"18-spin-triple": -11.9,
+	"30-all-clear": -17.1,
+	"40-finish-40-lines": -12.9,
+	"41-top-out": -10.7,
+	"42-danger-alarm": -6.5,
+	"43-garbage-incoming-1": -4.1,
+	"44-garbage-incoming-6": -5.8,
+	"45-garbage-land-1": -11.1,
+	"46-garbage-land-8": -10.7,
+	"47-key-preview": -12.2,
+	"50-menu-pick": -1.4,
+	"51-forfeit": -13.1,
+}
 
 static var minor := false  # play the minor-key versions where there are some
 static var _node: Sfx
