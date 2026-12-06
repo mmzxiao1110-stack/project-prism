@@ -249,7 +249,7 @@ func _process(delta: float) -> void:
 		map_name_label.visible = screen == Screen.MAP and not maps.is_empty()
 		if map_name_label.visible:
 			map_name_label.text = str(maps[map_index].get("title", "")).to_upper()
-			map_name_label.offset_top = 84 if map_editing else 48
+			map_name_label.offset_top = 128 if map_editing else 104
 	if screen != Screen.LEVEL or state == null:
 		return
 	if won:

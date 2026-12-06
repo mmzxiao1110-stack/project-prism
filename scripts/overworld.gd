@@ -198,7 +198,7 @@ func node_here() -> Dictionary:
 
 
 ## Centres the 22 x 22 grid on the screen, on whole art pixels.
-const MAP_DROP := 48.0                  # the grid sits this much below the centre (room for the title)
+const MAP_DROP := 96.0                  # the grid sits this much below the centre (room for the title)
 const ZOOMS := [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]   # each keeps art pixels whole
 var zoom_i := 2
 var pan := Vector2.ZERO
