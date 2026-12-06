@@ -90,7 +90,10 @@ B12 A null block touching a chain of ON belts pauses it: it stays on, but E
 B13 A small (white) block a belt carries into a LIVE kill block: both are
     destroyed (an off kill block just stops it). Into a teleport block: it
     pushes it (it zooms) and follows.
-    Into a sensor: the sensor fires (all its power blocks pulse) once per
+    Into anything else it can push (power, null, sensor, green, red, blue,
+    black, other small blocks that aren't riding the belt), it pushes the
+    row ahead as you would and follows. Into a sensor it can't push: the
+    sensor fires (all its power blocks pulse) once per
     contact; it fires again only after the small block has left and come back.
 B14 A junction a belt carries into a kill block pushes it (and the row
     ahead of it, as you would) and follows.

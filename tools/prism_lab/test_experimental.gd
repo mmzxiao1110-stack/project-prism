@@ -227,9 +227,11 @@ func _init():
 	s = mk([".oT..k", ".P...."], [".>....", "......"], Vector2i(5, 1))
 	s.interact()
 	check("small block carried into a teleport block pushes it (and it zooms)", at(s, 2, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.TELEPORT, s)
-	s = mk([".....", ".oO..", ".PP.."], [".....", ".>...", "....."], Vector2i(4, 0), false)
+	s = mk(["....", ".oO.", ".PP."], ["....", ".>..", "...."], Vector2i(3, 0), false)
+	s.color_map[s.idx(Vector2i(3, 1))] = 8
+	s.update_locks()
 	s.interact()
-	check("small block carried against a sensor triggers it", s._pulsing.size() > 0, s)
+	check("small block carried against a sensor it can't push triggers it", s._pulsing.size() > 0, s)
 	s.step_round()
 	s.interact()
 	check("only on first contact", s._pulsing.is_empty(), s)
@@ -288,6 +290,21 @@ func _init():
 	check("green next to a held chain turns purple...", s.floor_map[3] == LevelState.FLOOR_TOGGLE, s)
 	s.interact()
 	check("...and is held with it", s.floor_map[3] == LevelState.FLOOR_TOGGLE, s)
+	s = mk([".ooN.", ".P..."], [".>...", "....."], Vector2i(4, 1))
+	s.interact()
+	check("a small block on a belt pushes the row ahead (small, null)", at(s, 2, 0) == LevelState.SMALL and at(s, 3, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.NULL_BLOCK, s)
+	for code in [7, 1, 2, 8, LevelState.SENSOR]:
+		var LP := lvl([".o...", ".P..."], [".>...", "....."], Vector2i(4, 1))
+		LP["blocks"][0][2] = code
+		s = LevelState.from_level(LP)
+		s.interact()
+		# (the same E flips red <-> blue and green -> purple)
+		var there := at(s, 3, 0) != -1 or s.floor_map[s.idx(Vector2i(3, 0))] == LevelState.FLOOR_TOGGLE
+		check("a small block on a belt pushes block %d" % code, at(s, 2, 0) == LevelState.SMALL and there and at(s, 2, 0) != code, s)
+	var LG := lvl([".oG..", ".P..."], [".>...", "....."], Vector2i(4, 1))
+	s = LevelState.from_level(LG)
+	s.interact()
+	check("green ahead turns purple on the same E, so the small block rolls onto it", at(s, 2, 0) == LevelState.SMALL and s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
 	# ---- snapshot/undo with floor
 	s = mk([".G...", "....."], [], Vector2i(0, 0))
 	var snap := s.snapshot()
