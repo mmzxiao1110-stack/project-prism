@@ -14,7 +14,7 @@ extends Node2D
 
 const PX := 4                 # screen pixels per art pixel (same size as the editor's blocks)
 const CELL := 12 * PX         # one grid square (a level block fills one)
-const GRID := 22
+const GRID := Campaign.SLOTS * 2
 const TRAVEL_SPEED := 900.0   # screen pixels per second along a road
 
 const WHITE := Color(1, 1, 1)
@@ -198,10 +198,44 @@ func node_here() -> Dictionary:
 
 
 ## Centres the 22 x 22 grid on the screen, on whole art pixels.
+const MAP_DROP := 96.0                  # the grid sits this much below the centre (room for the title)
+const ZOOMS := [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]   # each keeps art pixels whole
+var zoom_i := 2
+var pan := Vector2.ZERO
+var _vp := Vector2(1920, 1080)
+
+
 func center_on(vp: Vector2) -> void:
-	scale = Vector2.ONE
-	var size := float(GRID * CELL)
-	position = ((vp - Vector2(size, size)) / 2.0).snapped(Vector2(PX, PX))
+	_vp = vp
+	_apply_view()
+
+
+## Editing: zoom in or out (+1 / -1) keeping the point under the mouse still.
+func zoom_at(screen_pt: Vector2, step: int) -> void:
+	var before := to_local(screen_pt)
+	zoom_i = clampi(zoom_i + step, 0, ZOOMS.size() - 1)
+	_apply_view()
+	pan += screen_pt - to_global(before)
+	_apply_view()
+
+
+## Editing: drag the view around.
+func pan_by(d: Vector2) -> void:
+	pan += d
+	_apply_view()
+
+
+func reset_view() -> void:
+	zoom_i = 2
+	pan = Vector2.ZERO
+	_apply_view()
+
+
+func _apply_view() -> void:
+	var z: float = ZOOMS[zoom_i]
+	scale = Vector2(z, z)
+	var size := float(GRID * CELL) * z
+	position = ((_vp - Vector2(size, size)) / 2.0 + Vector2(0, MAP_DROP) + pan).round()
 
 
 func _process(delta: float) -> void:

@@ -45,6 +45,7 @@ var _held_t := 0.0
 var fx: CanvasLayer
 var title_label: Label
 var subtitle_label: Label
+var map_name_label: Label     # the map's title, on top while the map is shown
 var _title_tween: Tween
 
 var menu_root: Control
@@ -244,6 +245,11 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	if map_name_label:
+		map_name_label.visible = screen == Screen.MAP and not maps.is_empty()
+		if map_name_label.visible:
+			map_name_label.text = str(maps[map_index].get("title", "")).to_upper()
+			map_name_label.offset_top = 148 if map_editing else 128
 	if screen != Screen.LEVEL or state == null:
 		return
 	if won:
@@ -537,6 +543,10 @@ func _build_fx() -> void:
 	title_label.offset_top = 48
 	title_label.modulate.a = 0.0
 	fx.add_child(title_label)
+	map_name_label = title_label.duplicate()
+	map_name_label.modulate.a = 1.0
+	map_name_label.visible = false
+	fx.add_child(map_name_label)
 	subtitle_label = Label.new()
 	subtitle_label.add_theme_font_override("font", font)
 	subtitle_label.add_theme_font_size_override("font_size", 16)
@@ -1084,6 +1094,7 @@ func _set_map_editing(on: bool) -> void:
 		overworld.editing = on
 		overworld.selected = -1
 		if not on:
+			overworld.reset_view()
 			overworld.setup(maps[map_index], completed, overworld.player)
 	_refresh_map_editor()
 
@@ -1102,11 +1113,17 @@ func _input(event: InputEvent) -> void:
 		return
 	var local := overworld.to_local(get_viewport().get_canvas_transform().affine_inverse() * event.position) if event is InputEventMouse else Vector2.ZERO
 	if event is InputEventMouseMotion:
+		if event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+			overworld.pan_by(event.relative)   # right / middle drag: pan
 		overworld.hover_slot = overworld.slot_at(local)
 		if _panel_from.x != NO_CELL:
 			overworld.panel_drag = _panel_rect(_panel_from, overworld.cell_at(local))
 		return
 	var mb := event as InputEventMouseButton
+	if mb and mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		overworld.zoom_at(mb.position, 1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)   # wheel: zoom
+		get_viewport().set_input_as_handled()
+		return
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if not mb.pressed:
