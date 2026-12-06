@@ -1520,6 +1520,7 @@ func _tick_pistons() -> bool:
 			if on and not is_extended(i):
 				_extending_now[i] = true
 	_moved_into.clear()
+	_find_contested(plans)
 	for plan in plans:
 		var base: int = plan[0]
 		if piston_map[base] == EMPTY or _moved_into.has(base):
@@ -1558,7 +1559,71 @@ func _tick_pistons() -> bool:
 					_move_group(group, d ^ 1)
 			changed = true
 	_extending_now.clear()
+	_contested.clear()
 	return changed
+
+
+## Pieces two or more pistons act on in the same round (pushing or pulling,
+## any directions) aren't sticky that round: each piston only moves its own
+## row, so it's clear where everything lands. By entity id.
+var _contested := {}
+func _find_contested(plans: Array) -> void:
+	_contested.clear()
+	var seen := {}   # entity id -> how many pistons act on it
+	for plan in plans:
+		var base: int = plan[0]
+		var d := piston_map[base]
+		var ext := is_extended(base)
+		var group: Array[int] = []
+		if plan[1] and not ext:
+			var front := cell(base) + DIRS[d]
+			if in_bounds(front) and occupied(idx(front)) and not is_z_floor(idx(front)):
+				group = _reach(idx(front), d, base, true)
+		elif ext and not plan[1]:
+			var stuck := cell(base) + DIRS[d] * 2
+			if in_bounds(stuck) and occupied(idx(stuck)):
+				group = _reach(idx(stuck), d, base, false)
+		var mine := {}
+		for a in group:
+			if is_ptok(a) or a == base or piston_map[a] != EMPTY and _acts(plans, a):
+				continue
+			mine[id_map[a]] = true
+		for e in mine:
+			seen[e] = int(seen.get(e, 0)) + 1
+	for e in seen:
+		if seen[e] >= 2:
+			_contested[e] = true
+
+
+## Every piece a piston would act on from `start` (its sticky cluster, plus
+## with `ahead` whatever is lined up in front), whether or not it could move.
+func _reach(start: int, d: int, skip: int, ahead: bool) -> Array[int]:
+	var group: Array[int] = [anchor(start)]
+	var k := 0
+	while k < group.size():
+		var a := group[k]
+		k += 1
+		for c in _piece_cells(a):
+			var around: Array[Vector2i] = []
+			for sd in 4:
+				around.append(c + DIRS[sd])
+			for nb in around:
+				if not in_bounds(nb):
+					continue
+				var o := anchor(idx(nb))
+				if o == EMPTY or o == skip or group.has(o):
+					continue
+				if _pieces_stick(a, o) or (ahead and nb == c + DIRS[d]):
+					group.append(o)
+	return group
+
+
+## Does the piston on cell a extend or retract this round?
+func _acts(plans: Array, a: int) -> bool:
+	for plan in plans:
+		if plan[0] == a:
+			return (plan[1] and not is_extended(a)) or (is_extended(a) and not plan[1])
+	return false
 
 
 ## Cells covered by the piece anchored at a (2 for an extended piston).
@@ -1602,6 +1667,8 @@ func _piston_front(base: int) -> Vector2i:
 func _pieces_stick(a: int, b: int) -> bool:
 	if hold_map[a] == PRISM or hold_map[b] == PRISM:
 		return false  # the prism never sticks to anything
+	if not _contested.is_empty() and (_contested.has(id_map[a]) or _contested.has(id_map[b])):
+		return false  # two or more pistons act on it this round
 	var ca := color_map[a]
 	var cb := color_map[b]
 	if ca == KILL or cb == KILL:
