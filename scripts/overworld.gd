@@ -190,6 +190,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if map.is_empty():
 		return
+	draw_texture(_bubble_tex(), Vector2.ZERO)
 	if editing:
 		_draw_grid()
 	for r in map.get("roads", []):
@@ -197,12 +198,11 @@ func _draw() -> void:
 		var b := Campaign.node_index(map, r["b"])
 		if a < 0 or b < 0:
 			continue
-		var hard := kind(a) == "hard" or kind(b) == "hard"
-		if hard and not editing:
-			continue  # a hard level's link is a jump, not a road
+		if kind(a) == "hard" or kind(b) == "hard":
+			continue  # a hard level's link is a jump, not a road (not drawn)
 		var lit := is_open(a) and is_open(b)
-		_draw_road(slot_center(slot_of(a)), slot_center(slot_of(b)), str(r["style"]) == "dotted" or hard,
-			(Color8(200, 120, 255, 150) if hard else (ROAD if lit else ROAD_DIM)), 8 * PX, 8 * PX)
+		_draw_road(slot_center(slot_of(a)), slot_center(slot_of(b)), str(r["style"]) == "dotted",
+			ROAD if lit else ROAD_DIM, 8 * PX, 8 * PX)
 	if editing and selected >= 0 and selected < nodes().size() and hover_slot.x >= 0:
 		_draw_road(slot_center(slot_of(selected)), slot_center(hover_slot), false, ROAD_DIM, 8 * PX, 8 * PX)
 	for i in nodes().size():
@@ -213,6 +213,88 @@ func _draw() -> void:
 		_frame(Rect2(c - Vector2(h, h), Vector2(h, h) * 2), Color(1, 1, 1, 0.5 + 0.5 * sin(_time * 6.0)))
 	if not editing:
 		_draw_cat()
+
+
+## The bubble: a see-through shape under the levels and roads that hugs
+## them, rounded on the outside and inside corners. Built on art pixels.
+const BUBBLE_R := 9      # art pixels from a level's centre / a road's line
+const BUBBLE_ROUND := 4  # how round the inside corners are
+var _bubble: Texture2D
+var _bubble_key := ""
+
+
+func _bubble_tex() -> Texture2D:
+	var segs := []   # [a, b] in art pixels
+	for i in nodes().size():
+		var c := slot_center(slot_of(i)) / PX
+		segs.append([c, c])
+	for r in map.get("roads", []):
+		var a := Campaign.node_index(map, r["a"])
+		var b := Campaign.node_index(map, r["b"])
+		if a < 0 or b < 0 or kind(a) == "hard" or kind(b) == "hard":
+			continue
+		var p := slot_center(slot_of(a)) / PX
+		var q := slot_center(slot_of(b)) / PX
+		var corner := Vector2(q.x, p.y)
+		segs.append([p, corner])
+		segs.append([corner, q])
+	var key := str(segs)
+	if _bubble and key == _bubble_key:
+		return _bubble
+	_bubble_key = key
+	var n := GRID * 12
+	var grow := BUBBLE_R + BUBBLE_ROUND
+	var inside := PackedByteArray()
+	inside.resize(n * n)
+	# Grow every line by R + ROUND ...
+	for sg in segs:
+		var a: Vector2 = sg[0]
+		var b: Vector2 = sg[1]
+		var lo := (a.min(b) - Vector2(grow, grow)).floor()
+		var hi := (a.max(b) + Vector2(grow, grow)).ceil()
+		for y in range(maxi(0, int(lo.y)), mini(n, int(hi.y) + 1)):
+			for x in range(maxi(0, int(lo.x)), mini(n, int(hi.x) + 1)):
+				var pt := Vector2(x + 0.5, y + 0.5)
+				if pt.distance_to(Geometry2D.get_closest_point_to_segment(pt, a, b)) <= grow:
+					inside[y * n + x] = 1
+	# ... then shrink it by ROUND, which rounds the inside corners.
+	var keep := inside.duplicate()
+	var k := BUBBLE_ROUND
+	for y in n:
+		for x in n:
+			if inside[y * n + x] == 1:
+				continue
+			var edge := false
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var xx: int = x + d.x
+				var yy: int = y + d.y
+				if xx >= 0 and yy >= 0 and xx < n and yy < n and inside[yy * n + xx] == 1:
+					edge = true
+			if not edge:
+				continue
+			for dy in range(-k, k + 1):
+				for dx in range(-k, k + 1):
+					if dx * dx + dy * dy > k * k:
+						continue
+					var xx := x + dx
+					var yy := y + dy
+					if xx >= 0 and yy >= 0 and xx < n and yy < n:
+						keep[yy * n + xx] = 0
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			if keep[y * n + x] == 0:
+				continue
+			var rim := false
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var xx: int = x + d.x
+				var yy: int = y + d.y
+				if xx < 0 or yy < 0 or xx >= n or yy >= n or keep[yy * n + xx] == 0:
+					rim = true
+			img.set_pixel(x, y, Color(1, 1, 1, 0.16 if rim else 0.07))
+	img.resize(n * PX, n * PX, Image.INTERPOLATE_NEAREST)
+	_bubble = ImageTexture.create_from_image(img)
+	return _bubble
 
 
 ## Half the size of node i's square, in screen pixels.
