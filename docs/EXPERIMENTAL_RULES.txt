@@ -32,6 +32,18 @@ S2b Power on two opposite sides (it watches the other two): a normal
     an AND sensor (gold indicators): it pulses both only when both watched
     sides change in the same step, and nothing otherwise. Any other layout
     works by S2, whichever kind it is.
+S2c Inverting: a null block on any side of a sensor inverts it. Each power
+    block's axis (it and the side opposite it) is inverted, except an axis
+    whose far side IS the null block: that one stays normal, watching the
+    null. An inverted power block is ON (lit, green indicator) and a pulse
+    turns it OFF for one round (an off pulse); a normal one is OFF (red
+    indicator) and a pulse turns it ON for one round.
+      - Power on two opposite sides + a null on one other side: both are
+        inverted, and a change on the last side sends both an off pulse.
+      - Power on two adjacent sides + a null opposite one of them: that axis
+        is normal (blocked by the null), the other is inverted. Pushing the
+        null away makes the inverted one normal (1 -> 0) and the normal one
+        sees the null leave and pulses (0 -> 1 -> 0): one input, both.
 S3  Any power block touching a sensor takes the power block look with a
     filled circle, and is OFF at all times. It powers nothing (red/blue
     blobs, conveyor belts) except during a pulse.

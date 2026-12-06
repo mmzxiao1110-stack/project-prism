@@ -706,7 +706,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	var col := state.color_map[i]
 	var rect := Rect2(center - size * 0.5, size)
 	if col == LevelState.POWER:
-		draw_texture_rect(POWER_LINKED_ON_TEX if state.power_pulsing(i) else POWER_LINKED_TEX, rect, false)
+		draw_texture_rect(POWER_LINKED_ON_TEX if state.power_working(i) else POWER_LINKED_TEX, rect, false)
 		return
 	if LevelState.is_belt_block(col):
 		# An off belt, standing up as a pushable block.
@@ -718,11 +718,17 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		# The ring, plus a red indicator on every side it watches (lit while
 		# its power blocks pulse). An AND sensor's indicators are gold.
 		draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
-		var lit := false
-		for p in state.sensor_powers(i):
-			lit = lit or state.power_pulsing(p)
 		var g := size.x / 12.0
+		var pair := state.sensor_pair(i)
 		for d in state.sensor_sides(i):
+			# The power block this side drives: the one opposite it (or the
+			# pair). Inverted sides are green, normal ones red; lit on a pulse.
+			var drives: Array = pair if not pair.is_empty() else ([state.sensor_opposite_power(i, d)] if state.sensor_opposite_power(i, d) != LevelState.EMPTY else [])
+			var lit := false
+			var inv := false
+			for p in drives:
+				lit = lit or state.power_pulsing(p)
+				inv = inv or state.power_inverted(p)
 			for k in 2:
 				for part in [[8, 0], [9, 0], [10, 1]]:
 					var x: int = part[0]
@@ -735,7 +741,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 							q = Vector2i(y, x)
 						3:
 							q = Vector2i(y, 11 - x)
-					var marks: Array = (AND_MARK_LIT if lit else AND_MARK) if col == LevelState.SENSOR_AND else (SENSOR_MARK_LIT if lit else SENSOR_MARK)
+					var marks: Array = (INV_MARK_LIT if lit else INV_MARK) if inv else ((AND_MARK_LIT if lit else AND_MARK) if col == LevelState.SENSOR_AND else (SENSOR_MARK_LIT if lit else SENSOR_MARK))
 					var c: Color = marks[part[1]]
 					draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
 		return
@@ -783,6 +789,9 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 ## The sensor's indicator: a red 2 x 2 and a lighter 1 x 2, as in its sprite.
 const SENSOR_MARK := [Color8(176, 26, 36), Color8(226, 84, 88)]
 const SENSOR_MARK_LIT := [Color8(255, 56, 56), Color8(255, 160, 150)]
+## An inverted side's indicator (green: its power block is on until it senses).
+const INV_MARK := [Color8(40, 170, 70), Color8(120, 225, 130)]
+const INV_MARK_LIT := [Color8(90, 255, 120), Color8(190, 255, 195)]
 ## An AND sensor's indicator (gold instead of red).
 const AND_MARK := [Color8(184, 132, 24), Color8(232, 190, 80)]
 const AND_MARK_LIT := [Color8(255, 204, 40), Color8(255, 236, 150)]
