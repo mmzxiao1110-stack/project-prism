@@ -20,17 +20,15 @@ Words used below:
 
 SENSOR (the observer)  - the null tile in dark blue: a ring, and a red indicator
 ------------------------------------------------------------------------
-S1  A sensor works only while it touches exactly ONE power block. That power
-    block is its output. Touching none, or two or more, it's idle: it does
-    nothing and shows just the ring (no red indicator).
-S2  It watches the ONE cell on the opposite side from its power block (power
-    on its left, it watches the cell on its right). A 3 x 2 red indicator
-    sits on the side of its ring facing the watched cell (2 x 2 red, plus a
-    lighter 1 x 2 nearer the watched cell); it lights up on a pulse.
-S3  Any power block touching a sensor becomes that sensor's output block:
-    it takes the power block look with a filled circle, and is OFF at all
-    times. It powers nothing (red/blue blobs, conveyor belts) except
-    during a pulse.
+S1  Power blocks touching a sensor are its outputs. It watches every side
+    that has no power block (1 to 3 power blocks; none or 4: it's idle).
+    A red indicator sits on each watched side; it lights up on a pulse.
+S2  Only opposites: a change on a watched side pulses the power block on
+    the OPPOSITE side of the sensor, if there is one, and no other. A
+    watched side with no power block opposite it does nothing.
+S3  Any power block touching a sensor takes the power block look with a
+    filled circle, and is OFF at all times. It powers nothing (red/blue
+    blobs, conveyor belts) except during a pulse.
 S4  A pulse turns the output power block on for exactly one piston round
     (0.1 s in play), then it's off again. A pulse makes a piston fire and
     retract.
@@ -93,7 +91,7 @@ B13 A small (white) block a belt carries into a LIVE kill block: both are
     Into anything else it can push (power, null, sensor, green, red, blue,
     black, other small blocks that aren't riding the belt), it pushes the
     row ahead as you would and follows. Into a sensor it can't push: the
-    sensor fires (all its power blocks pulse) once per
+    sensor fires (the power block opposite the small block pulses) once per
     contact; it fires again only after the small block has left and come back.
 B14 A junction a belt carries into a kill block pushes it (and the row
     ahead of it, as you would) and follows.
