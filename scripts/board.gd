@@ -23,6 +23,7 @@ const BLOCK_TEX := {
 	LevelState.LAMP: preload("res://assets/blocks/lamp_off.png"),
 	LevelState.BLACK: preload("res://assets/blocks/block_black.png"),
 	LevelState.NULL_BLOCK: preload("res://assets/blocks/null_off.png"),
+	LevelState.SLIME: preload("res://assets/blocks/block_slime.png"),
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
 ## Kill block: black diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
@@ -70,11 +71,9 @@ const BELT_OFF_TEX := [
 ]
 const SMALL_TEX := preload("res://assets/blocks/small_block.png")
 const TELEPORT_TEX := preload("res://assets/blocks/teleport.png")
-const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
-const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
+const SWITCH_IDLE_TEX := preload("res://assets/blocks/switch_idle.png")
+const INDEX_TEX := preload("res://assets/blocks/index.png")
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
-const ZOOM_TIME := 0.35       # the teleport block's dash afterimages
-const DASH_COLOR := Color8(26, 10, 44)  # their colour: the teleport block's outline
 
 
 ## The sprite for a block / item code in color_map (experimental ones too).
@@ -83,7 +82,8 @@ static func piece_tex(code: int) -> Texture2D:
 		LevelState.SENSOR, LevelState.SENSOR_AND: return SENSOR_IDLE_TEX
 		LevelState.SMALL: return SMALL_TEX
 		LevelState.TELEPORT: return TELEPORT_TEX
-		LevelState.TOGGLE: return TOGGLE_ON_TEX
+		LevelState.SWITCH: return SWITCH_IDLE_TEX
+		LevelState.INDEX: return INDEX_TEX
 	if code == LevelState.KILL:
 		return kill_tex(0)
 	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])
@@ -122,6 +122,7 @@ const EXTEND_SPEED := 14.0
 ## shade of the block's own colour (the colour of each sprite's outline).
 const GROUT_COLOR := {
 	LevelState.OFF: Color8(95, 95, 95),
+	LevelState.SLIME: Color8(70, 120, 90),
 	LevelState.RED: Color8(162, 56, 79),
 	LevelState.BLUE: Color8(68, 117, 142),
 	LevelState.YELLOW: Color8(173, 152, 118),
@@ -169,7 +170,6 @@ var _puffs: Array = []      # [centre, age] for each piece that just burned
 var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
 var _belt_ticks := 0        # LevelState.belt_ticks we've animated up to
 var _belt_anim := 0.0       # 1 -> 0 while the belts' chevrons slide
-var _zooms: Array = []      # [from px, to px, age] teleport flashes
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -192,10 +192,6 @@ func set_state(s: LevelState, snap := true) -> void:
 				_vis[s.id_map[i]] = _cell_px(s.cell(i))
 				if s.piston_map[i] != LevelState.EMPTY and s.is_extended(i):
 					_ext[s.id_map[i]] = 1.0
-			# Off toggle blocks keep their id on the floor: place them too, so
-			# one that turns on appears where it is (not sliding in from 0, 0).
-			if s.floor_id[i] != LevelState.EMPTY and s.floor_id[i] < _vis.size():
-				_vis[s.floor_id[i]] = _cell_px(s.cell(i))
 		_vis_pl.clear()
 		for k in s.players.size():
 			_vis_pl[s.player_ids[k]] = _cell_px(s.players[k])
@@ -216,16 +212,6 @@ func on_state_changed(moved: bool) -> void:
 	if state.belt_ticks != _belt_ticks:
 		_belt_ticks = state.belt_ticks
 		_belt_anim = 1.0
-	# A teleport block doesn't slide: it's there at once, with a flash.
-	for z in state.zoom_trails:
-		var to: Vector2i = z[1]
-		if state.in_bounds(to):
-			var id := state.id_map[state.idx(to)]
-			if id != LevelState.EMPTY and id < _vis.size():
-				_vis[id] = _cell_px(to)
-				_wait[id] = 0.0
-		_zooms.append([_cell_px(z[0]), _cell_px(to), 0.0])
-	state.zoom_trails.clear()
 	var colors := _colors_by_id()
 	for i in colors.size():
 		if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
@@ -347,9 +333,6 @@ func _process(delta: float) -> void:
 	for p in _puffs:
 		p[1] += delta
 	_puffs = _puffs.filter(func(p): return p[1] < PUFF_TIME)
-	for z in _zooms:
-		z[2] += delta
-	_zooms = _zooms.filter(func(z): return z[2] < ZOOM_TIME)
 	_belt_anim = maxf(0.0, _belt_anim - delta / BELT_ANIM_TIME)
 	if state.dead:
 		_dead_t = 0.0 if _dead_t < 0.0 else _dead_t + delta
@@ -442,7 +425,6 @@ func _draw() -> void:
 	_draw_links()
 	_draw_chain_glow()
 	_draw_puffs()
-	_draw_zooms()
 	for f in _pop_fx:
 		_draw_pop(f[0], f[1])
 	if state.has_player():
@@ -678,7 +660,7 @@ static func cat_tex(look: Vector2i, blink: bool, twitch: bool) -> Texture2D:
 
 
 
-## Conveyor belts and off toggle blocks (the floor layer), under everything.
+## Conveyor belts (the floor layer), under everything.
 ## Belts' chevrons slide one step each time E runs them.
 func _draw_floor() -> void:
 	var frame := int((1.0 - _belt_anim) * 6.0) % 6 if _belt_anim > 0.0 else 0
@@ -687,9 +669,6 @@ func _draw_floor() -> void:
 		if f == LevelState.EMPTY:
 			continue
 		var pos := _cell_px(state.cell(i))
-		if f == LevelState.FLOOR_TOGGLE:
-			draw_texture(TOGGLE_OFF_TEX, pos)
-			continue
 		var on := state.belt_on(i)
 		var f2 := frame if state.belt_running(i) else 0   # a paused belt's arrows stay still
 		var tex: Texture2D = (BELT_ON_TEX if on else BELT_OFF_TEX)[f2 if on else 0]
@@ -700,8 +679,8 @@ func _draw_floor() -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## Sensors, a sensor's power block, items (they bob, so they look
-## collectible), doors, teleport, spike and toggle blocks.
+## Observers (Blinker, Switch, Index), their power blocks, small, teleport
+## and belt blocks.
 func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	var col := state.color_map[i]
 	var rect := Rect2(center - size * 0.5, size)
@@ -714,25 +693,24 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		draw_texture_rect(BELT_OFF_TEX[0], Rect2(-size * 0.5, size), false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
-	if LevelState.is_sensor(col):
-		# The ring, plus a red indicator on every side it watches (lit while
-		# its power blocks pulse). An AND sensor's indicators are gold.
-		draw_texture_rect(SENSOR_IDLE_TEX, rect, false)
+	if LevelState.is_observer(col):
+		# The ring, plus an indicator on every side it watches: green while
+		# the power block that side drives is on, red while it's off. An AND
+		# Blinker's indicators are twice as tall.
+		draw_texture_rect(piece_tex(col), rect, false)
 		var g := size.x / 12.0
 		var pair := state.sensor_pair(i)
 		for d in state.sensor_sides(i):
 			# The power block this side drives: the one opposite it (or the
-			# pair). Inverted sides are green, normal ones red; lit on a pulse.
+			# pair).
 			var drives: Array = pair if not pair.is_empty() else ([state.sensor_opposite_power(i, d)] if state.sensor_opposite_power(i, d) != LevelState.EMPTY else [])
-			var lit := false
-			var inv := false
+			var on := false
 			for p in drives:
-				lit = lit or state.power_pulsing(p)
-				inv = inv or state.power_inverted(p)
-			for k in 2:
+				on = on or state.power_working(p)
+			var rows := [4, 5, 6, 7] if col == LevelState.SENSOR_AND else [5, 6]
+			for y in rows:
 				for part in [[8, 0], [9, 0], [10, 1]]:
 					var x: int = part[0]
-					var y: int = 5 + k
 					var q := Vector2i(x, y)
 					match d:
 						1:
@@ -741,7 +719,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 							q = Vector2i(y, x)
 						3:
 							q = Vector2i(y, 11 - x)
-					var marks: Array = (INV_MARK_LIT if lit else INV_MARK) if inv else ((AND_MARK_LIT if lit else AND_MARK) if col == LevelState.SENSOR_AND else (SENSOR_MARK_LIT if lit else SENSOR_MARK))
+					var marks: Array = ON_MARK if on else OFF_MARK
 					var c: Color = marks[part[1]]
 					draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
 		return
@@ -750,62 +728,18 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	draw_texture_rect(t, rect, false)
 
 
-## The teleport block's dash: dark purple afterimages of it in every cell it
-## passed through, faint at the start and strongest near where it stopped,
-## fading out fast (no laser, no flash).
-func _draw_zooms() -> void:
-	var ghost := white_silhouette(TELEPORT_TEX)
-	for z in _zooms:
-		var t: float = z[2] / ZOOM_TIME
-		var a: Vector2 = z[0]
-		var b: Vector2 = z[1]
-		var steps := int(round(a.distance_to(b) / CELL))
-		if steps <= 0:
-			continue
-		var dir := (b - a) / float(steps)
-		for k in steps:
-			var near := float(k + 1) / float(steps)   # 1 = right behind it
-			var c := DASH_COLOR
-			c.a = (1.0 - t) * (0.2 + 0.7 * near)
-			draw_texture(ghost, a + dir * k, c)
-
-
-## A sprite's shape in plain white (for afterimages).
-static var _white_cache := {}
-static func white_silhouette(tex: Texture2D) -> Texture2D:
-	if not _white_cache.has(tex):
-		var img := tex.get_image()
-		if img.is_compressed():
-			img.decompress()
-		img.convert(Image.FORMAT_RGBA8)
-		for y in img.get_height():
-			for x in img.get_width():
-				if img.get_pixel(x, y).a > 0.0:
-					img.set_pixel(x, y, Color(1, 1, 1, 1))
-		_white_cache[tex] = ImageTexture.create_from_image(img)
-	return _white_cache[tex]
-
-
-## The sensor's indicator: a red 2 x 2 and a lighter 1 x 2, as in its sprite.
-const SENSOR_MARK := [Color8(176, 26, 36), Color8(226, 84, 88)]
-const SENSOR_MARK_LIT := [Color8(255, 56, 56), Color8(255, 160, 150)]
-## An inverted side's indicator (green: its power block is on until it senses).
-const INV_MARK := [Color8(40, 170, 70), Color8(120, 225, 130)]
-const INV_MARK_LIT := [Color8(90, 255, 120), Color8(190, 255, 195)]
-## An AND sensor's indicator (gold instead of red).
-const AND_MARK := [Color8(184, 132, 24), Color8(232, 190, 80)]
-const AND_MARK_LIT := [Color8(255, 204, 40), Color8(255, 236, 150)]
+## An observer's indicator: a 2 x 2 and a lighter 1 x 2. Green while the
+## power block it drives is on, red while it's off.
+const OFF_MARK := [Color8(200, 30, 40), Color8(255, 120, 115)]
+const ON_MARK := [Color8(40, 190, 70), Color8(140, 245, 150)]
 
 
 ## A null block's indicators: on each side where it's nulling something, a
 ## light strip 1 x 2 grid pixels, one pixel in from that edge,
-## coloured by what it touches: red, blue, green, purple (a toggle block
-## that's off) or metal (a conveyor belt).
+## coloured by what it touches: red, blue or metal (a conveyor belt).
 const NULL_MARK := {
 	"red": [Color8(220, 50, 60), Color8(255, 140, 140)],
 	"blue": [Color8(60, 110, 220), Color8(140, 180, 255)],
-	"green": [Color8(70, 190, 80), Color8(160, 240, 160)],
-	"purple": [Color8(130, 80, 190), Color8(190, 150, 240)],
 	"metal": [Color8(140, 132, 176), Color8(214, 210, 232)],
 }
 
@@ -824,10 +758,6 @@ func _draw_null_marks(i: int, center: Vector2, size: Vector2) -> void:
 			kind = "red"
 		elif c == LevelState.BLUE:
 			kind = "blue"
-		elif c == LevelState.TOGGLE:
-			kind = "green"
-		elif state.floor_map[j] == LevelState.FLOOR_TOGGLE and c == LevelState.EMPTY:
-			kind = "purple"
 		elif state.is_belt(j) and state.belt_on(j):
 			kind = "metal"
 		if kind == "":

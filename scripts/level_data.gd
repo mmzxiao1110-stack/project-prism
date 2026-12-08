@@ -16,8 +16,7 @@ extends RefCounted
 ##     "pistons": [[-1, 0, ...], ...]       # piston direction per cell:
 ##                                          # 0 right, 1 left, 2 down, 3 up
 ##     "floor": [[-1, 2, ...], ...]         # optional (experimental): conveyor
-##                                          # belt direction 0..3, or 4 = a toggle
-##                                          # block that starts off (amethyst)
+##                                          # belt direction 0..3
 ##     "infinite": true,                    # optional: free roam, the board has no edges
 ##     "origin": [-3, 2],                   # optional: world cell of matrix cell [0][0]
 ##     "solution": "RRUE..."     # optional: a known solution (U D L R move, E shift)
@@ -264,10 +263,10 @@ static func from_json(text: String) -> Dictionary:
 				var v := int(src[y][x])
 				if key == "holds" and v >= 200 and v < 300:
 					v = -1  # diodes and gauges were removed from the game
-				if key == "floor" and (v < -1 or v > LevelState.FLOOR_TOGGLE):
+				if key == "floor" and (v < -1 or v > 3):  # 4 was the purple toggle block
 					v = -1
-				if key == "blocks" and (v == 14 or (v >= 20 and v <= 35)):
-					v = -1  # spikes, keys, coins and doors were removed
+				if key == "blocks" and (v == 14 or v == 15 or (v >= 20 and v <= 35)):
+					v = -1  # spikes, green toggle blocks, keys, coins and doors were removed
 				level[key][y][x] = v
 	level["players"] = players_of(data)
 	var goal := []
