@@ -16,99 +16,97 @@ def corner(x, y):
 def up(img):
     return img.resize((96, 96), Image.NEAREST)
 
-def glass_tile(img, base=(30, 28, 44), edge=(70, 66, 96)):
+C = 5.5
+
+def ang(x, y):
+    return (math.atan2(y - C, x - C) / (2 * math.pi)) % 1.0
+
+def rainbow_bg(img, f, s=0.45, v=1.0):
+    """No outline, no black: a soft rainbow running diagonally across the
+    tile, drifting each frame. Only the 4 corner pixels are cut."""
+    for y in range(G):
+        for x in range(G):
+            if not corner(x, y):
+                img.putpixel((x, y), hsv((x + y) / 22 + f / 12, s, v))
+
+# 1. Crystal gem: an 8-facet rainbow diamond on a pastel rainbow.
+def gem(f):
+    img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
+    rainbow_bg(img, f, 0.3)
+    for y in range(G):
+        for x in range(G):
+            dx, dy = x - C, y - C
+            m = abs(dx) + abs(dy)
+            if m <= 5.0:
+                facet = math.floor(ang(x, y) * 8) / 8
+                img.putpixel((x, y), hsv(facet + f / 12, 0.85 if m > 2.5 else 0.5, 1.0 if m > 2.5 else 1.0))
+    for xy in ((5, 5), (6, 6), (5, 6), (6, 5)):
+        img.putpixel(xy, (255, 255, 255, 255))
+    return up(img)
+
+# 2. Light splitter: a pale glass triangle, a white beam in, a wide rainbow out.
+def splitter(f):
+    img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
+    rainbow_bg(img, f, 0.5, 0.88)
+    for x in range(0, 4):
+        img.putpixel((x, 7), (255, 255, 255, 255))
+    for y in range(G):
+        for x in range(7, G):
+            if corner(x, y):
+                continue
+            spread = (x - 6) * 0.9
+            if abs(y - 7) <= spread:
+                img.putpixel((x, y), hsv((y - 7 + spread) / (2 * spread + 1) * 0.85 + f / 24, 0.85, 1.0))
+    for y in range(2, 10):
+        half = (y - 2) * 0.55
+        for x in range(G):
+            if abs(x - C) <= half + 0.01:
+                img.putpixel((x, y), (255, 255, 255, 255) if abs(x - C) > half - 1.2 else hsv(0.6 + (y - 2) / 16 + f / 24, 0.08, 1.0))
+    return up(img)
+
+# 3. Rainbow core: a turning rainbow swirl round a white core.
+def core(f):
+    img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
     for y in range(G):
         for x in range(G):
             if corner(x, y):
                 continue
-            e = x in (0, G - 1) or y in (0, G - 1)
-            img.putpixel((x, y), (edge if e else base) + (255,))
-    img.putpixel((1, 1), (200, 200, 230, 255))
+            d = math.hypot(x - C, y - C)
+            if d < 1.6:
+                img.putpixel((x, y), (255, 255, 255, 255))
+            else:
+                h = ang(x, y) + d * 0.06 - f / 12
+                img.putpixel((x, y), hsv(h, min(0.9, 0.25 + d * 0.13), 1.0))
+    return up(img)
 
-C = 5.5
-
-# 1. Crystal gem: a diamond cut in four facets, hues turning, white rim.
-def gem(f):
+# 4. Stained glass: 4 x 4 panes of rainbow glass, no lead; colours rotating.
+def stained(f):
     img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
-    glass_tile(img)
-    for y in range(1, G - 1):
-        for x in range(1, G - 1):
-            dx, dy = x - C, y - C
-            m = abs(dx) + abs(dy)
-            if m <= 4.0:
-                q = (0 if dx > 0 else 1) + (0 if dy > 0 else 2)
-                v = [0.95, 0.8, 0.9, 1.0][q]
-                img.putpixel((x, y), hsv(q / 4 + f / 12, 0.6 if m > 2 else 0.35, v))
-            elif m <= 5.0:
-                img.putpixel((x, y), (235, 235, 255, 255))
+    for py in range(4):
+        for px in range(4):
+            hue = (px + py) / 7 + f / 12
+            for y in range(py * 3, py * 3 + 3):
+                for x in range(px * 3, px * 3 + 3):
+                    if corner(x, y):
+                        continue
+                    shine = (x - px * 3) + (y - py * 3) == 0
+                    img.putpixel((x, y), hsv(hue, 0.25 if shine else 0.7, 1.0))
     for xy in ((5, 5), (6, 6)):
         img.putpixel(xy, (255, 255, 255, 255))
     return up(img)
 
-# 2. Light splitter: a glass triangle, a white beam in, a rainbow out.
-def splitter(f):
-    img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
-    glass_tile(img, (22, 22, 34), (60, 60, 84))
-    for x in range(1, 4):
-        img.putpixel((x, 7), (255, 255, 255, 255) if (x + f) % 3 else (190, 190, 215, 255))
-    for k in range(4):
-        hue = (k / 4 + f / 24) % 1.0
-        for x in (9, 10):
-            y = 5 + k + (x - 9) * (k - 1.5 > 0) - (x - 9) * (k - 1.5 < 0)
-            if 1 <= y < G - 1:
-                img.putpixel((x, int(y)), hsv(hue, 0.85, 1.0))
-    for y in range(3, 10):
-        half = (y - 3) * 0.5
-        for x in range(1, G - 1):
-            if abs(x - C) <= half + 0.01:
-                edge = abs(abs(x - C) - half) < 0.6 or y == 9
-                img.putpixel((x, y), (230, 240, 255, 255) if edge else (150, 180, 230, 255))
-    return up(img)
-
-# 3. Rainbow core: a ring of light circling a white core.
-def core(f):
-    img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
-    glass_tile(img, (16, 14, 26), (52, 48, 72))
-    for y in range(1, G - 1):
-        for x in range(1, G - 1):
-            d = max(abs(x - C), abs(y - C))
-            ang = (math.atan2(y - C, x - C) / (2 * math.pi)) % 1.0
-            if 2.5 <= d <= 3.5:
-                head = (ang - f / 12) % 1.0
-                img.putpixel((x, y), hsv(ang + f / 24, 0.8, 0.35 + 0.65 * (1 - head) ** 2))
-            elif d < 1.0:
-                img.putpixel((x, y), (255, 255, 255, 255))
-            elif d < 2.0:
-                img.putpixel((x, y), hsv(f / 12, 0.35, 1.0))
-    return up(img)
-
-# 4. Stained glass: 3 x 3 panes in dark lead, colours rotating round a white centre.
-def stained(f):
-    img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
-    glass_tile(img, (40, 36, 52), (40, 36, 52))
-    order = [0, 1, 2, 5, 8, 7, 6, 3]
-    for py in range(3):
-        for px in range(3):
-            i = py * 3 + px
-            col = (255, 255, 240, 255) if i == 4 else hsv(((order.index(i) + f // 2) % 8) / 8, 0.6, 0.95)
-            for y in (2 + py * 3, 3 + py * 3):
-                for x in (2 + px * 3, 3 + px * 3):
-                    img.putpixel((x, y), col)
-    return up(img)
-
-# 5. Pyramid from above: four triangular faces, white seams and apex.
+# 5. Pyramid from above: a full rainbow wheel, each face a little brighter or
+# darker, a white apex.
 def pyramid(f):
     img = Image.new("RGBA", (G, G), (0, 0, 0, 0))
-    glass_tile(img)
-    for y in range(1, G - 1):
-        for x in range(1, G - 1):
+    for y in range(G):
+        for x in range(G):
+            if corner(x, y):
+                continue
             dx, dy = x - C, y - C
             face = (0 if dx > 0 else 2) if abs(dx) > abs(dy) else (1 if dy > 0 else 3)
-            light = [0.95, 0.7, 0.85, 1.0][face]
-            if abs(abs(dx) - abs(dy)) < 0.1:
-                img.putpixel((x, y), (255, 255, 255, 220))
-            else:
-                img.putpixel((x, y), hsv(face / 4 + f / 12, 0.65, light))
+            light = [1.0, 0.86, 0.93, 1.0][face]
+            img.putpixel((x, y), hsv(ang(x, y) + f / 12, [0.75, 0.8, 0.7, 0.6][face], light))
     for xy in ((5, 5), (6, 5), (5, 6), (6, 6)):
         img.putpixel(xy, (255, 255, 255, 255))
     return up(img)
