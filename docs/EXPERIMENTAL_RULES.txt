@@ -75,7 +75,8 @@ S5  The sensor fires a pulse when what's on the watched cell changes:
       - a block, item, junction or piston enters or leaves it
       - a block there changes colour (E)
       - a piston head comes out onto it or goes back
-      - a kill block there switches on or off.
+      - a kill block there switches on or off
+      - a teleport block zooms THROUGH it (even without stopping there).
 S6  When the Blinker itself moves (pushed or pulled, by you or a piston),
     it only looks at what's in front of a watched side: it fires if that
     changed, e.g. it was moved up against a block that stayed put. A piece
@@ -193,12 +194,21 @@ P1  Everything as before (step onto it to win, push it with another block).
 P2  New: it's an item, so it can ride conveyor belts.
 
 
-TELEPORT BLOCK  - a dark purple tile with a square in the middle (N-BLOCKS)
+TELEPORT BLOCK  - a dark purple tile with a filled square in the middle (N-BLOCKS)
 ------------------------------------------------------------------------
-T1  A plain block now (it no longer zooms): pushed one cell at a time by
-    you, blocks and pistons.
-T2  Sticks to other teleport blocks, to grey and to a piston's front face.
-T3  Burns on a live kill block.
+T1  When it's pushed one cell (by the player, a block or a piston), it keeps
+    zooming in that direction until the next cell holds ANYTHING (a block,
+    item, junction, piston, piston head, a character, a conveyor belt) or
+    the board ends. It lands on the surface it touches.
+T2  Zero momentum: it never pushes what it stops against.
+T3  It zooms instantly and leaves a white trail: a streak that snaps in
+    toward where it landed, shrinking afterimages, sparks, and a square
+    shockwave where it lands.
+T4  Blinkers whose watched cell it zooms through fire (S5).
+T5  Sticks to nothing (pistons can push it, never pull it).
+T6  Burns on a live kill block. A small block a belt carries into it pushes
+    it (it zooms off) and follows.
+T7  In free roam it stops at the edge of the current play area.
 
 
 NULL BLOCK (redesign)

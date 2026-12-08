@@ -74,6 +74,7 @@ const TELEPORT_TEX := preload("res://assets/blocks/teleport.png")
 const SWITCH_IDLE_TEX := preload("res://assets/blocks/switch_idle.png")
 const INDEX_TEX := preload("res://assets/blocks/index.png")
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
+const ZOOM_TIME := 0.5        # the teleport block's white trail
 
 
 ## The sprite for a block / item code in color_map (experimental ones too).
@@ -170,6 +171,7 @@ var _puffs: Array = []      # [centre, age] for each piece that just burned
 var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
 var _belt_ticks := 0        # LevelState.belt_ticks we've animated up to
 var _belt_anim := 0.0       # 1 -> 0 while the belts' chevrons slide
+var _zooms: Array = []      # [from px, to px, age, seed] teleport trails
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -212,6 +214,17 @@ func on_state_changed(moved: bool) -> void:
 	if state.belt_ticks != _belt_ticks:
 		_belt_ticks = state.belt_ticks
 		_belt_anim = 1.0
+	# A teleport block doesn't slide: it's there at once, leaving a trail.
+	for z in state.zoom_trails:
+		var to: Vector2i = z[1]
+		if state.in_bounds(to):
+			var id := state.id_map[state.idx(to)]
+			if id != LevelState.EMPTY and id < _vis.size():
+				_vis[id] = _cell_px(to)
+				_wait[id] = 0.0
+				_pop[id] = 1.0
+		_zooms.append([_cell_px(z[0]), _cell_px(to), 0.0, randi() % 1000])
+	state.zoom_trails.clear()
 	var colors := _colors_by_id()
 	for i in colors.size():
 		if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
@@ -334,6 +347,9 @@ func _process(delta: float) -> void:
 		p[1] += delta
 	_puffs = _puffs.filter(func(p): return p[1] < PUFF_TIME)
 	_belt_anim = maxf(0.0, _belt_anim - delta / BELT_ANIM_TIME)
+	for z in _zooms:
+		z[2] += delta
+	_zooms = _zooms.filter(func(z): return z[2] < ZOOM_TIME)
 	if state.dead:
 		_dead_t = 0.0 if _dead_t < 0.0 else _dead_t + delta
 	else:
@@ -425,6 +441,7 @@ func _draw() -> void:
 	_draw_links()
 	_draw_chain_glow()
 	_draw_puffs()
+	_draw_zooms()
 	for f in _pop_fx:
 		_draw_pop(f[0], f[1])
 	if state.has_player():
@@ -776,3 +793,81 @@ func _draw_null_marks(i: int, center: Vector2, size: Vector2) -> void:
 					3:
 						p = Vector2i(y, 11 - x)
 				draw_rect(Rect2(top_left + Vector2(p) * g, Vector2(g, g)), NULL_MARK[kind][part[1]])
+
+
+## The teleport block's trail, all in white, pixel-sized (8 px steps):
+## - a streak along the path that snaps in toward where it stopped,
+## - afterimages of the block in every cell it crossed, shrinking away,
+## - sparks thrown off the path,
+## - a square shockwave where it lands (and a small one where it left).
+func _draw_zooms() -> void:
+	var ghost := white_silhouette(TELEPORT_TEX)
+	var half := Vector2(TILE, TILE) * 0.5
+	for z in _zooms:
+		var t: float = clampf(z[2] / ZOOM_TIME, 0.0, 1.0)
+		var a: Vector2 = z[0] + half
+		var b: Vector2 = z[1] + half
+		var steps := int(round(a.distance_to(b) / CELL))
+		if steps <= 0:
+			continue
+		var dir := (b - a).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		var fade := 1.0 - t
+		# Afterimages, strongest right behind it.
+		for k in steps:
+			var near := float(k + 1) / float(steps + 1)
+			var s := TILE * (0.45 + 0.4 * near) * (1.0 - 0.5 * t)
+			var pos := a + (b - a) * (float(k) / float(steps))
+			draw_texture_rect(ghost, Rect2(pos - Vector2(s, s) * 0.5, Vector2(s, s)), false,
+				Color(1, 1, 1, fade * fade * (0.15 + 0.55 * near)))
+		# The streak: its tail races to the landing cell; it thins out.
+		var tail := a.lerp(b, 1.0 - pow(1.0 - t, 3.0))
+		var w := snappedf(maxf(8.0, 40.0 * fade), 8.0)
+		var core := snappedf(maxf(0.0, 16.0 * fade), 8.0)
+		if tail.distance_to(b) > 2.0:
+			_draw_bar(tail, b, side, w, Color(1, 1, 1, 0.35 * fade))
+		if core > 0.0 and tail.distance_to(b) > 2.0:
+			_draw_bar(tail, b, side, core, Color(1, 1, 1, 0.95 * fade))
+		# Sparks: little white squares flung off the path.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(z[3])
+		for k in steps * 5:
+			var along := rng.randf()
+			var out := rng.randf_range(-1.0, 1.0)
+			var speed := rng.randf_range(40.0, 120.0)
+			var p := a.lerp(b, along) + side * out * (12.0 + speed * t) - dir * speed * 0.4 * t
+			var sz := 8.0 if rng.randf() < 0.7 else 16.0
+			var life := rng.randf_range(0.5, 1.0)
+			if t < life:
+				var al := 1.0 - t / life
+				p = (p / 4.0).floor() * 4.0
+				draw_rect(Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(1, 1, 1, al))
+		# Shockwaves: an expanding square at the landing cell, a small one at the start.
+		_draw_ring(b, TILE * (1.0 + 0.7 * t), snappedf(maxf(4.0, 16.0 * fade), 4.0), Color(1, 1, 1, fade))
+		_draw_ring(a, TILE * (0.6 + 0.5 * t), 8.0, Color(1, 1, 1, 0.6 * fade * fade))
+
+
+func _draw_bar(from: Vector2, to: Vector2, side: Vector2, width: float, col: Color) -> void:
+	var h := side * width * 0.5
+	draw_colored_polygon(PackedVector2Array([from - h, to - h, to + h, from + h]), col)
+
+
+func _draw_ring(centre: Vector2, size: float, width: float, col: Color) -> void:
+	var r := Rect2(centre - Vector2(size, size) * 0.5, Vector2(size, size))
+	draw_rect(r, col, false, width)
+
+
+## A sprite's shape in plain white (for afterimages).
+static var _white_cache := {}
+static func white_silhouette(tex: Texture2D) -> Texture2D:
+	if not _white_cache.has(tex):
+		var img := tex.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				if img.get_pixel(x, y).a > 0.0:
+					img.set_pixel(x, y, Color(1, 1, 1, 1))
+		_white_cache[tex] = ImageTexture.create_from_image(img)
+	return _white_cache[tex]

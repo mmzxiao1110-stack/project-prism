@@ -89,14 +89,27 @@ func _init():
 	check("can't walk against a powered belt you're on", not s.try_move(R), s)
 	s.interact()
 	check("E carries the player along the belt", s.players[0] == Vector2i(1, 0), s)
-	# ---- teleport: a plain dark purple block now
+	# ---- teleport: zooms until it touches something
 	s = mk([".T....k", "......."], [], Vector2i(0, 0))
 	s.try_move(R)
-	check("teleport is pushed one cell like any block", at(s, 2, 0) == LevelState.TELEPORT and s.players[0] == Vector2i(1, 0), s)
+	check("teleport zooms until it touches something", at(s, 5, 0) == LevelState.TELEPORT and at(s, 6, 0) == 8 and s.players[0] == Vector2i(1, 0), s)
+	check("zoom trail recorded", s.zoom_trails.size() == 1, s)
+	s = mk([".T....", "......"], [], Vector2i(0, 0))
+	s.try_move(R)
+	check("teleport stops at the board edge", at(s, 5, 0) == LevelState.TELEPORT, s)
+	s = mk([".T..", "...."], [], Vector2i(0, 0))
+	s.try_move(R)
+	s.restore(s.snapshot())
+	check("undo clears the trail", s.zoom_trails.is_empty(), s)
 	s = mk(["..TT", "...."], [], Vector2i(0, 1))
-	check("teleport sticks to teleport", s._pieces_stick(2, 3), s)
-	s = mk([".Tr.", "...."], [], Vector2i(0, 1))
-	check("teleport doesn't stick to red", not s._pieces_stick(1, 2), s)
+	check("teleport sticks to nothing (not even teleport)", not s._pieces_stick(2, 3), s)
+	var LT := lvl([".T...k", "...O..", "...P.."], [], Vector2i(0, 0))
+	s = LevelState.from_level(LT); s.auto_settle = false
+	s.try_move(R)
+	check("teleport zooming past a Blinker's watched cell fires it", s.power_pulsing(s.idx(Vector2i(3, 2))), s)
+	s = mk([".oT..k", ".P...."], [".>....", "......"], Vector2i(5, 1))
+	s.interact()
+	check("small block carried into a teleport block pushes it (it zooms)", at(s, 2, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.TELEPORT, s)
 	# ---- Blinker (the sensor)
 	s = mk(["rPO..", "....."], [], Vector2i(4, 1), false)
 	check("power touching a sensor is linked and off", s.power_linked(1) and not s.power_working(1) and not s.block_powered(0), s)
@@ -241,7 +254,7 @@ func _init():
 	s = mk([".ooN.", ".P..."], [".>...", "....."], Vector2i(4, 1))
 	s.interact()
 	check("a small block on a belt pushes the row ahead (small, null)", at(s, 2, 0) == LevelState.SMALL and at(s, 3, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.NULL_BLOCK, s)
-	for code in [7, 1, 2, 8, LevelState.SENSOR, LevelState.TELEPORT]:
+	for code in [7, 1, 2, 8, LevelState.SENSOR]:
 		var LP := lvl([".o...", ".P..."], [".>...", "....."], Vector2i(4, 1))
 		LP["blocks"][0][2] = code
 		s = LevelState.from_level(LP)
