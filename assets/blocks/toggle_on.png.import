@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d02j4sxtgpa42"
-path="res://.godot/imported/toggle_orange.png-13c189e6f179f32a3971e318d47755cc.ctex"
+uid="uid://dnsm3yesqnil0"
+path="res://.godot/imported/toggle_on.png-7734204be47b4bc849c4f9798b44c9dc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/blocks/toggle_orange.png"
-dest_files=["res://.godot/imported/toggle_orange.png-13c189e6f179f32a3971e318d47755cc.ctex"]
+source_file="res://assets/blocks/toggle_on.png"
+dest_files=["res://.godot/imported/toggle_on.png-7734204be47b4bc849c4f9798b44c9dc.ctex"]
 
 [params]
 

@@ -73,8 +73,8 @@ const SMALL_TEX := preload("res://assets/blocks/small_block.png")
 const TELEPORT_TEX := preload("res://assets/blocks/teleport.png")
 const SWITCH_IDLE_TEX := preload("res://assets/blocks/switch_idle.png")
 const INDEX_TEX := preload("res://assets/blocks/index.png")
-const TOGGLE_GREEN_TEX := preload("res://assets/blocks/toggle_green.png")
-const TOGGLE_ORANGE_TEX := preload("res://assets/blocks/toggle_orange.png")
+const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
+const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.5        # the teleport block's white trail
 
@@ -87,7 +87,7 @@ static func piece_tex(code: int) -> Texture2D:
 		LevelState.TELEPORT: return TELEPORT_TEX
 		LevelState.SWITCH: return SWITCH_IDLE_TEX
 		LevelState.INDEX: return INDEX_TEX
-		LevelState.TOGGLE, LevelState.TOGGLE_X: return TOGGLE_GREEN_TEX
+		LevelState.TOGGLE: return TOGGLE_ON_TEX
 	if code == LevelState.KILL:
 		return kill_tex(0)
 	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])
@@ -304,7 +304,7 @@ func _colors_by_id() -> PackedInt32Array:
 	for i in state.id_map.size():
 		if state.id_map[i] != LevelState.EMPTY:
 			out[state.id_map[i]] = state.color_map[i]
-		elif state.is_orange(i) and state.floor_id[i] != LevelState.EMPTY and state.floor_id[i] < out.size():
+		elif state.is_off_tile(i) and state.floor_id[i] != LevelState.EMPTY and state.floor_id[i] < out.size():
 			out[state.floor_id[i]] = 1000 + state.floor_map[i]   # so a toggle tile pops when it swaps
 	return out
 
@@ -325,7 +325,7 @@ func _process(delta: float) -> void:
 				var target := 1.0 if state.is_extended(i) else 0.0
 				_ext[id] = move_toward(_ext[id], target, delta * EXTEND_SPEED)
 		var fid := state.floor_id[i]
-		if fid != LevelState.EMPTY and fid < _vis.size() and state.is_orange(i):
+		if fid != LevelState.EMPTY and fid < _vis.size() and state.is_off_tile(i):
 			if _wait[fid] > 0.0:
 				_wait[fid] -= delta
 			else:
@@ -698,13 +698,13 @@ func _draw_floor() -> void:
 		var f := state.floor_map[i]
 		if f == LevelState.EMPTY:
 			continue
-		if state.is_orange(i):
-			# A dark orange toggle tile: it slides when a piston pushes it.
+		if state.is_off_tile(i):
+			# A toggle block that's off: it slides when a piston pushes it.
 			var fid := state.floor_id[i]
 			var at := _vis[fid] if fid != LevelState.EMPTY and fid < _vis.size() else _cell_px(state.cell(i))
 			var ps := 1.0 + 0.14 * sin((_pop[fid] if fid != LevelState.EMPTY and fid < _pop.size() else 0.0) * PI)
 			var sz := Vector2(TILE, TILE) * ps
-			draw_texture_rect(TOGGLE_ORANGE_TEX, Rect2(at + Vector2(TILE, TILE) * 0.5 - sz * 0.5, sz), false)
+			draw_texture_rect(TOGGLE_OFF_TEX, Rect2(at + Vector2(TILE, TILE) * 0.5 - sz * 0.5, sz), false)
 			continue
 		var pos := _cell_px(state.cell(i))
 		var on := state.belt_on(i)
