@@ -747,7 +747,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 				on = on or state.power_working(p)
 			var rows := [3, 4, 5, 6, 7, 8] if col == LevelState.SENSOR_AND else [4, 5, 6, 7]
 			for y in rows:
-				for part in [[9, 1], [10, 1]]:   # one light bar, 2 grid pixels deep
+				for part in [[10, 1]]:   # one light line, 1 grid pixel deep
 					var x: int = part[0]
 					var q := Vector2i(x, y)
 					match d:
@@ -766,7 +766,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	draw_texture_rect(t, rect, false)
 
 
-## An observer's indicator: a light bar, 2 x 4 grid pixels (2 x 6 on an AND Blinker). Green while the
+## An observer's indicator: a light line, 1 x 4 grid pixels (1 x 6 on an AND Blinker). Green while the
 ## power block it drives is on, red while it's off.
 const OFF_MARK := [Color8(200, 30, 40), Color8(255, 120, 115)]
 const ON_MARK := [Color8(40, 190, 70), Color8(140, 245, 150)]
