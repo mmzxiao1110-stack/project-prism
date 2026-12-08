@@ -53,7 +53,7 @@ const SWITCH := 17    # holds its power block on while a watched side is occupie
 const INDEX := 18     # a T flip-flop: flips its power block on every rising edge
 const SLIME := 19     # green slime: glue like grey, but grey and green never stick together
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
-const TELEPORT := 13  # the dark purple block: a plain block (it used to zoom)
+const TELEPORT := 13  # zooms on until it touches something when pushed
 const BELT_BLOCK := 40  # 40..43: a conveyor belt that's off, as a pushable block (direction = code - 40)
 ## Removed pieces: 14 (spike), 15 (green toggle block), 20..35 (keys, coins,
 ## doors) and the purple floor tile (floor 4). Old levels load with them gone
@@ -134,6 +134,8 @@ var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
 ## Observer pulses: power-block ids that are on for the coming piston round.
 var _pulsing := {}
+var _passed := {}                     # cells a zooming teleport block went through this step
+var zoom_trails: Array = []           # [from cell, to cell] of each teleport zoom (the board draws them)
 var _linked := PackedByteArray()      # power blocks touching an observer (off unless pulsing or held)
 var _inverted := PackedByteArray()    # an observer's power blocks that are inverted by a null block
 var _held := PackedByteArray()        # power blocks a Switch or an Index holds on right now
@@ -612,7 +614,34 @@ func _move_group(group: Array[int], d: int) -> void:
 			var k := ptok_k(a)
 			players[k] += DIRS[d]
 			anim_stage["p%d" % player_ids[k]] = _stage
+	# Teleport blocks that were just pushed zoom on (after everything else has
+	# landed, so they stop against it).
+	for item in saved:
+		if item[1] == TELEPORT and not item[7]:
+			var to := idx(cell(item[0]) + DIRS[d])
+			if color_map[to] == TELEPORT:
+				_zoom(to, d)
 	_reset_contest()
+
+
+## A teleport block that was just pushed onto cell `at` zooms on in direction
+## d until the next cell holds anything (a piece, a character, a belt) or the
+## board ends. It never pushes what it stops against.
+func _zoom(at: int, d: int) -> void:
+	var c := cell(at)
+	var start := c
+	while true:
+		var nxt := c + DIRS[d]
+		if not in_bounds(nxt) or char_at(nxt) != -1:
+			break
+		var ni := idx(nxt)
+		if occupied(ni) or is_z_floor(ni):
+			break
+		_move_piece(idx(c), ni)
+		_passed[ni] = true
+		c = nxt
+	if c != start:
+		zoom_trails.append([start, c])
 
 
 # ------------------------------------------------------- experimental pieces
@@ -930,6 +959,7 @@ static func _sig_occupied(sig: Array) -> bool:
 ## Starts an action or a piston round: remembers what every observer sees.
 func _begin_step() -> void:
 	_watch.clear()
+	_passed.clear()
 	for i in color_map.size():
 		if is_observer(color_map[i]) and _sensor_sides[i] != 0:
 			var sigs := {}
@@ -962,7 +992,9 @@ func _sensor_pulses() -> Dictionary:
 		for d in sensor_sides(i):
 			var now := _sig(cell(i) + DIRS[d])
 			var before: Array = w[2][d]
-			if (_front(now) != _front(before)) if moved else (now != before):
+			var seen := cell(i) + DIRS[d]
+			var passed := in_bounds(seen) and _passed.has(idx(seen))  # a teleport block zoomed through it
+			if (_front(now) != _front(before) or passed) if moved else (now != before or passed):
 				hits.append(d)
 		if hits.is_empty():
 			continue
@@ -1116,7 +1148,7 @@ func _run_belts() -> void:
 								moved[i] = true
 								progress = true
 						continue
-					if color_map[i] == SMALL and color_map[t] != KILL and not belt_running(t):
+					if color_map[i] == SMALL and color_map[t] != KILL and color_map[t] != TELEPORT and not belt_running(t):
 						# A small block on a belt pushes the row ahead of it, as
 						# you would (power, null, observers, red, blue, black,
 						# dark purple...), and follows.
@@ -1170,6 +1202,7 @@ func _run_belts() -> void:
 
 ## A small (white) block a belt carries into something:
 ## - a kill block that's on: both are destroyed (an off one stops it);
+## - a teleport block: it's pushed (and zooms), the small block follows;
 ## - a Blinker: its power blocks pulse, once per contact (it stays put).
 ## Returns true if the small block moved or was destroyed.
 func _small_hits(i: int, t: int, d: int) -> bool:
@@ -1180,6 +1213,16 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 		_burn(t)
 		_burn(i)
 		return true
+	if c == TELEPORT:
+		# It's pushed (and zooms off); the small block follows.
+		var beyond := cell(t) + DIRS[d]
+		if in_bounds(beyond) and not occupied(idx(beyond)) and not is_z_floor(idx(beyond)) and char_at(beyond) == -1:
+			var b := idx(beyond)
+			_move_piece(t, b)
+			_zoom(b, d)
+			_move_piece(i, t)
+			return true
+		return false
 	if is_sensor(c):
 		var rid := id_map[i]
 		if _belt_contact.get(rid, EMPTY) != id_map[t]:
@@ -1601,6 +1644,7 @@ func step_round() -> bool:
 	ensure_margin()
 	anim_stage.clear()
 	_stage = 0
+	zoom_trails.clear()
 	return _round()
 
 
@@ -1833,16 +1877,13 @@ func _pieces_stick(a: int, b: int) -> bool:
 ## - Small blocks and off belts (standing up) stick to nothing.
 ## - Observers (Blinker, Switch, Index) stick like power blocks: to a piston's
 ##   front face and to grey.
-## - The dark purple block is a plain block: it sticks to other dark purple
-##   blocks, to grey and to a piston's front face.
+## - Teleport blocks stick to nothing (pistons push them, never pull them).
 func _special_sticks(a: int, b: int) -> bool:
 	var ca := color_map[a]
 	var cb := color_map[b]
 	for c in [ca, cb]:
-		if c == SMALL or is_belt_block(c):
+		if c == SMALL or c == TELEPORT or is_belt_block(c):
 			return false
-	if ca == TELEPORT and cb == TELEPORT:
-		return true
 	var mine := a if (ca >= SENSOR and ca != SLIME) else b
 	var other := b if mine == a else a
 	if piston_map[other] != EMPTY:
@@ -2157,6 +2198,7 @@ func restore(snap: Dictionary) -> void:
 	_pulsing = snap.get("pulsing", {}).duplicate()
 	_index_bits = snap.get("index_bits", {}).duplicate()
 	_belt_contact = snap.get("contact", {}).duplicate()
+	zoom_trails.clear()
 	burned_cells.clear()
 	chain_cells = []
 	anim_stage.clear()

@@ -574,13 +574,12 @@ def switch_idle():
 
 
 def teleport_plain():
-    """The teleport block: a plain dark purple tile with a square in the
+    """The teleport block: a dark purple tile with a filled square in the
     middle."""
     img = tile12((26, 10, 44), (92, 42, 146), (64, 28, 104), (140, 82, 200), (196, 150, 240))
     for y in range(4, 8):
         for x in range(4, 8):
-            edge = x in (4, 7) or y in (4, 7)
-            img.putpixel((x, y), ((140, 82, 200) if edge else (40, 16, 70)) + (255,))
+            img.putpixel((x, y), (150, 92, 214, 255))
     return up12(img)
 
 
