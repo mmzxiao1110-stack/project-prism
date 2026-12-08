@@ -8,7 +8,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
 	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
-		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME, "G": LevelState.TOGGLE}
+		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
 		for x in w:
@@ -21,7 +21,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 		for x in floor_rows[y].length():
 			var ch: String = floor_rows[y][x]
 			if PI_.has(ch): L["floor"][y][x] = PI_[ch]
-			elif ch == "#": L["floor"][y][x] = LevelState.FLOOR_ORANGE
+			elif ch == "#": L["floor"][y][x] = LevelState.FLOOR_TOGGLE
 	return L
 func mk(rows, floor_rows, p, settle := true) -> LevelState:
 	var s := LevelState.from_level(lvl(rows, floor_rows, p))
@@ -399,51 +399,45 @@ func _init():
 	check("Switch + Index share a power: Index flips it on", s.power_working(shp), s)
 	s.try_move(D); s.try_move(L); s.try_move(L); s.try_move(L); s.try_move(L); s.try_move(U)
 	check("...Switch occupied flips it off", not s.power_working(shp), s)
-	# ---- the toggle pair: green (block) / dark orange (floor tile)
+	# ---- toggle block: off = dark green floor, on (touching an on junction) = green block
 	var TG := LevelState.TOGGLE
-	var FO := LevelState.FLOOR_ORANGE
-	s = mk(["..G.."], [], Vector2i(1, 0))
-	s.try_move(R)
-	check("toggle: the player can't push a green block", at(s, 2, 0) == TG and s.players[0] == Vector2i(1, 0), s)
+	var FT := LevelState.FLOOR_TOGGLE
 	s = mk([".....", "....."], ["..#..", "....."], Vector2i(1, 0))
+	check("toggle: it starts off (floor)", s.floor_map[s.idx(Vector2i(2, 0))] == FT and at(s, 2, 0) == -1, s)
 	s.try_move(R)
-	check("toggle: the player walks onto dark orange", s.players[0] == Vector2i(2, 0) and s.floor_map[s.idx(Vector2i(2, 0))] == FO, s)
+	check("toggle: the player walks onto an off toggle", s.players[0] == Vector2i(2, 0), s)
 	s = mk([".r..."], ["..#.."], Vector2i(0, 0))
 	s.try_move(R)
-	check("toggle: the player can't push a block onto dark orange", at(s, 1, 0) == 1 and s.players[0] == Vector2i(0, 0), s)
+	check("toggle: the player can't push a block onto an off toggle", at(s, 1, 0) == 1 and s.players[0] == Vector2i(0, 0), s)
 	s = mk([".o..."], ["..#.."], Vector2i(0, 0))
 	s.try_move(R)
-	check("toggle: a small block goes onto dark orange", at(s, 2, 0) == LevelState.SMALL and s.floor_map[s.idx(Vector2i(2, 0))] == FO, s)
-	s = mk(["hrP...", "v.....", "G.....", "......", "......"], ["......", "......", ".#....", "......", "......"], Vector2i(5, 4))
-	check("toggle: a piston pushes green and the dark orange stuck to it comes along",
-		at(s, 0, 3) == TG and s.floor_map[s.idx(Vector2i(1, 3))] == FO and s.floor_map[s.idx(Vector2i(1, 2))] == -1, s)
+	check("toggle: a small block goes onto an off toggle", at(s, 2, 0) == LevelState.SMALL and s.floor_map[s.idx(Vector2i(2, 0))] == FT, s)
+	s = mk(["hrP..", ".....", "....."], [".....", "###..", "....."], Vector2i(4, 2))
+	check("toggle: touching an on junction, its whole chain turns on (green blocks)",
+		at(s, 0, 1) == TG and at(s, 1, 1) == TG and at(s, 2, 1) == TG and s.floor_map[s.idx(Vector2i(2, 1))] == -1, s)
+	s = mk(["hrP..", ".....", "....."], [".....", "#....", "....."], Vector2i(1, 1))
+	s.try_move(L)
+	check("toggle: the player can't push an on toggle", at(s, 0, 1) == TG and s.players[0] == Vector2i(1, 1), s)
 	s.interact()
-	check("toggle: a retracting piston never pulls green", not s.is_extended(s.idx(Vector2i(0, 1))) and at(s, 0, 3) == TG, s)
-	var LTG := lvl(["hrP...", "v.....", "G.....", "......", "......"], ["......", "......", ".#....", "......", "......"], Vector2i(1, 2))
-	s = LevelState.from_level(LTG)
-	check("toggle: something on the dark orange holds the pair down", at(s, 0, 2) == TG and s.floor_map[s.idx(Vector2i(1, 2))] == FO, s)
-	s = mk(["hrP...", "v.....", "o.....", "G.....", "......", "......"], ["......", "......", "......", ".#....", "......", "......"], Vector2i(1, 3))
-	check("toggle: a small block pushed by a piston breaks green off its dark orange",
-		at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == TG and s.floor_map[s.idx(Vector2i(1, 3))] == FO, s)
-	s = mk(["hrP...", "v.....", "......", "......", "......"], ["......", "......", "#G....".replace("G", "."), "......", "......"], Vector2i(5, 4))
-	check("toggle: a piston pushes dark orange directly", s.floor_map[s.idx(Vector2i(0, 3))] == FO and s.floor_map[s.idx(Vector2i(0, 2))] == -1 and s.is_extended(s.idx(Vector2i(0, 1))), s)
-	s = mk(["hrP...", "v.....", ".G....", "......", "......"], ["......", "......", "#.....", "......", "......"], Vector2i(5, 4))
-	check("toggle: pushing the dark orange brings the green stuck to it", s.floor_map[s.idx(Vector2i(0, 3))] == FO and at(s, 1, 3) == TG, s)
-	s = mk(["hrP...", "v.....", "rG....", "......", "......"], [], Vector2i(5, 4))
-	check("toggle: green doesn't stick to red", at(s, 0, 3) == 1 and at(s, 1, 2) == TG, s)
-	s = mk(["hrP..", "G....", "....."], [".....", ".#...", "....."], Vector2i(4, 2))
-	check("toggle: an on junction turns its chain over: green -> dark orange, dark orange -> green",
-		at(s, 0, 1) == -1 and s.floor_map[s.idx(Vector2i(0, 1))] == LevelState.FLOOR_ORANGE_X
-		and at(s, 1, 1) == LevelState.TOGGLE_X and s.floor_map[s.idx(Vector2i(1, 1))] == -1, s)
+	check("toggle: E doesn't switch it, but the junction letting go turns it off", at(s, 0, 1) == -1 and s.floor_map[s.idx(Vector2i(0, 1))] == FT, s)
+	s = mk(["hbP..", ".....", "....."], [".....", "##...", "....."], Vector2i(1, 1))
 	s.interact()
-	check("toggle: E doesn't flip them, but the junction letting go turns them back",
-		at(s, 0, 1) == TG and s.floor_map[s.idx(Vector2i(1, 1))] == FO, s)
-	s = mk(["hrP..", "G....", "....."], [".....", ".#...", "....."], Vector2i(1, 1))
-	check("toggle: dark orange with you on it stays dark orange", s.floor_map[s.idx(Vector2i(1, 1))] == FO, s)
+	check("toggle: one with you on it stays off while the rest turn on", at(s, 0, 1) == TG and s.floor_map[s.idx(Vector2i(1, 1))] == FT, s)
 	s.try_move(D)
-	check("toggle: step off and it turns green", at(s, 1, 1) == LevelState.TOGGLE_X, s)
-	s = mk([".....", "..G..", "....."], [], Vector2i(0, 0))
+	check("toggle: step off and it turns on", at(s, 1, 1) == TG, s)
+	s = mk([".....", ".....", "....."], [".....", "..#..", "....."], Vector2i(0, 0))
 	s.interact()
-	check("toggle: E does nothing to an unpowered green block", at(s, 2, 1) == TG, s)
+	check("toggle: E does nothing to an off toggle", s.floor_map[s.idx(Vector2i(2, 1))] == FT, s)
+	s = mk(["Pr....", "rh>...", "......"], ["......", "...#..", "......"], Vector2i(5, 2))
+	check("toggle: a piston pushes an off toggle", s.floor_map[s.idx(Vector2i(4, 1))] == FT and s.floor_map[s.idx(Vector2i(3, 1))] == -1 and s.is_extended(s.idx(Vector2i(2, 1))), s)
+	s = mk(["Pr.hrP", "rh>...", "......"], ["......", "...#..", "...#.."], Vector2i(0, 2))
+	check("toggle: a piston pushes an on toggle and the toggle stuck to it, then they're off (away from the junction)",
+		s.floor_map[s.idx(Vector2i(4, 1))] == FT and s.floor_map[s.idx(Vector2i(4, 2))] == FT and s.floor_map[s.idx(Vector2i(3, 1))] == -1, s)
+	s = mk(["Pr..hrP", "rh>o...", "......."], [".......", "....#..", "....#.."], Vector2i(4, 2))
+	check("toggle: a small block + piston breaks an on toggle off its chain (held down by you)",
+		at(s, 4, 1) == LevelState.SMALL and s.floor_map[s.idx(Vector2i(5, 1))] == FT and s.floor_map[s.idx(Vector2i(4, 2))] == FT, s)
+	s = mk(["Pr..hrP", "rh>r...", "......."], [".......", "....#..", "....#.."], Vector2i(4, 2))
+	check("toggle: without the small block nothing moves (red doesn't stick, the chain is held down)",
+		at(s, 3, 1) == 1 and at(s, 4, 1) == TG and not s.is_extended(s.idx(Vector2i(2, 1))), s)
 	print("FAILS: %d" % fails)
 	quit()

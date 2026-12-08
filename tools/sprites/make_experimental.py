@@ -345,10 +345,10 @@ def toggle_off_v2():
                        pins=(150, 104, 190)))
 
 
-def toggle_orange():
-    """The toggle pair's floor half: dark orange, same tile and pins as green."""
-    return up12(tile12((74, 32, 10), (178, 86, 30), (128, 56, 18), (214, 124, 62), (240, 172, 112),
-                       pins=(236, 142, 72)))
+def toggle_off():
+    """A toggle block that's off: dark green floor, same tile and pins as on."""
+    return up12(tile12((19, 35, 22), (46, 84, 52), (33, 60, 37), (92, 121, 97), (138, 159, 141),
+                       pins=(104, 132, 108)))
 
 
 def null_v2(lit):
@@ -605,6 +605,27 @@ def teleport_v3():
     img.putpixel((4, 4), (255, 255, 255, 255))
     img.putpixel((7, 7), (255, 255, 255, 255))
     return up12(img)
+
+
+LAVENDER = {
+    "light": ((104, 84, 150), (196, 176, 236), (170, 148, 220), (222, 210, 246), (242, 236, 252)),
+    "mid": ((72, 54, 116), (160, 136, 214), (132, 108, 192), (194, 178, 232), (224, 214, 244)),
+}
+LAVENDER_MARK = {"light": (120, 88, 186), "mid": (86, 58, 152)}
+
+
+def teleport_lavender(shade="light"):
+    """The teleport block in lavender: same tile, filled square in the middle."""
+    img = tile12(*LAVENDER[shade])
+    for y in range(4, 8):
+        for x in range(4, 8):
+            img.putpixel((x, y), LAVENDER_MARK[shade] + (255,))
+    return up12(img)
+
+
+def index_lavender(shade="light"):
+    """The Index in lavender: the observers' ring, slash and white pixels."""
+    return observer(LAVENDER[shade], LAVENDER_MARK[shade])
 
 
 def power_linked_v3(lit):
@@ -1038,15 +1059,15 @@ if __name__ == "__main__":
     save(teleport_v3(), "index")          # the Index wears the old teleport skin
     save(teleport_plain(), "teleport")
     save(switch_idle(), "switch_idle")
-    save(toggle_on_v2(), "toggle_green")
-    save(toggle_orange(), "toggle_orange")
+    save(toggle_on_v2(), "toggle_on")
+    save(toggle_off(), "toggle_off")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black"), ("slime", "block_slime")):
         save(n_block(kind), name)
     # Rounded corners, always: the square blocks' 4 corner grid pixels are cut
     # (the small block's sit 1 grid pixel in, as it's junction-sized).
     rounded_names = ["block_off", "block_black", "block_red", "block_blue", "lamp_off", "lamp_on",
                      "power_linked_off", "power_linked_on", "null_off", "null_on", "teleport",
-                     "index", "switch_idle", "sensor_idle", "block_slime", "toggle_green", "toggle_orange"]
+                     "index", "switch_idle", "sensor_idle", "block_slime", "toggle_on", "toggle_off"]
     for nm in ["right", "left", "down", "up"]:
         rounded_names += ["sensor_" + nm, "sensor_%s_lit" % nm]
     for nm in rounded_names + ["small_block"]:
