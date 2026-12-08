@@ -327,6 +327,12 @@ func _init():
 	s = mk([".....", "..k..", ".PIP.", "...k.", "....."], [], Vector2i(4, 3), false)
 	s.try_move(L)
 	check("AND Index: the second side fills, it flips both on", at(s, 2, 3) == 8 and s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(3, 2))), s)
+	# ---- a Nano popping during another Nano's move doesn't break the move
+	var LPOP := lvl(["..rhK", "@P..."], [], Vector2i(0, 1))
+	LPOP["players"] = [[4, 0], [0, 1]]
+	s = LevelState.from_level(LPOP)
+	s.try_move(R)
+	check("the second Nano powers the kill block under the first: it pops, and the mover still moves", s.players.size() == 1 and s.players[0] == Vector2i(1, 1) and at(s, 2, 1) == 7, s)
 	# ---- a kill block that pops a Nano goes with it
 	var LKP := lvl(["hrP..", "K....", "....."], [], Vector2i(1, 1))
 	LKP["players"] = [[1, 1], [4, 2]]

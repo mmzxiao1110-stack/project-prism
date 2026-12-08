@@ -21,7 +21,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | Esc | Menu |
 
 ### The campaign
-Five maps, in order: **Aquarium, Dream, Forest, Farewell, Summit** (each with its own background and title). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
+Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
 
 A map is an invisible 22 × 22 grid; levels sit on every other square. You start on the small white square (the start) and walk the roads as the cat, stop to stop. The other small white square (the end) takes you to the next map.
 - **Main** levels make the main route from start to end, joined by **solid** roads.

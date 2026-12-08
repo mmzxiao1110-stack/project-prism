@@ -28,6 +28,7 @@ const DEFAULTS := [
 	["aquarium", "Aquarium"],
 	["dream", "Dream"],
 	["forest", "Forest"],
+	["mono", "Mono"],
 	["farewell", "Farewell"],
 	["summit", "Summit"],
 ]
@@ -49,7 +50,7 @@ static func blank(id: String, title: String, order: int, theme: String) -> Dicti
 
 
 ## Every map in the folder, in order. The first time (no maps yet) the
-## five default maps are made.
+## six default maps are made.
 static func load_maps() -> Array:
 	DirAccess.make_dir_recursive_absolute(DIR)
 	var maps := []

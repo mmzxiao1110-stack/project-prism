@@ -135,6 +135,7 @@ var _had_players := false
 ## The character being moved right now while walking (try_move sets it).
 var player := Vector2i(-1, -1)
 var _cur := 0
+var _cur_id := 0   # the id of the character _step is moving
 var facing := Vector2i.DOWN
 var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
@@ -455,15 +456,22 @@ func try_move(dir: Vector2i) -> bool:
 	# goes first, so a line of them walks like cars following each other.
 	var order: Array = range(players.size())
 	order.sort_custom(func(x, y): return players[x].x * dir.x + players[x].y * dir.y > players[y].x * dir.x + players[y].y * dir.y)
+	# By id: a character can pop during another one's move (a kill block goes
+	# live), which shifts everyone after it in the list.
+	var ids: Array = order.map(func(x): return player_ids[x])
 	var any := false
-	for k in order:
-		if k >= players.size():
-			continue
+	for id in ids:
+		var k := player_ids.find(id)
+		if k == -1:
+			continue  # it popped earlier in this move
 		_cur = k
+		_cur_id = id
 		player = players[k]
 		if _step(dir):
 			any = true
-		players[k] = player
+		k = player_ids.find(id)
+		if k != -1:
+			players[k] = player
 	if any:
 		update_locks()  # e.g. an off belt someone just stepped off stands back up
 		_check_pops()
@@ -488,12 +496,12 @@ func _step(dir: Vector2i) -> bool:
 		return false
 	if hold_map[ti] == PRISM:
 		player = target  # step onto the prism: that's the goal
-		anim_stage["p%d" % player_ids[_cur]] = _stage
+		anim_stage["p%d" % _cur_id] = _stage
 		return true
 	if color_map[ti] == KILL:
 		# You walk over a kill block that's off; one that's on pops you.
 		player = target
-		anim_stage["p%d" % player_ids[_cur]] = _stage
+		anim_stage["p%d" % _cur_id] = _stage
 		return true
 	var pushed := occupied(ti)
 	var left_off_tile := in_bounds(player) and is_off_tile(idx(player))
@@ -505,7 +513,7 @@ func _step(dir: Vector2i) -> bool:
 			return false
 		_move_group(group, d)
 	player = target
-	anim_stage["p%d" % player_ids[_cur]] = _stage
+	anim_stage["p%d" % _cur_id] = _stage
 	if pushed or left_off_tile:
 		update_locks()  # holds only depend on where pieces are (and an off toggle waits for you to step off)
 	return true
