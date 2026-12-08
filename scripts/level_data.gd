@@ -263,7 +263,7 @@ static func from_json(text: String) -> Dictionary:
 				var v := int(src[y][x])
 				if key == "holds" and v >= 200 and v < 300:
 					v = -1  # diodes and gauges were removed from the game
-				if key == "floor" and (v < -1 or v > 3):  # 4 was the purple toggle block
+				if key == "floor" and (v < -1 or v == 4 or v > 6):  # 4 was the old purple toggle tile
 					v = -1
 				if key == "blocks" and (v == 14 or v == 15 or (v >= 20 and v <= 35)):
 					v = -1  # spikes, green toggle blocks, keys, coins and doors were removed

@@ -345,6 +345,12 @@ def toggle_off_v2():
                        pins=(150, 104, 190)))
 
 
+def toggle_orange():
+    """The toggle pair's floor half: dark orange, same tile and pins as green."""
+    return up12(tile12((74, 32, 10), (178, 86, 30), (128, 56, 18), (214, 124, 62), (240, 172, 112),
+                       pins=(236, 142, 72)))
+
+
 def null_v2(lit):
     """Light pink tile; inside, the null slash instead of a flat middle."""
     if lit:
@@ -1032,13 +1038,15 @@ if __name__ == "__main__":
     save(teleport_v3(), "index")          # the Index wears the old teleport skin
     save(teleport_plain(), "teleport")
     save(switch_idle(), "switch_idle")
+    save(toggle_on_v2(), "toggle_green")
+    save(toggle_orange(), "toggle_orange")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black"), ("slime", "block_slime")):
         save(n_block(kind), name)
     # Rounded corners, always: the square blocks' 4 corner grid pixels are cut
     # (the small block's sit 1 grid pixel in, as it's junction-sized).
     rounded_names = ["block_off", "block_black", "block_red", "block_blue", "lamp_off", "lamp_on",
                      "power_linked_off", "power_linked_on", "null_off", "null_on", "teleport",
-                     "index", "switch_idle", "sensor_idle", "block_slime"]
+                     "index", "switch_idle", "sensor_idle", "block_slime", "toggle_green", "toggle_orange"]
     for nm in ["right", "left", "down", "up"]:
         rounded_names += ["sensor_" + nm, "sensor_%s_lit" % nm]
     for nm in rounded_names + ["small_block"]:
