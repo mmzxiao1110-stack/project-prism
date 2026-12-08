@@ -70,7 +70,7 @@ S3  Any power block touching an observer takes the power block look with a
     filled circle. It's OFF unless its observers flip it on (see OBSERVERS),
     and powers nothing (red/blue blobs, conveyor belts) while it's off.
 S4  A pulse turns the output power block on for exactly one piston round
-    (0.2 s in play), then it's off again. A pulse makes a piston fire and
+    (0.1 s in play), then it's off again. A pulse makes a piston fire and
     retract.
 S5  A Blinker fires a pulse when what's on the watched cell changes:
       - the player enters or leaves it
@@ -256,7 +256,7 @@ G8  Burns on a live kill block (on).
 
 PISTONS
 ------------------------------------------------------------------------
-X0  Pistons run slower in play: one round every 0.2 s (was 0.1 s).
+X0  In play, pistons run one round every 0.1 s.
 X1  Contested pieces aren't sticky: when two or more pistons act on the same
     piece in the same round (pushing or pulling, from any directions), that
     piece sticks to nothing for that round. Each piston only moves its own

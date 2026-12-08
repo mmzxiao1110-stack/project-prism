@@ -1,0 +1,1030 @@
+TESERRA - EVERY BLOCK, EVERY INTERACTION
+========================================
+
+The final block roster, and everything each block does on its own and with
+every other block (every pair, and every block with itself). The rules as
+the game code runs them (scripts/level_state.gd). Rule numbers in [brackets]
+point to docs/EXPERIMENTAL_RULES.txt; everything without a number is a core
+rule (README "Rules").
+
+Contents
+  1. The roster
+  2. How the world works (the shared mechanics every pair builds on)
+  3. Each block on its own
+  4. Who sticks to whom (table)
+  5. Who can be where (table)
+  6. Every pair, block by block (253 pairs, each listed once)
+
+
+========================================================================
+1. THE ROSTER  (22)
+========================================================================
+
+   #  Block            Editor section     Code (level file)
+  --  ---------------  -----------------  ---------------------------------
+   1  Player (cat)     Level blocks       "players": [[x, y], ...]
+   2  Prism            Level blocks       holds 300
+   3  Black block      N-blocks           blocks 8
+   4  Red block        N-blocks           blocks 1
+   5  Blue block       N-blocks           blocks 2
+   6  Small block      N-blocks           blocks 12
+   7  Power block      Function blocks    blocks 7
+   8  Grey block       N-blocks           blocks 0
+   9  Green slime      N-blocks           blocks 19
+  10  Teleport         N-blocks           blocks 13
+  11  Null block       Function blocks    blocks 9
+  12  Blinker          Function blocks    blocks 11 (AND Blinker: 16)
+  13  Switch           Function blocks    blocks 17
+  14  Index            Function blocks    blocks 18
+  15  Kill block       Z-blocks           blocks 10
+  16  Conveyor belt    Z-blocks           floor 0-3 (direction); off: blocks 40-43
+  17  Toggle block     Z-blocks           floor 5 (off); blocks 44 (on)
+  18  Piston           Z-blocks           pistons 0-3 (right, left, down, up)
+  19  Black junction   Junctions          holds 0
+  20  Red junction     Junctions          holds 1
+  21  Blue junction    Junctions          holds 2
+  22  Wild junction    Junctions          holds 100
+
+States that are the same block: the AND Blinker is a Blinker switched with
+Q / E in the editor; an off belt standing up is the same belt; an on toggle
+(green block) and an off toggle (dark green floor) are the same toggle.
+
+
+========================================================================
+2. HOW THE WORLD WORKS
+========================================================================
+
+TURNS
+  - An action is a step (WASD / arrows) or E (Space). After each action the
+    pistons settle: round after round until nothing changes, all inside
+    that one action. In play the rounds are shown one every 0.1 s [X0].
+  - Every character moves at once on a step, each on its own; a blocked one
+    stays put. Front-most first, so a line walks like cars [C2].
+  - E does two things, and only these: every red / blue block shifts to the
+    next colour (red <-> blue; more colours in levels that have them), and
+    every running conveyor belt carries what's on it one cell [B6]. A blob
+    touching a null block skips the colour shift. Nothing else reacts to E
+    directly.
+  - Z undoes, R restarts. Undo brings back everything (Index bits, pulses,
+    belts standing up, toggles, burned pieces).
+  - The board edge is a wall. In free roam the board has no edge while
+    editing; in play it's a fixed rectangle round everything [C7].
+
+POWER  (the chain that makes things happen)
+  power block -> red / blue blob -> junction -> piston / kill block / toggle
+  - A red or blue blob (every block of one colour joined up, down, left or
+    right) is ON while it touches a working power block. Off blobs are drawn
+    darker. A power block glows while it touches a coloured block or runs a
+    belt.
+  - A junction takes ON blocks of its colour that are joined to it, round
+    corners (red junction: red; blue junction: blue; wild junction: red and
+    blue). A junction holding at least one block is ON.
+  - An ON junction powers exactly three things:
+      * the piston whose back is against it (the cell directly behind),
+      * every kill block chain touching it,
+      * every toggle block chain touching it (or standing under it).
+  - The black junction never turns on. It powers nothing; it only locks
+    black blocks as bedrock (with the wild junction).
+  - Observers (Blinker, Switch, Index) drive the power blocks they touch.
+    Any number of observers can share one power block: each flips it
+    (staircase light switch) [OBSERVERS].
+  - A null block next to an observer inverts it [S2c].
+
+PUSHING
+  - The player pushes the piece in front plus anything lined up straight
+    ahead. Only glue (grey, green slime) is sticky for the player: what a
+    glue block in the push sticks to comes along (not junctions: glue comes
+    away from them). The player never pulls.
+  - The player can't push: junctions (walls; the prism is the exception:
+    it can be shoved by a block the player pushes into it), toggle blocks,
+    bedrock (black locked by a black or wild junction), or a row that would
+    put a non-rider onto a belt or an off toggle.
+  - A piston pushes its whole sticky cluster plus everything lined up
+    ahead, and shoves characters (a whole line). Retracting, it pulls back
+    what's stuck to its front face (X2: if the chain can't come, a red /
+    blue block on the face comes back alone). Only pistons move junctions,
+    the prism (directly), and toggle blocks.
+  - Contested: a piece two or more pistons act on in the same round isn't
+    sticky that round [X1]. Head to head: two pistons extending against
+    each other cancel out.
+  - Break-off [M6]: a small block a piston shoves into a stuck cluster
+    breaks off just the piece it touches (red, blue, grey, green slime,
+    black even when locked, toggle) and pushes it alone.
+
+BURNING  (kill blocks)
+  - A kill block chain is LIVE while any block of it touches an ON junction.
+    A live one destroys (burns) any burnable piece that would share its cell.
+    A kill block a piston drives into a piece burns it even while off.
+  - Burn: player (pops), prism, black, red, blue, small, power, grey, green
+    slime, teleport, null, Blinker, Switch, Index, off belt, on toggle,
+    piston. Never burn: kill blocks, junctions.
+  - Burning a power block, null, observer, piston, or the prism also burns
+    that one kill block ("kill dies"). A character that pops takes the kill
+    block with it [C4].
+
+FLOOR (Z-floor: running belts and off toggles)
+  - Only riders go onto them: the player, the small block, the prism and
+    junctions. To everything else they're walls, and a piston head can't
+    extend onto them. Exception: a piston push (its head, or a row it
+    drives) shoves a free off toggle along instead of stopping.
+  - A teleport stops before them.
+
+WINNING
+  - Any one character stepping (or being carried) onto the prism wins [C5].
+
+OBSERVERS SEE  (what counts as a change / an occupant on a watched side)
+  - Blinker (change): a character or a piece arriving or leaving, a colour
+    change, a piston head coming out or going back, a kill block switching
+    on or off, a belt standing up or lying down, a toggle turning on or off,
+    a teleport zooming through. Moved itself, it fires on what's in front
+    changing [S6].
+  - Switch / Index (occupied): a character, block, item, junction, piston,
+    piston head, kill block, off belt (standing), on toggle. Not: a running
+    belt or an off toggle (floor), an empty cell.
+
+
+========================================================================
+3. EACH BLOCK ON ITS OWN
+========================================================================
+
+1  PLAYER (cat)
+   Walks one cell per step; pushes (see PUSHING); presses E; any number of
+   cats per level, all moving at once [C1-C2]. Stands on: empty cells, off
+   kill blocks, belts, off toggles, the prism (win). Pops on a live kill
+   block. Pistons shove it; belts carry it; it can't walk against a running
+   belt (one-way) [B9]. Burns: pops, and the kill block goes too.
+
+2  PRISM
+   The goal: step onto it to win. Always lit; rainbow glass. A hold-type
+   piece that holds nothing and never sticks. The player can't walk-push it
+   (that's the win) but a block pushed into it shoves it; pistons push it
+   (never pull). An item: rides belts, sits on off toggles. Burns (and the
+   kill block goes too). One per level.
+
+3  BLACK BLOCK
+   Never changes colour, never powered, never held by a colour junction.
+   Sticks only to black. A black blob touching a black or wild junction is
+   bedrock: nothing moves it (only the M6 break-off). Burns.
+
+4  RED BLOCK  /  5  BLUE BLOCK
+   Colours: E swaps red <-> blue. Same-colour blocks stick into blobs. A blob
+   is on while it touches a working power block; an on blob is taken by its
+   junction (or a wild one). Sticks to its own colour, glue, and a piston's
+   front face. Frozen by a touching null on E. Burns.
+
+6  SMALL BLOCK
+   Junction-sized item. Pushable; pushes what's ahead; sticks to nothing;
+   no powers; never powered or held. Rides belts and pushes rows from a
+   belt; breaks pieces off clusters when a piston drives it [M6]. Burns
+   (and a live kill block it is carried into is destroyed with it) [B13].
+
+7  POWER BLOCK
+   Turns on red / blue blobs it touches and runs belts touching it from the
+   side. Touching an observer it becomes that observer's output (filled
+   circle look; off unless the observers flip it on) [S3]. Sticks only to a
+   piston's front face and to glue. Burns (kill dies).
+
+8  GREY BLOCK  /  9  GREEN SLIME
+   Glue: sticks to everything except black, kill blocks, the prism, small,
+   teleport, off belts, toggles, and the other glue (grey and slime never
+   stick to each other; they slide past) [Y3]. Never coloured, never held.
+   The only blocks that stay sticky when the player pushes. Burn.
+
+10 TELEPORT
+   Pushed one cell, it zooms on until the next cell holds anything (piece,
+   character, belt, off toggle) or the edge, landing against it; white
+   trail; never pushes what it stops against [T1-T3]. Sticks to nothing.
+   Blinkers it zooms through fire [T4]. Burns.
+
+11 NULL BLOCK
+   Freezes every red / blue blob it touches when E is pressed. Inverts any
+   observer it touches [S2c]. Pauses a running belt chain it touches [B12].
+   Lights up and shows a coloured strip on each side it's nulling [N2].
+   Sticks only to a piston's front face and to glue. Burns (kill dies).
+
+12 BLINKER (AND Blinker)
+   Power blocks touching it are its outputs; it watches the other sides.
+   A change on a watched side pulses the power block opposite for one round
+   (on both if they're on opposite sides) [S1-S5]. AND: both watched sides
+   must change in the same step [S2b]. Indicator line per watched side:
+   green = output on, red = off. Pushable; sticks to a piston's face and
+   glue; burns (kill dies) [S8].
+
+13 SWITCH
+   Like the Blinker, but holds its output on while a watched side is
+   occupied [W1-W3].
+
+14 INDEX
+   Like the Blinker, but a T flip-flop: each arrival on a watched side flips
+   its output, held until the next arrival [I1-I4]. Remembers its bits
+   through undo.
+
+15 KILL BLOCK
+   Live while its chain touches an on junction (faint while off). Live, it
+   pops characters and burns pieces that would share its cell. Off, only
+   characters may stand on it. Kill blocks stick to each other (chains) and
+   to a piston's front face; pistons push and pull whole chains. Never burns.
+
+16 CONVEYOR BELT
+   Floor with a direction. Belts touching each other form a chain, on while
+   a working power block touches any of them from the side [B4]. On: lies
+   down as floor; E carries riders (player, small, prism, junctions) one
+   cell, rider loops turn [B6, B6b]; the player can't walk against it [B9].
+   Off: stands up as a block anyone can push; nothing rides it [B11].
+   Paused by a null: on but carries nothing [B12]. Running belts light the
+   power block running them. An off belt burns.
+
+17 TOGGLE BLOCK
+   A door. Off (as placed): dark green floor that riders can stand on. On
+   while its chain touches an on junction: a solid green block [G1-G2]. An
+   off one with something on it stays off until it leaves [G3]. E does
+   nothing [G4]. Sticks only to toggles [G5]. Only pistons move it (push,
+   never pull); the player can't push it [G6]. Breaks off with M6 [G7]. On,
+   it burns [G8].
+
+18 PISTON
+   Fixed direction. On while the junction directly behind it is on: extends,
+   pushing the sticky cluster and row ahead; retracts when the junction
+   lets go, pulling back what's stuck to its face. Its front face sticks to
+   red, blue, power, null, observers, kill blocks, the wild junction, and
+   another piston's back or side (not head to head). Pushable from any side,
+   by the player too. Burns (kill dies).
+
+19 BLACK JUNCTION
+   Locks black blobs touching it as bedrock. Never turns on: powers no
+   piston, kill block or toggle. A wall to the player; only pistons move it.
+
+20 RED JUNCTION  /  21 BLUE JUNCTION
+   Holds on red (blue) blocks joined to it; on while holding: powers the
+   piston behind it, touching kill chains and touching toggle chains. A wall
+   to the player; only pistons move it; rides belts; stands on off toggles.
+   Never burns.
+
+22 WILD JUNCTION
+   Holds on blocks of any colour (red and blue); locks black as bedrock
+   (but doesn't turn on for black); sticks to a piston's front face.
+   Otherwise like the red / blue junctions.
+
+
+========================================================================
+4. WHO STICKS TO WHOM
+========================================================================
+"Sticks" = moves together when a piston pushes or pulls, or when the
+player pushes glue. Y = sticks.  F = only to a piston's front face.
+
+                 Blk Red Blu Sml Pwr Gry Slm Tel Nul Obs Kil Blt Tog Pst Jnc Prism
+  Black           Y   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
+  Red             .   Y   .   .   .   Y   Y   .   .   .   .   .   .   F   .   .
+  Blue            .   .   Y   .   .   Y   Y   .   .   .   .   .   .   F   .   .
+  Small           .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
+  Power           .   .   .   .   .   Y   Y   .   .   .   .   .   .   F   .   .
+  Grey            .   Y   Y   .   Y   Y   .   .   Y   Y   .   .   .   Y   Y   .
+  Green slime     .   Y   Y   .   Y   .   Y   .   Y   Y   .   .   .   Y   Y   .
+  Teleport        .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
+  Null            .   .   .   .   .   Y   Y   .   .   .   .   .   .   F   .   .
+  Observers       .   .   .   .   .   Y   Y   .   .   .   .   .   .   F   .   .
+  Kill block      .   .   .   .   .   .   .   .   .   .   Y   .   .   F   .   .
+  Off belt        .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
+  Toggle          .   .   .   .   .   .   .   .   .   .   .   .   Y   .   .   .
+  Piston          .   F   F   .   F   Y   Y   .   F   F   F   .   .   F*  F** .
+  Junctions       .   .   .   .   .   Y   Y   .   .   .   .   .   .   F** .   .
+  Prism           .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
+  (Observers = Blinker, Switch, Index.  * a piston on another's front face,
+  never head to head.  ** the wild junction only.)
+  The player sticks to nothing and nothing sticks to the player.
+
+
+========================================================================
+5. WHO CAN BE WHERE
+========================================================================
+  Cell holds ...          Who else may share it
+  running belt            player, small, prism, junction (riders)
+  paused belt (null)      same riders; the player walks on it freely
+  off toggle (floor)      player, small, prism, junction (it stays off)
+  off kill block          player only
+  live kill block         nobody (a character pops, a piece burns)
+  anything else           nobody
+  Off belts and on toggles are solid blocks.
+
+
+========================================================================
+6. EVERY PAIR
+========================================================================
+Each pair is listed once, under the block that comes first in the roster.
+"Push only" = nothing special: they push each other by the PUSHING rules.
+
+------------------------------------------------------------------------
+1  PLAYER
+------------------------------------------------------------------------
+Player + Player
+  Any number of cats; one input moves all at once, each on its own; a
+  blocked one stays put while the others go [C2]. One can't walk into
+  another. A piston shoves a whole line of them at once [C3]. A line of
+  cats can't push each other. Observers see each one separately: one
+  stepping off as another steps on is two changes [C6]. Each pops on its
+  own; once all have popped only undo / restart remain [C4]. Any one on the
+  prism wins [C5].
+Player + Prism
+  Stepping onto it wins (any one character). A belt carrying you onto it
+  wins [B7]. You can't push it by walking into it (that's the win), but a
+  block you push into it shoves it along. It's drawn over you and flares.
+Player + Black block
+  You push black like any block (no sticking). Bedrock black (touching a
+  black or wild junction, or joined to black that does) can't move: you're
+  blocked.
+Player + Red block
+  You push red (its blob doesn't stick for you). Your E swaps it to blue
+  (unless a null touches its blob).
+Player + Blue block
+  Same as red: you push it; E swaps it to red.
+Player + Small block
+  You push it and it pushes the row ahead. You can push it onto belts and
+  off toggles (it's a rider).
+Player + Power block
+  Push only (it doesn't stick for you).
+Player + Grey block
+  You push grey and everything stuck to it comes along (red, blue, power,
+  null, observers, pistons, other grey through glue chains), so grey works
+  as a lever. Junctions stuck to grey stay behind (grey comes away). A hold
+  straight ahead in the row still blocks you.
+Player + Green slime
+  Same as grey: you push slime and what's stuck to it comes along. Grey and
+  slime in one push separate (they never stick).
+Player + Teleport
+  Push it one cell and it zooms until it touches something, landing there
+  (white trail). It stops against you, too: a cat is a surface.
+Player + Null block
+  Push only. Your E: every blob touching a null keeps its colour.
+Player + Blinker
+  You entering or leaving a watched side fires it (pulses the power block
+  opposite). Push it up against something and it fires on what's in front
+  changing [S6]. Push only otherwise (sticks to nothing for you).
+Player + Switch
+  Standing on a watched side holds its output on (inverted: off). Push
+  only otherwise.
+Player + Index
+  Each time you arrive on a watched side, its output flips (leaving does
+  nothing). Push only otherwise.
+Player + Kill block
+  Off: you walk over it (it slides under you). Live: you pop when you'd
+  share its cell - walking in, a piston shoving you in, a chain pushed onto
+  you, a belt carrying you in, or it switching on under you; the kill block
+  that popped you is destroyed too. Being next to one is safe. You can't
+  push one by walking into it (you walk onto it); push a block into it to
+  shove an off one along (a burnable block pushed into a live one burns).
+Player + Conveyor belt
+  Running: E carries you one cell [B6]; you can't walk against it, on it or
+  onto it (one-way) [B9]; carried onto the prism you win, into a live kill
+  block you pop [B7]. Paused (null): walk freely. Off: it stands up as a
+  block you push like any other; standing on a belt keeps it lying down
+  until you leave [B11]. You can't push blocks onto a running belt.
+Player + Toggle block
+  Off: dark green floor; you walk on it, and while you're on it it stays off
+  (and its chain can't be moved by pistons) [G3, G6]. On: a solid green
+  block you can't push. Stepping off lets it turn on.
+Player + Piston
+  You push a piston from any side (its head comes along). An extending
+  piston shoves you (and the line behind you); it can shove you into a live
+  kill block. Retracting never pulls you. Standing on a watched side and
+  piston heads: see the observers.
+Player + Black junction
+  A wall: you can't push it. Doesn't power anything.
+Player + Red junction
+  A wall: you can't push it. Its on/off state (which your E changes by
+  recolouring blobs) fires pistons, arms kill blocks and raises toggles.
+Player + Blue junction
+  Same as red.
+Player + Wild junction
+  A wall: you can't push it. Holds any colour, so your E doesn't turn it
+  off unless its blob loses power or touch.
+
+------------------------------------------------------------------------
+2  PRISM
+------------------------------------------------------------------------
+Prism + Prism
+  One prism per level.
+Prism + Black block
+  Black pushed into it (by you or a piston) shoves it. No sticking.
+Prism + Red block
+  Push only (pushed by a red block, it moves on). No sticking.
+Prism + Blue block
+  Same as red.
+Prism + Small block
+  A small block pushed into the prism shoves it. Both are items: both ride
+  belts and can sit on off toggles.
+Prism + Power block
+  Push only.
+Prism + Grey block
+  Grey never sticks to the prism (nothing does). Push only.
+Prism + Green slime
+  Same as grey.
+Prism + Teleport
+  A zooming teleport stops against the prism. Push only otherwise.
+Prism + Null block
+  Push only.
+Prism + Blinker
+  The prism arriving on / leaving a watched side fires it. Push only.
+Prism + Switch
+  The prism on a watched side holds the Switch's output on.
+Prism + Index
+  The prism arriving on a watched side flips the Index.
+Prism + Kill block
+  Burns on a live kill block and takes that kill block with it. A belt
+  won't carry it into one (it just waits). A kill block a piston drives
+  into it burns it even while off.
+Prism + Conveyor belt
+  Rides running belts on E [P2]. An off belt is a block that can push it.
+Prism + Toggle block
+  Can sit on an off toggle (which then stays off). An on toggle a piston
+  pushes into it shoves it.
+Prism + Piston
+  Pistons push it (directly or through a row); it never sticks, so they
+  never pull it.
+Prism + Black junction
+  A piston can push a junction into it to shove it. No other link.
+Prism + Red junction
+  Same as black junction. The prism holds nothing and passes no power.
+Prism + Blue junction
+  Same as red junction.
+Prism + Wild junction
+  Same as red junction.
+
+------------------------------------------------------------------------
+3  BLACK BLOCK
+------------------------------------------------------------------------
+Black + Black
+  Black sticks to black: a blob moves as one under pistons. A blob touching
+  a black or wild junction is bedrock, every block joined to it included.
+Black + Red
+  No sticking, no power, no holding between them. Push only.
+Black + Blue
+  Same as red.
+Black + Small block
+  A small block a piston drives into black breaks that one black block off,
+  even out of a junction-locked bedrock wall [M6]. Otherwise push only.
+Black + Power block
+  Power never turns black on. No sticking. Push only.
+Black + Grey block
+  Never stick (black sticks only to black). Push only.
+Black + Green slime
+  Never stick. Push only.
+Black + Teleport
+  A zooming teleport stops against black. Push only.
+Black + Null block
+  No effect (null only freezes coloured blobs). Push only.
+Black + Blinker
+  Black arriving on / leaving a watched side fires it. No sticking.
+Black + Switch
+  Black on a watched side holds the output on.
+Black + Index
+  Black arriving on a watched side flips it.
+Black + Kill block
+  Black burns on a live kill block (or when a piston drives a kill block
+  into it).
+Black + Conveyor belt
+  Black can't go onto a running belt (a wall). An off belt is a block: push
+  only, no sticking.
+Black + Toggle block
+  Black and toggles never stick. You can't push black onto an off toggle
+  (a wall) or into an on one. A piston can drive black into a toggle,
+  on or off, and shove the toggle along.
+Black + Piston
+  Pistons push black chains but black doesn't stick to the face, so a
+  retracting piston leaves it. Pistons can't move bedrock black.
+Black + Black junction
+  Locks the black blob touching it as bedrock (until a piston moves the
+  junction away). The black junction doesn't turn on for it.
+Black + Red junction
+  Nothing: a red junction ignores black.
+Black + Blue junction
+  Nothing.
+Black + Wild junction
+  Locks black as bedrock like the black junction; the wild junction doesn't
+  turn on for black.
+
+------------------------------------------------------------------------
+4  RED BLOCK
+------------------------------------------------------------------------
+Red + Red
+  Same colour sticks: a red blob moves as one under pistons and shares
+  power (any block of it touching a power block turns the whole blob on).
+Red + Blue
+  E swaps them (red -> blue, blue -> red), so which blob is which, and which
+  junction holds it, changes every press. Red and blue never stick, and
+  power never spreads between them.
+Red + Small block
+  The small block pushes red; a piston-driven small block breaks one red
+  block off a stuck blob [M6]. No sticking.
+Red + Power block
+  A red blob touching a working power block is on; the power block glows.
+  Observer outputs only power it while they're on [S3].
+Red + Grey block
+  Grey sticks to red: pushing grey drags red; pistons move them together.
+Red + Green slime
+  Slime sticks to red, like grey.
+Red + Teleport
+  A zooming teleport stops against red. No sticking.
+Red + Null block
+  A red blob touching a null keeps its colour on E (frozen); the null shows
+  a red strip on that side and lights up.
+Red + Blinker
+  Red arriving / leaving, or changing colour on a watched cell, fires it.
+  The Blinker's pulse can turn a red blob on for one round (through its
+  output power block).
+Red + Switch
+  Red on a watched side holds the output on. A Switch's held output keeps a
+  red blob powered.
+Red + Index
+  Red arriving on a watched side flips it; the Index's output can power a
+  red blob on and off.
+Red + Kill block
+  Red burns on a live kill block. A red blob powering a red junction is what
+  makes kill blocks beside that junction live.
+Red + Conveyor belt
+  Red can't go onto a running belt. An off belt: push only.
+Red + Toggle block
+  No sticking; red can't go onto an off toggle. A powered red blob held by
+  a junction raises the toggles touching that junction.
+Red + Piston
+  A piston's front face grips red: retracting pulls the red chain back, or
+  only the face block if the chain is stuck [X2]. A powered red blob held
+  by the junction behind a piston fires it.
+Red + Black junction
+  Nothing.
+Red + Red junction
+  The red junction holds every powered red block joined to it (round
+  corners) and turns on.
+Red + Blue junction
+  Nothing until E turns the blob blue; then the blue junction holds it.
+Red + Wild junction
+  The wild junction holds powered red and turns on.
+
+------------------------------------------------------------------------
+5  BLUE BLOCK
+------------------------------------------------------------------------
+Blue + Blue
+  Same colour sticks; a blue blob moves and powers as one (see red + red).
+Blue + Small block
+  As red + small block.
+Blue + Power block
+  A blue blob touching a working power block is on; the power block glows.
+Blue + Grey block
+  Grey sticks to blue.
+Blue + Green slime
+  Slime sticks to blue.
+Blue + Teleport
+  A zooming teleport stops against blue.
+Blue + Null block
+  Frozen on E; the null shows a blue strip and lights.
+Blue + Blinker
+  As red + Blinker.
+Blue + Switch
+  As red + Switch.
+Blue + Index
+  As red + Index.
+Blue + Kill block
+  Blue burns on a live kill block; a powered blue blob held by a blue
+  junction makes kill blocks beside it live.
+Blue + Conveyor belt
+  As red + belt.
+Blue + Toggle block
+  As red + toggle.
+Blue + Piston
+  As red + piston.
+Blue + Black junction
+  Nothing.
+Blue + Red junction
+  Nothing until E turns the blob red.
+Blue + Blue junction
+  The blue junction holds every powered blue block joined to it.
+Blue + Wild junction
+  The wild junction holds powered blue.
+
+------------------------------------------------------------------------
+6  SMALL BLOCK
+------------------------------------------------------------------------
+Small + Small
+  Never stick. One pushes another. On a belt, a small block pushes another
+  small block that isn't riding.
+Small + Power block
+  Push only; power ignores it. Carried by a belt, it pushes power blocks
+  ahead [B13].
+Small + Grey block
+  No sticking. Shoved by a piston into a stuck grey cluster, it breaks one
+  grey block off; a free one comes along with everything stuck to it.
+Small + Green slime
+  As small + grey.
+Small + Teleport
+  Pushes it (it zooms off). Carried by a belt into a teleport, it pushes it
+  and follows [T6].
+Small + Null block
+  Push only; a belt-carried small block pushes nulls ahead. Null ignores it.
+Small + Blinker
+  Arriving / leaving fires it. Carried by a belt into a Blinker: it pushes
+  the Blinker if it can; if it can't, the Blinker fires once per contact
+  (again only after the small block leaves and comes back) [B13].
+Small + Switch
+  Parked on a watched side it holds the Switch on.
+Small + Index
+  Every arrival on a watched side flips the Index.
+Small + Kill block
+  Burns on a live kill block. Carried by a belt into a live one: both are
+  destroyed; an off one just stops it [B13]. Pushed into an off one by you
+  or a piston: it shoves it.
+Small + Conveyor belt
+  Rides running belts on E, pushing the row ahead as it goes (not a running
+  belt, kill block or teleport: those have their own rules) [M4, B13].
+Small + Toggle block
+  Sits on off toggles (keeping them off). Driven by a piston into a toggle
+  chain that can't move, it breaks off the toggle it touches [G7]. Carried
+  by a belt it can't push toggles.
+Small + Piston
+  Pistons push it but never pull it (it sticks to nothing). Piston + small
+  block = a precise one-block breaker [M6].
+Small + Black junction
+  Junctions ignore it. You can't push it into a junction (a wall); a piston
+  can. Both ride belts.
+Small + Red junction
+  Same as black junction: never held, never powered.
+Small + Blue junction
+  Same.
+Small + Wild junction
+  Same: even the wild junction never takes it.
+
+------------------------------------------------------------------------
+7  POWER BLOCK
+------------------------------------------------------------------------
+Power + Power
+  Don't stick, don't pass power to each other. Push only.
+Power + Grey block
+  Grey sticks to power: carry a whole circuit with glue.
+Power + Green slime
+  Slime sticks to power.
+Power + Teleport
+  Push only; a zooming teleport stops against it.
+Power + Null block
+  Same look family; no sticking between them. Power turns blobs on, null
+  freezes their colour. Together beside an observer: the null inverts the
+  power block's axis [S2c].
+Power + Blinker
+  The Blinker's outputs: a power block touching it pulses for one round on a
+  change opposite it. Power on two opposite sides allows the AND mode.
+  Linked power blocks wear the filled-circle look [S1-S4].
+Power + Switch
+  The Switch's outputs: held on while the opposite side is occupied.
+Power + Index
+  The Index's outputs: flipped on each arrival opposite, held between.
+Power + Kill block
+  A power block burns on a live kill block, and the kill block burns too.
+Power + Conveyor belt
+  A working power block touching a belt from the side runs its whole chain
+  (not at the belt's ends); a running belt lights it [B4, B4b]. An off belt
+  standing next to power lies down and runs.
+Power + Toggle block
+  No direct effect; power -> blob -> junction -> toggle.
+Power + Piston
+  Sticks to a piston's front face. Power -> blob -> junction -> piston: a
+  Blinker pulse makes a piston fire and retract [S4].
+Power + Black junction
+  Nothing (junctions never hold power blocks).
+Power + Red junction
+  Nothing directly; it powers the red blob the junction holds.
+Power + Blue junction
+  Same.
+Power + Wild junction
+  Same.
+
+------------------------------------------------------------------------
+8  GREY BLOCK
+------------------------------------------------------------------------
+Grey + Grey
+  Stick: grey structures move as one, and stay sticky when you push.
+Grey + Green slime
+  Never stick: they slide past each other [Y3]. Push only.
+Grey + Teleport
+  No sticking (a teleport sticks to nothing). Push only.
+Grey + Null block
+  Grey sticks to null.
+Grey + Blinker
+  Grey sticks to it. Grey arriving on a watched side fires it.
+Grey + Switch
+  Grey sticks to it; grey on a watched side holds it on.
+Grey + Index
+  Grey sticks to it; grey arriving flips it.
+Grey + Kill block
+  No sticking. Grey burns on a live kill block.
+Grey + Conveyor belt
+  Grey can't go onto a running belt. An off belt doesn't stick to grey.
+Grey + Toggle block
+  No sticking (toggles stick only to toggles). Grey can't go onto an off
+  toggle.
+Grey + Piston
+  Grey sticks to a piston on any side, not just the face.
+Grey + Black junction
+  Grey sticks to it: a piston pushing grey drags the junction (pull it off
+  a bedrock wall). When you push grey, it comes away from the junction.
+Grey + Red junction
+  Same as black junction. Nothing holds grey.
+Grey + Blue junction
+  Same.
+Grey + Wild junction
+  Same.
+
+------------------------------------------------------------------------
+9  GREEN SLIME
+------------------------------------------------------------------------
+Green slime + Green slime
+  Stick, like grey + grey.
+Green slime + Teleport
+  No sticking.
+Green slime + Null block
+  Sticks.
+Green slime + Blinker
+  Sticks; slime arriving fires it.
+Green slime + Switch
+  Sticks; occupies a watched side.
+Green slime + Index
+  Sticks; an arrival flips it.
+Green slime + Kill block
+  No sticking; burns on a live one.
+Green slime + Conveyor belt
+  Can't go onto a running belt; an off belt doesn't stick to it.
+Green slime + Toggle block
+  No sticking; can't go onto an off toggle.
+Green slime + Piston
+  Sticks on any side.
+Green slime + Black junction
+  Sticks, as grey does.
+Green slime + Red junction
+  Sticks.
+Green slime + Blue junction
+  Sticks.
+Green slime + Wild junction
+  Sticks.
+
+------------------------------------------------------------------------
+10 TELEPORT
+------------------------------------------------------------------------
+Teleport + Teleport
+  A zooming teleport stops against another. No sticking.
+Teleport + Null block
+  Stops against it; no sticking.
+Teleport + Blinker
+  Zooming THROUGH a watched cell fires the Blinker, even without stopping
+  [T4]; landing on one fires it too.
+Teleport + Switch
+  Landing on a watched side holds the Switch on (passing through doesn't
+  count).
+Teleport + Index
+  Landing on a watched side flips the Index (passing through doesn't).
+Teleport + Kill block
+  A zoom stops before a kill block. Pushed straight into a live one, it
+  burns.
+Teleport + Conveyor belt
+  Stops before belts (a wall to it); an off belt stops it too.
+Teleport + Toggle block
+  Stops before toggles, on or off.
+Teleport + Piston
+  Pistons launch it; a piston (or its head) is a surface it lands against;
+  never pulled back [T5].
+Teleport + Black junction
+  Stops against it.
+Teleport + Red junction
+  Stops against it.
+Teleport + Blue junction
+  Stops against it.
+Teleport + Wild junction
+  Stops against it.
+
+------------------------------------------------------------------------
+11 NULL BLOCK
+------------------------------------------------------------------------
+Null + Null
+  Nothing between them. Push only.
+Null + Blinker
+  A null on any side inverts it: its outputs rest on and pulse off. An axis
+  whose far side is the null stays normal and watches the null [S2c].
+Null + Switch
+  Inverted Switch: output on while the side is empty.
+Null + Index
+  Inverted Index: output on while its bit is 0.
+Null + Kill block
+  A null burns on a live kill block, and the kill block burns too.
+Null + Conveyor belt
+  A null touching a running chain pauses it: still on, carries nothing,
+  walk freely [B12]. The null lights and shows a metal strip.
+Null + Toggle block
+  Nothing: nulls don't affect toggles.
+Null + Piston
+  Sticks to a piston's front face.
+Null + Black junction
+  Nothing.
+Null + Red junction
+  Nothing directly (it freezes the blob, so E won't move that blob in or
+  out of the junction).
+Null + Blue junction
+  Same.
+Null + Wild junction
+  Same.
+
+------------------------------------------------------------------------
+12 BLINKER
+------------------------------------------------------------------------
+Blinker + Blinker
+  Each is an occupant the other can watch; they never stick to each other.
+  They can share a power block (each pulse flips it).
+Blinker + Switch
+  Sharing a power block: the Switch holds it on and the Blinker flashes it
+  off (indicator green while on). Either can watch the other.
+Blinker + Index
+  Sharing a power block: any one change flips it.
+Blinker + Kill block
+  A kill block arriving, leaving, or switching on / off on a watched cell
+  fires it. The Blinker burns on a live kill block (kill dies).
+Blinker + Conveyor belt
+  Riders arriving on a watched belt cell fire it; a belt standing up or
+  lying down there fires it. Its output runs a belt only during a pulse. A
+  belt-carried small block can fire it [B13].
+Blinker + Toggle block
+  A toggle turning on or off on a watched cell fires it. Its pulse can
+  raise a toggle wall for one round (through blob and junction).
+Blinker + Piston
+  A head coming out onto, or going back from, a watched cell fires it; a
+  pulse fires a piston and retracts it: clocks and loops. Sticks to the
+  front face.
+Blinker + Black junction
+  The junction arriving / leaving fires it. No power link.
+Blinker + Red junction
+  The junction arriving / leaving fires it. Its pulse can make the red
+  junction hold for one round.
+Blinker + Blue junction
+  Same as red.
+Blinker + Wild junction
+  Same as red.
+
+------------------------------------------------------------------------
+13 SWITCH
+------------------------------------------------------------------------
+Switch + Switch
+  Sharing a power block: a two-way staircase switch. Each can occupy the
+  other's watched side.
+Switch + Index
+  Sharing a power block: each flips it.
+Switch + Kill block
+  A kill block on a watched side holds it on; burns on a live one (kill
+  dies).
+Switch + Conveyor belt
+  The belt itself doesn't count, only its riders; an off belt (standing)
+  does. Its held output keeps a belt chain running.
+Switch + Toggle block
+  An on toggle on a watched side counts; an off one (floor) doesn't. Its
+  held output can hold a toggle wall up (through blob and junction).
+Switch + Piston
+  An extended head on a watched side holds it on. Sticks to the face.
+Switch + Black junction
+  The junction on a watched side counts.
+Switch + Red junction
+  Counts as an occupant; its output can keep the junction holding.
+Switch + Blue junction
+  Same as red.
+Switch + Wild junction
+  Same as red.
+
+------------------------------------------------------------------------
+14 INDEX
+------------------------------------------------------------------------
+Index + Index
+  Sharing a power block: each flips it; chains of Index blocks count.
+Index + Kill block
+  A kill block arriving flips it; burns on a live one (kill dies).
+Index + Conveyor belt
+  Riders arriving on a watched belt cell flip it. Its output keeps a belt
+  chain running while the bit is 1.
+Index + Toggle block
+  A toggle turning on on a watched cell is an arrival. Its output raises and
+  lowers a toggle wall with each arrival (through blob and junction).
+Index + Piston
+  Each head extension onto a watched side flips it: counters and dividers.
+Index + Black junction
+  The junction arriving flips it.
+Index + Red junction
+  An arrival flips it; its output can switch the junction's blob.
+Index + Blue junction
+  Same as red.
+Index + Wild junction
+  Same as red.
+
+------------------------------------------------------------------------
+15 KILL BLOCK
+------------------------------------------------------------------------
+Kill + Kill
+  Kill blocks stick: a chain moves as one, and a chain is live when any of
+  it touches an on junction. Kill blocks never burn each other.
+Kill + Conveyor belt
+  Kill blocks can't go onto running belts. A junction carried by a belt
+  pushes kill blocks (and the row ahead) and follows [B14]. A belt-carried
+  small block and a live kill block destroy each other.
+Kill + Toggle block
+  Powered the same way: one junction can arm a kill chain and raise a toggle
+  chain at once. An on toggle burns on a live kill block. Kill blocks can't
+  go onto off toggles.
+Kill + Piston
+  Kill blocks stick to a piston's front face; pistons push and pull whole
+  chains. A kill block a piston drives into a piece burns it even while
+  off. A piston burns on a live kill block (kill dies).
+Kill + Black junction
+  The black junction never makes kill blocks live.
+Kill + Red junction
+  Live while its chain touches a holding red junction. Junctions never
+  burn.
+Kill + Blue junction
+  Same, with a holding blue junction.
+Kill + Wild junction
+  Same, with a holding wild junction.
+
+------------------------------------------------------------------------
+16 CONVEYOR BELT
+------------------------------------------------------------------------
+Belt + Belt
+  Touching belts form a chain powered as one. A ring of 3+ riders round a
+  full loop of belts all move together [B6b]; two riders heading into each
+  other block.
+Belt + Toggle block
+  Both are floor: neither can go onto the other; belts never move toggles.
+Belt + Piston
+  A piston head can't extend onto a running belt; belts never move. Pistons
+  push off belts like any block (no sticking), and can push junctions onto
+  running belts.
+Belt + Black junction
+  Junctions ride running belts.
+Belt + Red junction
+  Rides belts, holding as it goes.
+Belt + Blue junction
+  Same.
+Belt + Wild junction
+  Same.
+
+------------------------------------------------------------------------
+17 TOGGLE BLOCK
+------------------------------------------------------------------------
+Toggle + Toggle
+  Toggles stick to toggles (on or off). Toggles joined up, down, left or
+  right form a chain that turns on and off as one; an off one with
+  something on it stays off and holds the chain in place.
+Toggle + Piston
+  Only pistons move toggles: they push them (on or off, even pushing an
+  off one directly) and never pull them. A piston can't push a chain held
+  down by something standing on it, except with a small block (break-off).
+Toggle + Black junction
+  The black junction never turns toggles on. It can stand on an off one.
+Toggle + Red junction
+  On while its chain touches a holding red junction (also one standing on
+  a toggle of the chain). The junction can stand on an off toggle.
+Toggle + Blue junction
+  Same, with a holding blue junction.
+Toggle + Wild junction
+  Same, with a holding wild junction.
+
+------------------------------------------------------------------------
+18 PISTON
+------------------------------------------------------------------------
+Piston + Piston
+  A piston's front face sticks to another piston's back or side (arm
+  pistons). Head to head never sticks, and two firing against each other
+  cancel out. Pistons push pistons from any side, head included.
+Piston + Black junction
+  A black junction behind a piston never fires it. Pistons push the black
+  junction (pull it away to free a bedrock wall).
+Piston + Red junction
+  The red junction directly behind a piston fires it while holding. Pistons
+  push red junctions (only pistons can).
+Piston + Blue junction
+  Same, with a blue junction.
+Piston + Wild junction
+  Fires it like red / blue, and also sticks to a piston's front face (so a
+  retracting piston pulls it back).
+
+------------------------------------------------------------------------
+19-22 JUNCTIONS
+------------------------------------------------------------------------
+Black junction + Black junction
+  Individual: junctions don't join up. Both lock black.
+Black junction + Red junction
+  No link. Junctions never stick to each other.
+Black junction + Blue junction
+  No link.
+Black junction + Wild junction
+  Both lock black blobs as bedrock; neither turns on for black.
+Red junction + Red junction
+  Each is its own wire: two red junctions on one blob are both on, and a
+  piston only listens to the one directly behind it.
+Red junction + Blue junction
+  E moves the blob colours, so which of them holds changes every press.
+Red junction + Wild junction
+  Both hold red; the wild one keeps holding after E turns it blue.
+Blue junction + Blue junction
+  As red + red.
+Blue junction + Wild junction
+  Both hold blue; the wild one keeps holding after E.
+Wild junction + Wild junction
+  Each its own wire; both hold any colour.

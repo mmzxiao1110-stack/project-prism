@@ -134,7 +134,7 @@ func _ready() -> void:
 
 ## Pistons run on their own clock in play mode: one round every PISTON_TICK
 ## seconds, whether or not you press anything, so loops keep looping.
-const PISTON_TICK := 0.2
+const PISTON_TICK := 0.1
 ## Shortest time between two E presses in play mode (4 per second).
 const INTERACT_COOLDOWN := 0.25
 var _last_interact := -1.0
