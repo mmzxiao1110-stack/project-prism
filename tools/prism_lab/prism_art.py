@@ -39,11 +39,6 @@ def frame(f, lit):
             else: r, g, b = r*(1+k), g*(1+k), b*(1+k)
             im.putpixel((x, y), (int(r*255), int(g*255), int(b*255), 255))
     if lit:
-        # a sparkle that twinkles in the top-left facet
-        s = abs(math.sin(t*math.pi*2))
-        a = int(160 + 95*s)
-        for p in ((6,5),(5,6),(6,6),(7,6),(6,7)):
-            im.putpixel(p, (255,255,255,a if p != (6,6) else 255))
         # bright core
         for p in ((11,11),(12,11),(11,12),(12,12)):
             c = im.getpixel(p); im.putpixel(p, tuple(int(c[i]+(255-c[i])*0.7) for i in range(3))+(255,))
