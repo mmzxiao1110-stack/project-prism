@@ -856,7 +856,7 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "block", "color": LevelState.SMALL, "section": "n",
 		"name": "Small block (pushable, sticks to nothing, no powers)", "key": "", "tex": Board.SMALL_TEX})
 	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "n",
-		"name": "Teleport block (a plain dark purple block)", "key": "", "tex": Board.TELEPORT_TEX})
+		"name": "Teleport block (zooms until it touches something when pushed)", "key": "", "tex": Board.TELEPORT_TEX})
 	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
 		"tex": Board.PRISM_ICON, "section": "level"})
 	# FUNCTION BLOCKS
@@ -878,6 +878,9 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "floor", "color": _belt_dir, "section": "z",
 		"name": "Conveyor belt (power it from the side; E carries items, junctions and you)", "key": "Q / E to rotate",
 		"tex": _belt_icon(_belt_dir)})
+	tools.append({"kind": "floor", "color": LevelState.FLOOR_TOGGLE, "section": "z", "key": "",
+		"name": "Toggle block (off: dark green floor you can stand on; on while it touches an on junction: a green block. Sticks only to toggles; only pistons move it)",
+		"tex": Board.TOGGLE_ON_TEX})
 	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "z",
 		"tex": Board.PISTON_TEX[_piston_dir]})
 	# JUNCTIONS

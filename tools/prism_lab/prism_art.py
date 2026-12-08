@@ -38,15 +38,6 @@ def frame(f, lit):
             if k > 0: r, g, b = r+(1-r)*k, g+(1-g)*k, b+(1-b)*k
             else: r, g, b = r*(1+k), g*(1+k), b*(1+k)
             im.putpixel((x, y), (int(r*255), int(g*255), int(b*255), 255))
-    if lit:
-        # a sparkle that twinkles in the top-left facet
-        s = abs(math.sin(t*math.pi*2))
-        a = int(160 + 95*s)
-        for p in ((6,5),(5,6),(6,6),(7,6),(6,7)):
-            im.putpixel(p, (255,255,255,a if p != (6,6) else 255))
-        # bright core
-        for p in ((11,11),(12,11),(11,12),(12,12)):
-            c = im.getpixel(p); im.putpixel(p, tuple(int(c[i]+(255-c[i])*0.7) for i in range(3))+(255,))
     return im.resize((N*SC, N*SC), Image.NEAREST)
 for name, lit in (('prism_lit', True), ('prism_dark', False)):
     sheet = Image.new('RGBA', (N*SC*FR, N*SC))
@@ -55,4 +46,4 @@ for name, lit in (('prism_lit', True), ('prism_dark', False)):
 frame(0, True).save('assets/blocks/prism_icon.png')
 big = Image.new('RGBA', (96*4+30, 96), (20,24,40,255))
 for f in range(4): big.paste(frame(f*3, True), (f*(96+10), 0), frame(f*3, True))
-big.resize((big.width*2, big.height*2), Image.NEAREST).save('/tmp/prism_preview.png')
+

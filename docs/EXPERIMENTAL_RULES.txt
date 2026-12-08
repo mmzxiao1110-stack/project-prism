@@ -26,11 +26,12 @@ power block, and a null block next to it inverts it. They differ in what
 they do to their power block:
   Blinker  (dark blue)   pulses it for one round when a watched side changes.
   Switch   (dark red)    holds it on while a watched side is occupied.
-  Index    (dark purple) flips it each time a watched side becomes occupied.
+  Index    (lavender)    flips it each time a watched side becomes occupied.
 All three share one look (the null sign's ring and slash with white
 pixels), each in its own colour. Indicators are only ever red or green: a
-watched side's indicator is green while the power block it drives is on,
-red while it's off. (An AND Blinker's indicators are twice as tall.)
+watched side's indicator is a thin light line on that edge (1 x 4 grid
+pixels), green while the power block it drives is on, red while it's off.
+(An AND Blinker's lines are taller: 1 x 6.)
 Any number of observers, of any kinds, can share one power block. Each one
 FLIPS it: every null inversion, every Switch holding it and every Index
 bit of 1 flips it once (two flips cancel out), and a Blinker pulse flips
@@ -38,24 +39,25 @@ it for a round. So any one of them changing flips the power block, on to
 off or off to on, like a staircase light switch.
 
 
-BLINKER (was the sensor)  - the null tile in dark blue: a ring, and a red indicator
+BLINKER (was the sensor)  - the observer sign in dark blue (block 11; AND: 16)
 ------------------------------------------------------------------------
-S1  Power blocks touching a sensor are its outputs. It watches every side
+S1  Power blocks touching an observer are its outputs. It watches every side
     that has no power block (1 to 3 power blocks; none or 4: it's idle).
-    A red indicator sits on each watched side; it lights up on a pulse.
+    Each watched side has an indicator: green while the power block it
+    drives is on, red while it's off.
 S2  Only opposites: a change on a watched side pulses the power block on
-    the OPPOSITE side of the sensor, if there is one, and no other. A
+    the OPPOSITE side of the Blinker, if there is one, and no other. A
     watched side with no power block opposite it does nothing.
 S2b Power on two opposite sides (it watches the other two): a normal
-    sensor pulses BOTH power blocks when either watched side changes. Q / E
-    in the editor (on the sensor brush, or on a placed sensor) toggles it to
-    an AND sensor (gold indicators): it pulses both only when both watched
-    sides change in the same step, and nothing otherwise. Any other layout
-    works by S2, whichever kind it is.
-S2c Inverting: a null block on any side of a sensor inverts it. Each power
+    Blinker pulses BOTH power blocks when either watched side changes. Q / E
+    in the editor (on the Blinker brush, or on a placed Blinker) toggles it
+    to an AND Blinker (taller indicator lines): it pulses both only when
+    both watched sides change in the same step, and nothing otherwise. Any
+    other layout works by S2, whichever kind it is.
+S2c Inverting: a null block on any side of an observer inverts it. Each power
     block's axis (it and the side opposite it) is inverted, except an axis
     whose far side IS the null block: that one stays normal, watching the
-    null. An inverted power block is ON (lit, green indicator) and a pulse
+    null. An inverted power block is ON (green indicator) and a pulse
     turns it OFF for one round (an off pulse); a normal one is OFF (red
     indicator) and a pulse turns it ON for one round.
       - Power on two opposite sides + a null on one other side: both are
@@ -64,18 +66,19 @@ S2c Inverting: a null block on any side of a sensor inverts it. Each power
         is normal (blocked by the null), the other is inverted. Pushing the
         null away makes the inverted one normal (1 -> 0) and the normal one
         sees the null leave and pulses (0 -> 1 -> 0): one input, both.
-S3  Any power block touching a sensor takes the power block look with a
-    filled circle, and is OFF at all times. It powers nothing (red/blue
-    blobs, conveyor belts) except during a pulse.
+S3  Any power block touching an observer takes the power block look with a
+    filled circle. It's OFF unless its observers flip it on (see OBSERVERS),
+    and powers nothing (red/blue blobs, conveyor belts) while it's off.
 S4  A pulse turns the output power block on for exactly one piston round
     (0.2 s in play), then it's off again. A pulse makes a piston fire and
     retract.
-S5  The sensor fires a pulse when what's on the watched cell changes:
+S5  A Blinker fires a pulse when what's on the watched cell changes:
       - the player enters or leaves it
       - a block, item, junction or piston enters or leaves it
       - a block there changes colour (E)
       - a piston head comes out onto it or goes back
-      - a kill block there switches on or off.
+      - a kill block there switches on or off
+      - a teleport block zooms THROUGH it (even without stopping there).
 S6  When the Blinker itself moves (pushed or pulled, by you or a piston),
     it only looks at what's in front of a watched side: it fires if that
     changed, e.g. it was moved up against a block that stayed put. A piece
@@ -84,24 +87,25 @@ S6  When the Blinker itself moves (pushed or pulled, by you or a piston),
     doesn't count while it moves. If the move changes which sides it
     watches (a power block joins or leaves), it doesn't fire.
 S7  (Gone: moving a sensor used to fire it whatever it saw. See S6.)
-S8  Same physical rules as a power block: pushable; sticks only to a
-    piston's front face and to grey; burns on a live kill block, and burning
-    it also burns that kill block.
+S8  Same physical rules as a power block (for all three observers):
+    pushable; sticks only to a piston's front face and to glue (grey, green
+    slime); burns on a live kill block, and burning it also burns that kill
+    block.
 
 
-SWITCH  - the Blinker's tile in dark red
+SWITCH  - the observer sign in dark red (block 17)
 ------------------------------------------------------------------------
 W1  Laid out like the Blinker (S1, S2, S2b, S2c). While anything (a block,
     an item, a junction, a piston, a character) is on a watched side, it
-    holds the power block opposite that side ON. Once the side is empty
-    the power block is off again. Belts under it don't count.
+    flips the power block opposite that side ON (on its own: see OBSERVERS
+    for sharing). Once the side is empty it lets go again. Belts under it
+    don't count.
 W2  Inverted by a null (S2c): the power block is on while the side is
     empty and off while it's occupied.
-W3  Physical rules as the Blinker (S8). Its indicators light up while it
-    holds its power block.
+W3  Physical rules as the Blinker (S8). Indicators as in S1.
 
 
-INDEX  - the old teleport skin: dark purple, the null sign in purple and white
+INDEX  - the observer sign in lavender (block 18)
 ------------------------------------------------------------------------
 I1  A T flip-flop: a 1-bit memory. Laid out like the Blinker (S1, S2,
     S2b, S2c). Each time a watched side goes from empty to occupied
@@ -111,16 +115,16 @@ I1  A T flip-flop: a 1-bit memory. Laid out like the Blinker (S1, S2,
 I2  Each Index remembers its own bit for each of its power blocks; undo and
     restart bring the bits back with everything else.
 I3  Inverted by a null (S2c): the power block is on while the bit is 0.
-I4  Physical rules as the Blinker (S8). Its indicators light up while its
-    bit is 1.
+I4  Physical rules as the Blinker (S8). Indicators as in S1.
 
 
-Z-BLOCKS  - kill blocks, conveyor belts
+Z-BLOCKS  - kill blocks, conveyor belts, toggle blocks (off)
 ------------------------------------------------------------------------
 Z1  Nothing can overlap a Z-block except the player, items (the small
-    block, the prism) and junctions. For the floor kind (belts) every
-    other piece treats them as a wall: blocks can't be pushed onto them and
-    piston heads can't extend onto them.
+    block, the prism) and junctions. For the floor kind (belts, toggle
+    blocks that are off) every other piece treats them as a wall: blocks
+    can't be pushed onto them and piston heads can't extend onto them
+    (except that a piston pushes an off toggle block with nothing on it).
 Z2  Kill blocks: still only the player can overlap them (only while off).
     Letting items and junctions overlap them is a question to settle first
     (see the end of this file).
@@ -156,8 +160,8 @@ B13 A small (white) block a belt carries into a LIVE kill block: both are
     destroyed (an off kill block just stops it).
     Into anything else it can push (power, null, observers, teleport, red,
     blue, black, other small blocks that aren't riding the belt), it pushes the
-    row ahead as you would and follows. Into a sensor it can't push: the
-    sensor fires (the power block opposite the small block pulses) once per
+    row ahead as you would and follows. Into a Blinker it can't push: the
+    Blinker fires (the power block opposite the small block pulses) once per
     contact; it fires again only after the small block has left and come back.
 B14 A junction a belt carries into a kill block pushes it (and the row
     ahead of it, as you would) and follows.
@@ -191,14 +195,25 @@ PRISM  (item)
 ------------------------------------------------------------------------
 P1  Everything as before (step onto it to win, push it with another block).
 P2  New: it's an item, so it can ride conveyor belts.
+P3  Look: a square of rainbow glass whose colours swirl round the centre
+    and drift (12 frames), dark until it's lit. No sparkle, no white core.
 
 
-TELEPORT BLOCK  - a dark purple tile with a square in the middle (N-BLOCKS)
+TELEPORT BLOCK  - a dark purple tile with a hollow square in the middle (N-BLOCKS)
 ------------------------------------------------------------------------
-T1  A plain block now (it no longer zooms): pushed one cell at a time by
-    you, blocks and pistons.
-T2  Sticks to other teleport blocks, to grey and to a piston's front face.
-T3  Burns on a live kill block.
+T1  When it's pushed one cell (by the player, a block or a piston), it keeps
+    zooming in that direction until the next cell holds ANYTHING (a block,
+    item, junction, piston, piston head, a character, a conveyor belt) or
+    the board ends. It lands on the surface it touches.
+T2  Zero momentum: it never pushes what it stops against.
+T3  It zooms instantly and leaves a white trail: a streak that snaps in
+    toward where it landed, shrinking afterimages, sparks, and a square
+    shockwave where it lands.
+T4  Blinkers whose watched cell it zooms through fire (S5).
+T5  Sticks to nothing (pistons can push it, never pull it).
+T6  Burns on a live kill block. A small block a belt carries into it pushes
+    it (it zooms off) and follows.
+T7  In free roam it stops at the edge of the current play area.
 
 
 NULL BLOCK (redesign)
@@ -216,6 +231,27 @@ Y1  Grey is back in the editor (key 1). Rules as before: always off, the
     glue that sticks to everything.
 Y2  Green slime (block 19) is glue exactly like grey.
 Y3  Grey and green slime never stick to each other: they slide past.
+
+
+TOGGLE BLOCK  - a door: dark green floor (off) / bright green block (on) (Z-BLOCKS)
+------------------------------------------------------------------------
+G1  One block. Placed, it's OFF: a dark green floor tile (a Z-block, Z1).
+    The player, small blocks, junctions and the prism can stand on it;
+    everything else treats it as a wall. The editor icon shows it ON.
+G2  ON while its chain (toggle blocks joined up, down, left or right, on
+    or off) touches an on junction, like kill blocks: a junction holding
+    powered red / blue blocks. ON, it's a bright green solid block. When
+    the junction lets go, the chain turns off again.
+G3  An off toggle with anything on it stays off (nothing is crushed); it
+    turns on once that leaves.
+G4  E does nothing to it.
+G5  Toggle blocks stick to toggle blocks only (on or off).
+G6  The player (and a small block on a belt) can't push it. Only pistons
+    move it: they push it, on or off, and never pull it. An off toggle with
+    something on it holds its whole chain in place.
+G7  A small block pushed by a piston breaks off the toggle it touches (M6),
+    like red, blue, grey and black.
+G8  Burns on a live kill block (on).
 
 
 PISTONS
@@ -247,7 +283,7 @@ C4  Each character pops on its own (on a live kill block); the rest carry on.
     chain).
     Once every character has popped, only undo or restart are left.
 C5  Any one character on the prism wins.
-C6  Sensors see every character: one stepping off as another steps on (two
+C6  Observers see every character: one stepping off as another steps on (two
     different cells) is two changes.
 C7  Free roam levels are played as a fixed board: the smallest rectangle
     holding everything placed. Its edges are walls, and it fills the screen.
@@ -259,7 +295,7 @@ EDITOR CATEGORIES
 LEVEL BLOCKS     player, prism
 N-BLOCKS         grey, green slime, black, red, blue, small block, teleport
 FUNCTION BLOCKS  power, null, Blinker, Switch, Index
-Z-BLOCKS         kill, conveyor belt, piston
+Z-BLOCKS         kill, conveyor belt, toggle, piston
 JUNCTIONS        black, red, blue, wild
 EDIT             select, eraser
 
@@ -267,7 +303,9 @@ EDIT             select, eraser
 REMOVED
 ------------------------------------------------------------------------
 The ball (replaced by the small block), keys, coins, key doors, coin doors
-spikes, and the green / purple toggle blocks. Old levels load with them gone.
+spikes, and the old E-switched green / purple toggle blocks (block 15,
+floor 4). Old levels load with them gone. The new toggle block (G1-G8) is
+block 44 (on) / floor 5 (off).
 
 
 NOT YET
