@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://degeov2wo8ner"
-path="res://.godot/imported/toggle_off.png-74d61de7691b75bb74a0fbdacbd73bee.ctex"
+uid="uid://67fq1gvx6oah"
+path="res://.godot/imported/block_slime.png-7b78ee15863dfc339683abc734cb91e9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/blocks/toggle_off.png"
-dest_files=["res://.godot/imported/toggle_off.png-74d61de7691b75bb74a0fbdacbd73bee.ctex"]
+source_file="res://assets/blocks/block_slime.png"
+dest_files=["res://.godot/imported/block_slime.png-7b78ee15863dfc339683abc734cb91e9.ctex"]
 
 [params]
 

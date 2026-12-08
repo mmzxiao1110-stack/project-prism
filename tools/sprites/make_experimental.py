@@ -346,11 +346,11 @@ def toggle_off_v2():
 
 
 def null_v2(lit):
-    """Dark red tile; inside, the null slash instead of a flat middle."""
+    """Light pink tile; inside, the null slash instead of a flat middle."""
     if lit:
-        o, f, i, l1, l2, sl = (92, 18, 26), (196, 58, 64), (150, 36, 46), (226, 112, 116), (246, 170, 170), (255, 196, 190)
+        o, f, i, l1, l2, sl = (196, 92, 136), (255, 200, 224), (255, 178, 210), (255, 224, 238), (255, 244, 250), (232, 64, 136)
     else:
-        o, f, i, l1, l2, sl = (56, 10, 16), (126, 34, 42), (92, 22, 30), (160, 70, 76), (190, 110, 112), (176, 82, 86)
+        o, f, i, l1, l2, sl = (168, 92, 124), (244, 176, 204), (230, 152, 186), (250, 206, 224), (255, 230, 240), (180, 76, 120)
     img = tile12(o, f, i, l1, l2)
     # a ring in the middle with a slash through it (the null sign)
     for (x, y) in ((4, 3), (5, 3), (6, 3), (7, 3), (3, 4), (8, 4), (3, 5), (8, 5), (3, 6), (8, 6), (3, 7), (8, 7),
@@ -544,9 +544,44 @@ def n_block(kind):
         "red": ((162, 56, 79), (251, 94, 114), (219, 79, 109), (248, 146, 165), (250, 178, 194)),
         "blue": ((68, 117, 142), (115, 197, 239), (94, 160, 193), (158, 208, 233), (187, 221, 237)),
         "grey": ((95, 95, 95), (187, 187, 187), (160, 160, 160), (210, 210, 210), (232, 232, 232)),
+        # green slime: glue like grey (they never stick to each other)
+        "slime": ((70, 120, 90), (170, 230, 185), (140, 205, 160), (200, 240, 210), (225, 250, 230)),
         "black": ((22, 22, 26), (76, 76, 84), (50, 50, 56), (104, 104, 112), (132, 132, 140)),
     }[kind]
     return up12(tile12(*pal))
+
+
+def observer(tile, slash):
+    """The observers' shared design (the old teleport skin): the null sign's
+    ring and slash, with white pixels in the middle and two corners."""
+    img = tile12(*tile)
+    sl = slash + (255,)
+    for xy in SENSOR_O:
+        img.putpixel(xy, sl)
+    for k in range(4):
+        img.putpixel((7 - k, 4 + k), sl)
+    for xy in ((6, 5), (5, 6), (4, 4), (7, 7)):
+        img.putpixel(xy, (255, 255, 255, 255))
+    return up12(img)
+
+
+def blinker():
+    return observer(((12, 18, 52), (40, 62, 140), (24, 38, 96), (84, 108, 186), (132, 156, 222)), (104, 132, 214))
+
+
+def switch_idle():
+    return observer(((52, 10, 16), (140, 34, 42), (96, 22, 30), (186, 80, 86), (222, 130, 132)), (222, 104, 110))
+
+
+def teleport_plain():
+    """The teleport block: a plain dark purple tile with a square in the
+    middle."""
+    img = tile12((26, 10, 44), (92, 42, 146), (64, 28, 104), (140, 82, 200), (196, 150, 240))
+    for y in range(4, 8):
+        for x in range(4, 8):
+            edge = x in (4, 7) or y in (4, 7)
+            img.putpixel((x, y), ((140, 82, 200) if edge else (40, 16, 70)) + (255,))
+    return up12(img)
 
 
 def teleport_v3():
@@ -985,7 +1020,7 @@ if __name__ == "__main__":
     save(power_block(True), "lamp_on")
     save(power_linked_v3(False), "power_linked_off")
     save(power_linked_v3(True), "power_linked_on")
-    save(sensor_v2(0, False, idle=True), "sensor_idle")
+    save(blinker(), "sensor_idle")
     for d, name in enumerate(["right", "left", "down", "up"]):
         save(sensor_v2(d, False), "sensor_" + name)
         save(sensor_v2(d, True), "sensor_%s_lit" % name)
@@ -995,16 +1030,16 @@ if __name__ == "__main__":
     save(small_block(), "small_block")
     # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
     # junction() / junction24() above were tries.
-    save(teleport_v3(), "teleport")
-    save(toggle_on_v2(), "toggle_on")
-    save(toggle_off_v2(), "toggle_off")
-    for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):
+    save(teleport_v3(), "index")          # the Index wears the old teleport skin
+    save(teleport_plain(), "teleport")
+    save(switch_idle(), "switch_idle")
+    for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black"), ("slime", "block_slime")):
         save(n_block(kind), name)
     # Rounded corners, always: the square blocks' 4 corner grid pixels are cut
     # (the small block's sit 1 grid pixel in, as it's junction-sized).
     rounded_names = ["block_off", "block_black", "block_red", "block_blue", "lamp_off", "lamp_on",
                      "power_linked_off", "power_linked_on", "null_off", "null_on", "teleport",
-                     "toggle_on", "toggle_off", "sensor_idle"]
+                     "index", "switch_idle", "sensor_idle", "block_slime"]
     for nm in ["right", "left", "down", "up"]:
         rounded_names += ["sensor_" + nm, "sensor_%s_lit" % nm]
     for nm in rounded_names + ["small_block"]:

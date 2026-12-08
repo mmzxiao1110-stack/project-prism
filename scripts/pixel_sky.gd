@@ -14,8 +14,9 @@ const PRESETS := {
 	# Solid colours: every layer the same, so the background is one flat colour.
 	"black": {"ground": "#323238", "panel": "#323238", "you": "#323238", "special": "#323238", "solid": true},      # the black block
 	"teleport": {"ground": "#321652", "panel": "#321652", "you": "#321652", "special": "#321652", "solid": true},   # the teleport block
+	"dark": {"ground": "#15141C", "panel": "#15141C", "you": "#15141C", "special": "#15141C", "solid": true},       # dark grey
 }
-const PRESET_ORDER := ["aquarium", "dream", "farewell", "summit", "forest", "snow", "mono", "black", "teleport"]
+const PRESET_ORDER := ["aquarium", "dream", "farewell", "summit", "forest", "snow", "mono", "black", "teleport", "dark"]
 
 var preset := "aquarium"
 

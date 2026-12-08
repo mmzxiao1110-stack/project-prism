@@ -40,23 +40,31 @@ const KILL := 10
 # ---- Experimental pieces (rules: docs/EXPERIMENTAL_RULES.txt). Everything from
 # SENSOR up is "special": it never changes colour, holds never take it, and it
 # doesn't power or get powered like red / blue blocks do.
-const SENSOR := 11    # the observer: watches one cell, pulses its power block
-const SENSOR_AND := 16  # a sensor toggled to AND (see _sensor_pulses)
+## The observers: the Blinker, the Switch and the Index. All three use the
+## sensor layout (power blocks touching them are their outputs; they watch the
+## other sides) and the same null-block rules. They differ in what they do
+## with what they see:
+##   Blinker  a change on a watched side pulses its output for one round
+##   Switch   its output is held on while a watched side is occupied
+##   Index    a watched side going empty -> occupied flips a held bit (0 <-> 1)
+const SENSOR := 11    # the Blinker: watches its sides, pulses its power block
+const SENSOR_AND := 16  # a Blinker toggled to AND (see _sensor_triggered)
+const SWITCH := 17    # holds its power block on while a watched side is occupied
+const INDEX := 18     # a T flip-flop: flips its power block on every rising edge
+const SLIME := 19     # green slime: glue like grey, but grey and green never stick together
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
-const TELEPORT := 13  # zooms on until it touches something when pushed
-const TOGGLE := 15    # green toggle block (on). Off it's the amethyst floor tile.
+const TELEPORT := 13  # the dark purple block: a plain block (it used to zoom)
 const BELT_BLOCK := 40  # 40..43: a conveyor belt that's off, as a pushable block (direction = code - 40)
-## Removed pieces: 14 (spike) and 20..35 (keys, coins, doors). Old levels
-## load with them gone (LevelData.from_json).
-## Floor layer (floor_map): things you can stand on. Conveyor belts are their
-## direction (DIRS index 0..3); FLOOR_TOGGLE is a toggle block that's off.
-const FLOOR_TOGGLE := 4
+## Removed pieces: 14 (spike), 15 (green toggle block), 20..35 (keys, coins,
+## doors) and the purple floor tile (floor 4). Old levels load with them gone
+## (LevelData.from_json).
+## Floor layer (floor_map): conveyor belts, as their direction (DIRS index 0..3).
 const BURN_KINDS := ["red", "blue", "grey", "black", "power", "null", "kill", "piston", "hold", "prism",
-	"sensor", "small", "teleport", "green", "belt"]
+	"sensor", "small", "teleport", "belt"]
 ## What a live kill block burns (fixed for every level).
 const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": true, "power": true,
 	"null": true, "kill": false, "piston": true, "hold": false, "prism": true,
-	"sensor": true, "small": true, "teleport": true, "green": true, "belt": true}
+	"sensor": true, "small": true, "teleport": true, "belt": true}
 ## Burning these also burns the kill block that did it (just that one block).
 const KILL_DIES := {"power": true, "null": true, "piston": true, "prism": true, "sensor": true}
 const HOLD_WILD := 100
@@ -101,8 +109,8 @@ var _burn_targets := {}  # pieces a live kill block moves into, burned before th
 var _kill_player := false
 var _by_piston := false  # the move being worked out is a piston's (push or pull)
 var color_map := PackedInt32Array()
-var floor_map := PackedInt32Array()  # EMPTY, a conveyor belt (its direction), or FLOOR_TOGGLE
-var floor_id := PackedInt32Array()   # entity id of an off toggle block, kept for when it turns on
+var floor_map := PackedInt32Array()  # EMPTY, or a conveyor belt (its direction)
+var floor_id := PackedInt32Array()   # entity id of a belt lying on the floor, kept for when it stands up
 var hold_map := PackedInt32Array()
 var piston_map := PackedInt32Array()
 var head_map := PackedInt32Array()
@@ -126,17 +134,18 @@ var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
 ## Observer pulses: power-block ids that are on for the coming piston round.
 var _pulsing := {}
-var _linked := PackedByteArray()      # power blocks touching a sensor (off unless pulsing)
-var _inverted := PackedByteArray()    # a sensor's power blocks that are inverted (on unless pulsing)
+var _linked := PackedByteArray()      # power blocks touching an observer (off unless pulsing or held)
+var _inverted := PackedByteArray()    # an observer's power blocks that are inverted by a null block
+var _held := PackedByteArray()        # power blocks a Switch or an Index holds on right now
+## Index bits that are 1: Vector2i(index id, power block id) -> true.
+var _index_bits := {}
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _belt_frozen := PackedByteArray() # powered belts paused by a null block
 var _belt_contact := {}               # small block id -> sensor id it's resting against (one pulse per contact)
-var _watch := {}                      # sensor id -> [cell, watched side, what it saw]
-var _passed := {}                     # cells a zooming teleport block went through this step
+var _watch := {}                      # observer id -> [cell, watched sides, what it saw]
 ## For the board: effects from the last action or round.
-var zoom_trails: Array = []           # [from cell, to cell] of each teleport zoom
-var belt_ticks := 0                   # counts E presses that ran the belts (for their animation)
+var belt_ticks := 0                 # counts E presses that ran the belts (for their animation)
 
 
 static func _filled(n: int, val: int = EMPTY) -> PackedInt32Array:
@@ -191,11 +200,11 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	for y in mini(s.height, floors.size()):
 		for x in mini(s.width, floors[y].size()):
 			var f := int(floors[y][x])
-			if f < 0 or f > FLOOR_TOGGLE:
-				continue
+			if f < 0 or f > 3:
+				continue  # only belts (the purple floor tile was removed)
 			var i := y * s.width + x
 			s.floor_map[i] = f
-			s.floor_id[i] = s.entity_count   # belts and off toggles keep an id
+			s.floor_id[i] = s.entity_count   # belts keep an id
 			s.entity_count += 1
 	for pl in LevelData.players_of(level):
 		var c := Vector2i(int(pl[0]), int(pl[1]))
@@ -217,14 +226,20 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 
 ## Power blocks and null blocks look alike and share every rule except what
 ## they do: they never change colour, holds never take them, and they stick
-## only to a piston's front face (and to grey, with the level toggle).
-## Glue: grey, and (experimental) green. Sticks to everything but black.
+## only to a piston's front face (and to grey).
+## The Blinker (normal or AND).
 static func is_sensor(c: int) -> bool:
 	return c == SENSOR or c == SENSOR_AND
 
 
+## Any observer: a Blinker, a Switch or an Index.
+static func is_observer(c: int) -> bool:
+	return is_sensor(c) or c == SWITCH or c == INDEX
+
+
+## Glue: grey. Sticks to everything but black.
 static func is_glue(c: int) -> bool:
-	return c == OFF or c == TOGGLE
+	return c == OFF or c == SLIME
 
 
 static func is_belt_block(c: int) -> bool:
@@ -260,10 +275,9 @@ func lamp_lit(i: int) -> bool:
 		var j := idx(nb)
 		if _coloured(j):
 			return true
-		# A null block is lit whenever it's nulling anything: green or purple
-		# toggle blocks, or a belt that's on, too.
-		if color_map[i] == NULL_BLOCK and (color_map[j] == TOGGLE or belt_on(j)
-				or (floor_map[j] == FLOOR_TOGGLE and color_map[j] == EMPTY)):
+		# A belt that's on lights the power block powering it, and a null
+		# block pausing it.
+		if belt_on(j):
 			return true
 	return false
 
@@ -462,8 +476,8 @@ func _step(dir: Vector2i) -> bool:
 
 ## The interact button, one tick of time: every block advances one colour,
 ## holds let go of blocks that no longer match and grab ones that now do,
-## toggle blocks flip, powered conveyor belts carry what's on them one cell,
-## and then the pistons settle.
+## powered conveyor belts carry what's on them one cell, and then the pistons
+## settle.
 func interact() -> void:
 	if dead:
 		return
@@ -475,7 +489,6 @@ func interact() -> void:
 	for i in color_map.size():
 		if color_map[i] != EMPTY and not frozen.has(i):
 			color_map[i] = next_color(color_map[i])
-	_flip_toggles()
 	update_locks()
 	_run_belts()
 	update_locks()
@@ -579,14 +592,11 @@ func _move_group(group: Array[int], d: int) -> void:
 		lock_dir[a] = NO_LOCK
 		if head != EMPTY:
 			head_map[head] = EMPTY
-	var zoomers: Array[int] = []
 	for item in saved:
 		var to := idx(cell(item[0]) + DIRS[d])
 		if item[7]:
 			burned_cells.append(cell(to))  # it moved into a live kill block and burned
 			continue
-		if item[1] == TELEPORT:
-			zoomers.append(to)
 		_moved_into[to] = true
 		if item[4] != EMPTY:
 			anim_stage[item[4]] = _stage
@@ -602,9 +612,6 @@ func _move_group(group: Array[int], d: int) -> void:
 			var k := ptok_k(a)
 			players[k] += DIRS[d]
 			anim_stage["p%d" % player_ids[k]] = _stage
-	for z in zoomers:
-		if color_map[z] == TELEPORT:
-			_zoom(z, d)
 	_reset_contest()
 
 
@@ -612,7 +619,7 @@ func _move_group(group: Array[int], d: int) -> void:
 # Full rules for every piece here: docs/EXPERIMENTAL_RULES.txt.
 
 ## Items: the small block and the prism. Items stick to nothing. Items,
-## holds and the player are the only things that go onto Z-floor tiles.
+## holds and the player are the only things that go onto conveyor belts.
 func is_item(a: int) -> bool:
 	if a < 0:
 		return false
@@ -620,13 +627,13 @@ func is_item(a: int) -> bool:
 	return c == SMALL or hold_map[a] == PRISM
 
 
-## Can piece `a` share a cell with a Z-floor tile (a conveyor belt or an off
-## toggle block)? Only items, holds (junctions) and the player can.
+## Can piece `a` share a cell with a conveyor belt? Only items, holds
+## (junctions) and the player can.
 func is_rider(a: int) -> bool:
 	return a == PLAYER or is_item(a) or (a >= 0 and hold_map[a] != EMPTY)
 
 
-## A conveyor belt or an off toggle block: Z-floor tiles nothing else goes onto.
+## A conveyor belt: a Z-floor tile nothing else goes onto.
 func is_z_floor(i: int) -> bool:
 	return i >= 0 and i < floor_map.size() and floor_map[i] != EMPTY
 
@@ -655,7 +662,8 @@ func _pops_player(a: int) -> bool:
 	return kill_live(a)
 
 
-## Is the power block on cell i touching a sensor (so it's off unless pulsing)?
+## Is the power block on cell i touching an observer (so its state comes from
+## the observers: off unless something turns it on)?
 func power_linked(i: int) -> bool:
 	return i >= 0 and i < _linked.size() and _linked[i] == 1
 
@@ -664,20 +672,34 @@ func power_pulsing(i: int) -> bool:
 	return id_map[i] != EMPTY and _pulsing.has(id_map[i])
 
 
-## Is the power block on cell i an inverted sensor output (on, and off
-## during a pulse)?
+## Is the power block on cell i inverted by a null block next to its
+## observer (on, and off during a pulse)?
 func power_inverted(i: int) -> bool:
 	return i >= 0 and i < _inverted.size() and _inverted[i] == 1
 
 
-## Does the power block on cell i power things right now? A sensor's power
-## block is off and a pulse turns it on for a round; an inverted one is on and
-## a pulse turns it off for a round.
+## Is the power block on cell i flipped on by its Switches and Index blocks
+## (an odd number of them holding it)?
+func power_held(i: int) -> bool:
+	return i >= 0 and i < _held.size() and _held[i] == 1
+
+
+## The state an observer's power block rests in between Blinker pulses: every
+## null inversion and every Switch / Index holding it flips it (two cancel
+## out). A Blinker sharing that power block shows this: green
+## indicator when it rests on, red when it rests off.
+func power_resting(i: int) -> bool:
+	return power_inverted(i) != power_held(i)
+
+
+## Does the power block on cell i power things right now? An observer's power
+## block is in its resting state (see power_resting), and a Blinker's pulse
+## flips it for one round.
 func power_working(i: int) -> bool:
-	return color_map[i] == POWER and (not power_linked(i) or (power_inverted(i) != power_pulsing(i)))
+	return color_map[i] == POWER and (not power_linked(i) or (power_resting(i) != power_pulsing(i)))
 
 
-## The sides (DIRS indexes) the sensor on cell i watches: every side without
+## The sides (DIRS indexes) the observer on cell i watches: every side without
 ## a power block, as long as it touches 1 to 3 power blocks (none or 4: none).
 func sensor_sides(i: int) -> Array[int]:
 	var out: Array[int] = []
@@ -698,10 +720,10 @@ func sensor_powers(i: int) -> Array[int]:
 	return out
 
 
-## Which power blocks belong to sensors, and which sides each sensor watches.
+## Which power blocks belong to observers, which sides each observer watches,
+## and which power blocks a Switch or an Index holds on.
 ## 1 power block: the opposite side. 2 (side by side or opposite): the other
-## two sides. 3: the last side. 4: nothing. A change on any watched side
-## pulses every power block touching it.
+## two sides. 3: the last side. 4: nothing.
 func _update_sensors() -> void:
 	var n := color_map.size()
 	_linked.resize(n)
@@ -710,8 +732,10 @@ func _update_sensors() -> void:
 	_sensor_sides.fill(0)
 	_inverted.resize(n)
 	_inverted.fill(0)
+	_held.resize(n)
+	_held.fill(0)
 	for i in n:
-		if not is_sensor(color_map[i]):
+		if not is_observer(color_map[i]):
 			continue
 		var powered := 0
 		var nulled := false
@@ -730,7 +754,7 @@ func _update_sensors() -> void:
 				if powered & (1 << d):
 					var far := cell(i) + DIRS[d ^ 1]
 					if not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
-						_inverted[idx(cell(i) + DIRS[d])] = 1
+						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		var count := 0
 		for d in 4:
 			if powered & (1 << d):
@@ -741,6 +765,41 @@ func _update_sensors() -> void:
 					_sensor_sides[i] = 1 << (d ^ 1)
 		elif count == 2 or count == 3:
 			_sensor_sides[i] = 15 & ~powered
+	# Switches flip their power blocks while a watched side is occupied; an
+	# Index flips them while its bit for them is 1. Several observers can share
+	# one power block: each flips it, so any one of them changing flips it
+	# (like a staircase light switch).
+	for i in n:
+		var c := color_map[i]
+		if c == SWITCH:
+			for p in _sensor_triggered(i, occupied_sides(i)):
+				_held[p] ^= 1
+		elif c == INDEX:
+			for p in sensor_powers(i):
+				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
+					_held[p] ^= 1
+
+
+## Is anything on cell c: a block, item, junction, piston, piston head or a
+## character? (What a Switch or an Index counts as occupied. Belts don't count:
+## they're the floor.)
+func cell_occupied(c: Vector2i) -> bool:
+	return in_bounds(c) and (occupied(idx(c)) or char_at(c) != -1)
+
+
+## The watched sides of the observer on cell i that are occupied.
+func occupied_sides(i: int) -> Array[int]:
+	var out: Array[int] = []
+	for d in sensor_sides(i):
+		if cell_occupied(cell(i) + DIRS[d]):
+			out.append(d)
+	return out
+
+
+## The Index bit for the power block on cell p, as set by the Index on cell
+## i: true is 1.
+func index_bit(i: int, p: int) -> bool:
+	return _index_bits.has(Vector2i(id_map[i], id_map[p]))
 
 
 ## Conveyor belts joined up, down, left or right form a chain. A chain is on
@@ -845,7 +904,7 @@ func belt_running(i: int) -> bool:
 	return belt_on(i) and not belt_paused(i)
 
 
-## What a sensor sees on cell c.
+## What an observer sees on cell c.
 func _sig(c: Vector2i) -> Array:
 	if not in_bounds(c):
 		return []
@@ -853,38 +912,57 @@ func _sig(c: Vector2i) -> Array:
 	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], char_at(c) != -1, kill_live(i)]
 
 
-## Starts an action or a piston round: remembers what every sensor sees.
-func _begin_step(clear_fx := true) -> void:
+## What's in front of a Blinker that moved, to tell whether it moved with the
+## Blinker: _sig without the floor (sliding over belts isn't a change).
+static func _front(sig: Array) -> Array:
+	if sig.is_empty():
+		return []
+	return [sig[0], sig[1], sig[2], sig[3], sig[5], sig[6], sig[7]]
+
+
+## Was anything (a piece or a character) on the cell that `sig` describes?
+static func _sig_occupied(sig: Array) -> bool:
+	if sig.is_empty():
+		return false
+	return sig[0] != EMPTY or sig[1] != EMPTY or sig[2] != EMPTY or sig[3] != EMPTY or sig[6]
+
+
+## Starts an action or a piston round: remembers what every observer sees.
+func _begin_step() -> void:
 	_watch.clear()
-	_passed.clear()
-	if clear_fx:
-		zoom_trails.clear()
 	for i in color_map.size():
-		if is_sensor(color_map[i]) and _sensor_sides[i] != 0:
+		if is_observer(color_map[i]) and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
 				sigs[d] = _sig(cell(i) + DIRS[d])
 			_watch[id_map[i]] = [cell(i), _sensor_sides[i], sigs]
 
 
-## Sensors that saw a change since _begin_step. Returns the power-block ids
-## they pulse. A sensor that didn't move is triggered when what's on the cell
-## it watches changed (a piece or the player came or went, a block changed
-## colour, a piston head came out...), or a zooming teleport block went
-## through that cell. A sensor that moved (pushed or pulled, any way) sends
-## nothing.
+## Blinkers that saw a change since _begin_step. Returns the power-block ids
+## they pulse.
+## - Standing still, a Blinker fires when what's on a cell it watches changed
+##   (a piece or a character came or went, a block changed colour, a piston
+##   head came out, a kill block switched...).
+## - Moved (pushed or pulled, any way), it fires when what's in front of a
+##   watched side didn't move with it: it slid up to something, or away from
+##   something. Something that moved with it (a block it pushes ahead, a
+##   character pushing it from that side) is no change, and neither is empty
+##   floor before and after.
+## A Blinker whose power blocks changed during the step starts afresh: no pulse.
 func _sensor_pulses() -> Dictionary:
 	var out := {}
 	for i in color_map.size():
 		if not is_sensor(color_map[i]) or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
 		var w: Array = _watch[id_map[i]]
-		if cell(i) != w[0] or _sensor_sides[i] != w[1]:
-			continue  # a sensor only works standing still: moved, it sends nothing
+		if _sensor_sides[i] != w[1]:
+			continue
+		var moved: bool = cell(i) != w[0]
 		var hits: Array[int] = []
 		for d in sensor_sides(i):
-			var seen := cell(i) + DIRS[d]
-			if _sig(seen) != w[2][d] or (in_bounds(seen) and _passed.has(idx(seen))):
+			var now := _sig(cell(i) + DIRS[d])
+			var before: Array = w[2][d]
+			if (_front(now) != _front(before)) if moved else (now != before):
 				hits.append(d)
 		if hits.is_empty():
 			continue
@@ -894,11 +972,40 @@ func _sensor_pulses() -> Dictionary:
 	return out
 
 
-## The power blocks of sensor i that a change on `hits` (sides) pulses. A
-## power block's axis is it and the side opposite it: a change there pulses
-## it. Power on two opposite sides: a change on either other side pulses both
-## (an AND sensor needs both other sides to change). A pulse flips the power
-## block for a round: on for a normal one, off for an inverted one.
+## Index blocks: a watched side that went from empty to occupied since
+## _begin_step (a rising edge) flips the Index's bit for the power block(s)
+## that side drives (the same ones a Blinker would pulse). Its bit stays put
+## until the next rising edge. Returns true if any bit flipped.
+func _index_edges() -> bool:
+	var flipped := false
+	for i in color_map.size():
+		if color_map[i] != INDEX or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+			continue
+		var w: Array = _watch[id_map[i]]
+		if _sensor_sides[i] != w[1]:
+			continue
+		var rising: Array[int] = []
+		for d in sensor_sides(i):
+			if not _sig_occupied(w[2][d]) and cell_occupied(cell(i) + DIRS[d]):
+				rising.append(d)
+		if rising.is_empty():
+			continue
+		for p in _sensor_triggered(i, rising):
+			if id_map[p] == EMPTY:
+				continue
+			var key := Vector2i(id_map[i], id_map[p])
+			if _index_bits.has(key):
+				_index_bits.erase(key)
+			else:
+				_index_bits[key] = true
+			flipped = true
+	return flipped
+
+
+## The power blocks of observer i that a change on `hits` (sides) drives. A
+## power block's axis is it and the side opposite it: a change there drives
+## it. Power on two opposite sides: a change on either other side drives both
+## (an AND Blinker needs both other sides to change).
 func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	var out: Array[int] = []
 	var pair := sensor_pair(i)
@@ -919,7 +1026,7 @@ func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	return out
 
 
-## The two power blocks of a sensor that has power on two opposite sides
+## The two power blocks of an observer that has power on two opposite sides
 ## (and nothing else: it watches the other two sides), or [].
 func sensor_pair(i: int) -> Array[int]:
 	var ps := sensor_powers(i)
@@ -932,7 +1039,7 @@ func sensor_pair(i: int) -> Array[int]:
 	return ps
 
 
-## The power block on the side of the sensor on cell i opposite side d, or EMPTY.
+## The power block on the side of observer i opposite side d, or EMPTY.
 func sensor_opposite_power(i: int, d: int) -> int:
 	var c := cell(i) - DIRS[d]
 	if in_bounds(c) and color_map[idx(c)] == POWER:
@@ -940,78 +1047,15 @@ func sensor_opposite_power(i: int, d: int) -> int:
 	return EMPTY
 
 
-## Ends an action: sensors that saw a change pulse their power block for the
-## next piston round.
+## Ends an action: Blinkers that saw a change pulse their power block for the
+## next piston round, and Index blocks that saw a rising edge flip.
 func _end_step() -> void:
 	var pulses := _sensor_pulses()
-	if pulses.is_empty():
+	var flipped := _index_edges()
+	if pulses.is_empty() and not flipped:
 		return
 	_pulsing.merge(pulses)
 	update_locks()
-
-
-## Toggle blocks flip on E: green (on, a solid block) becomes the amethyst
-## floor tile (off: no hitbox, anything can go over it), and back. An off
-## tile with anything on it stays off.
-func _flip_toggles() -> void:
-	var stay := _null_toggle_chains()
-	var turn_on: Array[int] = []
-	for i in floor_map.size():
-		if floor_map[i] == FLOOR_TOGGLE and not occupied(i) and char_at(cell(i)) == -1 and not stay.has(i):
-			turn_on.append(i)
-	for i in color_map.size():
-		if color_map[i] == TOGGLE and not stay.has(i):
-			floor_map[i] = FLOOR_TOGGLE
-			floor_id[i] = id_map[i]
-			color_map[i] = EMPTY
-			id_map[i] = EMPTY
-			lock_mask[i] = 0
-			lock_dir[i] = NO_LOCK
-	for i in turn_on:
-		floor_map[i] = EMPTY
-		color_map[i] = TOGGLE
-		id_map[i] = floor_id[i]
-		floor_id[i] = EMPTY
-
-
-## Toggle blocks that don't switch this E: every chain of green blocks (joined
-## up, down, left or right) or of purple ones that touches a null block, and
-## every purple chain with anything (or any character) sitting on one of its
-## tiles. Green that turns purple next to a held chain joins it, so it's held
-## from then on too.
-func _null_toggle_chains() -> Dictionary:
-	var stay := {}
-	var seen := {}
-	for i in color_map.size():
-		var green := color_map[i] == TOGGLE
-		if seen.has(i) or not (green or floor_map[i] == FLOOR_TOGGLE):
-			continue
-		var chain: Array[int] = [i]
-		seen[i] = true
-		var nulled := false
-		var k := 0
-		while k < chain.size():
-			var j := chain[k]
-			k += 1
-			# Purple: anything (or any character) on any tile of the chain keeps
-			# the whole chain purple.
-			if not green and (occupied(j) or char_at(cell(j)) != -1):
-				nulled = true
-			for d in 4:
-				var nb := cell(j) + DIRS[d]
-				if not in_bounds(nb):
-					continue
-				var ni := idx(nb)
-				if color_map[ni] == NULL_BLOCK:
-					nulled = true
-				var same := (color_map[ni] == TOGGLE) if green else (floor_map[ni] == FLOOR_TOGGLE)
-				if same and not seen.has(ni):
-					seen[ni] = true
-					chain.append(ni)
-		if nulled:
-			for j in chain:
-				stay[j] = true
-	return stay
 
 
 ## Powered conveyor belts carry the items and the player on them one cell in
@@ -1072,10 +1116,10 @@ func _run_belts() -> void:
 								moved[i] = true
 								progress = true
 						continue
-					if color_map[i] == SMALL and color_map[t] != KILL and color_map[t] != TELEPORT and not belt_running(t):
+					if color_map[i] == SMALL and color_map[t] != KILL and not belt_running(t):
 						# A small block on a belt pushes the row ahead of it, as
-						# you would (power, null, sensor, green, red, blue,
-						# black...), and follows.
+						# you would (power, null, observers, red, blue, black,
+						# dark purple...), and follows.
 						var row := _push_group(t, d, false)
 						if not row.is_empty():
 							_move_group(row, d)
@@ -1126,8 +1170,7 @@ func _run_belts() -> void:
 
 ## A small (white) block a belt carries into something:
 ## - a kill block that's on: both are destroyed (an off one stops it);
-## - a teleport block: it's pushed (and zooms), the small block follows;
-## - a sensor: its power blocks pulse, once per contact (it stays put).
+## - a Blinker: its power blocks pulse, once per contact (it stays put).
 ## Returns true if the small block moved or was destroyed.
 func _small_hits(i: int, t: int, d: int) -> bool:
 	var c := color_map[t]
@@ -1137,15 +1180,6 @@ func _small_hits(i: int, t: int, d: int) -> bool:
 		_burn(t)
 		_burn(i)
 		return true
-	if c == TELEPORT:
-		var beyond := cell(t) + DIRS[d]
-		if in_bounds(beyond) and not occupied(idx(beyond)) and not is_z_floor(idx(beyond)) and char_at(beyond) == -1:
-			var b := idx(beyond)
-			_move_piece(t, b)
-			_zoom(b, d)
-			_move_piece(i, t)
-			return true
-		return false
 	if is_sensor(c):
 		var rid := id_map[i]
 		if _belt_contact.get(rid, EMPTY) != id_map[t]:
@@ -1211,25 +1245,6 @@ func _remove(a: int) -> void:
 	lock_dir[a] = NO_LOCK
 
 
-## A teleport block that was just pushed onto cell `at` zooms on in direction
-## d until the next cell holds anything (or the board ends). It never pushes.
-func _zoom(at: int, d: int) -> void:
-	var c := cell(at)
-	var start := c
-	while true:
-		var nxt := c + DIRS[d]
-		if not in_bounds(nxt) or char_at(nxt) != -1:
-			break
-		var ni := idx(nxt)
-		if occupied(ni) or is_z_floor(ni):
-			break
-		_move_piece(idx(c), ni)
-		_passed[ni] = true
-		c = nxt
-	if c != start:
-		zoom_trails.append([start, c])
-
-
 # ------------------------------------------------------------ kill blocks
 
 const CONTEST_NONE := 0
@@ -1288,17 +1303,16 @@ func burn_kind(a: int) -> String:
 	if hold_map[a] != EMPTY:
 		return "hold"
 	match color_map[a]:
-		OFF: return "grey"
+		OFF, SLIME: return "grey"
 		RED: return "red"
 		BLUE: return "blue"
 		BLACK: return "black"
 		POWER: return "power"
 		NULL_BLOCK: return "null"
 		KILL: return "kill"
-		SENSOR, SENSOR_AND: return "sensor"
+		SENSOR, SENSOR_AND, SWITCH, INDEX: return "sensor"
 		SMALL: return "small"
 		TELEPORT: return "teleport"
-		TOGGLE: return "green"
 	if is_belt_block(color_map[a]):
 		return "belt"
 	return "red"  # other colours burn like red
@@ -1529,7 +1543,7 @@ static func hold_takes(hold: int, block: int) -> bool:
 		return false  # the prism holds nothing
 	if hold == OFF:
 		return block == BLACK
-	if block == OFF or block == BLACK or block == KILL or is_lamp_like(block):
+	if is_glue(block) or block == BLACK or block == KILL or is_lamp_like(block):
 		return false
 	if hold == HOLD_WILD:
 		return true
@@ -1563,16 +1577,18 @@ func settle() -> void:
 			return
 
 
-## One piston round: pistons move, the sensor pulses that powered this round
-## end, and sensors that saw a change start new ones for the next round.
+## One piston round: pistons move, the Blinker pulses that powered this round
+## end, Blinkers that saw a change start new ones for the next round, and
+## Index blocks that saw a rising edge flip.
 ## Returns true if anything changed.
 func _round() -> bool:
-	_begin_step(false)
+	_begin_step()
 	var changed := _tick_pistons()
 	var had_pulse := not _pulsing.is_empty()
 	_pulsing.clear()
 	_pulsing.merge(_sensor_pulses())
-	if changed or had_pulse or not _pulsing.is_empty():
+	var flipped := _index_edges()
+	if changed or had_pulse or flipped or not _pulsing.is_empty():
 		update_locks()
 		return true
 	return false
@@ -1585,7 +1601,6 @@ func step_round() -> bool:
 	ensure_margin()
 	anim_stage.clear()
 	_stage = 0
-	zoom_trails.clear()
 	return _round()
 
 
@@ -1624,6 +1639,8 @@ func _tick_pistons() -> bool:
 				_move_group(pg, d)
 			elif occupied(fi):
 				var group := _push_cluster(fi, d, base)
+				if group.is_empty() and _push_saw_small:
+					group = _push_cluster(fi, d, base, true)
 				if group.is_empty():
 					continue
 				_move_group(group, d)
@@ -1749,7 +1766,8 @@ func _piston_front(base: int) -> Vector2i:
 ## Two pieces stick together under these rules:
 ## - Black blocks stick only to black blocks.
 ## - Power and null blocks stick only to a piston's front face and to grey blocks.
-## - Grey blocks stick to everything else (blocks, holds, pistons).
+## - Grey blocks stick to everything else (blocks, holds, pistons). Green
+##   slime is glue too, but grey and green slime never stick to each other.
 ## - Holds stick to nothing else, except that a wild hold sticks to a piston's
 ##   front face.
 ## - A piston's sticky side is its front face (in front of the head when it's
@@ -1773,12 +1791,11 @@ func _pieces_stick(a: int, b: int) -> bool:
 		if piston_map[o] != EMPTY:
 			return cell(k) == _piston_front(o)
 		return false
-	# Green (experimental) is glue, exactly like grey.
-	if ca == TOGGLE:
-		ca = OFF
-	if cb == TOGGLE:
-		cb = OFF
-	if ca >= SENSOR or cb >= SENSOR:
+	# Grey and green slime are both glue, but they never stick to each other:
+	# they slide past one another.
+	if is_glue(ca) and is_glue(cb):
+		return ca == cb
+	if (ca >= SENSOR and ca != SLIME) or (cb >= SENSOR and cb != SLIME):
 		return _special_sticks(a, b)
 	if ca == BLACK or cb == BLACK:
 		return ca == cb
@@ -1788,7 +1805,7 @@ func _pieces_stick(a: int, b: int) -> bool:
 		if piston_map[other] != EMPTY:
 			return cell(lamp) == _piston_front(other)
 		return is_glue(color_map[other])
-	if ca == OFF or cb == OFF:
+	if is_glue(ca) or is_glue(cb):
 		return true
 	var a_piston := piston_map[a] != EMPTY
 	var b_piston := piston_map[b] != EMPTY
@@ -1813,22 +1830,23 @@ func _pieces_stick(a: int, b: int) -> bool:
 
 
 ## Stickiness for the experimental pieces (at least one of a, b is one):
-## - Small blocks and teleport blocks stick to nothing.
-## - Sensors stick like power blocks: to a piston's front face and to grey.
-## - Green toggle blocks stick like red / blue: to green, grey and a piston's
-##   front face.
+## - Small blocks and off belts (standing up) stick to nothing.
+## - Observers (Blinker, Switch, Index) stick like power blocks: to a piston's
+##   front face and to grey.
+## - The dark purple block is a plain block: it sticks to other dark purple
+##   blocks, to grey and to a piston's front face.
 func _special_sticks(a: int, b: int) -> bool:
 	var ca := color_map[a]
 	var cb := color_map[b]
 	for c in [ca, cb]:
-		if c == SMALL or c == TELEPORT or is_belt_block(c):
+		if c == SMALL or is_belt_block(c):
 			return false
-	var mine := a if ca >= SENSOR else b
+	if ca == TELEPORT and cb == TELEPORT:
+		return true
+	var mine := a if (ca >= SENSOR and ca != SLIME) else b
 	var other := b if mine == a else a
-	if is_sensor(color_map[mine]):
-		if piston_map[other] != EMPTY:
-			return cell(mine) == _piston_front(other)
-		return is_glue(color_map[other])
+	if piston_map[other] != EMPTY:
+		return cell(mine) == _piston_front(other)
 	return is_glue(color_map[other])
 
 
@@ -1836,10 +1854,18 @@ func _special_sticks(a: int, b: int) -> bool:
 ## unattached movable pieces sitting directly ahead in direction `d` (along
 ## with their sticky clusters). Empty if blocked by the edge, `skip`, or an
 ## immovable chained grey block.
-func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
+##
+## A small block in the push pushes like anything else: what it hits brings
+## its sticky cluster along. If that can't move (the cluster is stuck), the
+## push is tried again with `breakaway`: the piece the small block touches
+## breaks off its cluster (red, blue, grey, green slime, black even when a
+## black junction locks it) and is pushed on its own; the rest stays put.
+var _push_saw_small := false
+func _push_cluster(start: int, d: int, skip: int, breakaway := false) -> Array[int]:
 	_reset_contest()
 	_by_piston = true
-	var small_pushed := {}
+	_push_saw_small = false
+	var small_pushed := {}   # piece -> 1 touched by the small block, 2 further ahead
 	var group: Array[int] = [anchor(start)]
 	if char_at(cell(start)) != -1:
 		group.append(ptok(char_at(cell(start))))  # a character on a kill block the head moves into
@@ -1864,25 +1890,25 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 			if po != EMPTY and not group.has(po):
 				group.append(po)
 			continue
-		if is_immovable(a):
+		if color_map[a] == SMALL:
+			_push_saw_small = true
+		# Breaking away: what the small block pushes (and what that pushes in
+		# turn) comes away from its cluster, and the piece it touches comes
+		# away even from a black junction's lock.
+		var player_like := breakaway and small_pushed.has(a)
+		if is_immovable(a) and not (player_like and small_pushed[a] == 1):
 			return []
-		# Pieces a small block pushes ahead of it (and what they push in turn)
-		# stick like they do for the player: only glue (grey, green) brings
-		# what's stuck to it along.
-		var player_like := small_pushed.has(a)
 		for c in _piece_cells(a):
 			for sd in 4:
+				if player_like:
+					break
 				var nb := c + DIRS[sd]
 				if not in_bounds(nb):
 					continue
 				var o := anchor(idx(nb))
 				if o == EMPTY or o == skip or group.has(o) or not _pieces_stick(a, o):
 					continue
-				if player_like and (not is_glue(color_map[a]) or hold_map[o] != EMPTY):
-					continue
 				group.append(o)
-				if player_like:
-					small_pushed[o] = true
 			var nxt := c + DIRS[d]
 			if not in_bounds(nxt):
 				return []
@@ -1901,8 +1927,10 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				continue
 			if not _resolve_contest(a, front_o):
 				group.append(front_o)
-				if color_map[a] == SMALL or player_like:
-					small_pushed[front_o] = true
+				if color_map[a] == SMALL:
+					small_pushed[front_o] = 1
+				elif player_like:
+					small_pushed[front_o] = 2
 	# Head to head: two pistons firing against each other in the same tick
 	# cancel out. Nothing moves if the group holds a piston that faces back
 	# against this push and is extending right now (at any height). A piston
@@ -2100,6 +2128,7 @@ func snapshot() -> Dictionary:
 		"floor": floor_map.duplicate(),
 		"floor_id": floor_id.duplicate(),
 		"pulsing": _pulsing.duplicate(),
+		"index_bits": _index_bits.duplicate(),
 		"contact": _belt_contact.duplicate(),
 	}
 
@@ -2126,9 +2155,9 @@ func restore(snap: Dictionary) -> void:
 	floor_map = snap.get("floor", _filled(color_map.size())).duplicate()
 	floor_id = snap.get("floor_id", _filled(color_map.size())).duplicate()
 	_pulsing = snap.get("pulsing", {}).duplicate()
+	_index_bits = snap.get("index_bits", {}).duplicate()
 	_belt_contact = snap.get("contact", {}).duplicate()
 	burned_cells.clear()
-	zoom_trails.clear()
 	chain_cells = []
 	anim_stage.clear()
 	update_locks()
