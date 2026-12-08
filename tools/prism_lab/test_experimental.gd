@@ -8,7 +8,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
 	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
-		"T": LevelState.TELEPORT, "G": LevelState.TOGGLE}
+		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
 		for x in w:
@@ -21,7 +21,6 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 		for x in floor_rows[y].length():
 			var ch: String = floor_rows[y][x]
 			if PI_.has(ch): L["floor"][y][x] = PI_[ch]
-			elif ch == "a": L["floor"][y][x] = LevelState.FLOOR_TOGGLE
 	return L
 func mk(rows, floor_rows, p, settle := true) -> LevelState:
 	var s := LevelState.from_level(lvl(rows, floor_rows, p))
@@ -90,31 +89,15 @@ func _init():
 	check("can't walk against a powered belt you're on", not s.try_move(R), s)
 	s.interact()
 	check("E carries the player along the belt", s.players[0] == Vector2i(1, 0), s)
-	# ---- teleport
+	# ---- teleport: a plain dark purple block now
 	s = mk([".T....k", "......."], [], Vector2i(0, 0))
 	s.try_move(R)
-	check("teleport zooms until it touches something", at(s, 5, 0) == LevelState.TELEPORT and at(s, 6, 0) == 8 and s.players[0] == Vector2i(1, 0), s)
-	check("zoom trail recorded", s.zoom_trails.size() == 1, s)
-	s = mk([".T....", "......"], [], Vector2i(0, 0))
-	s.try_move(R)
-	check("teleport stops at the board edge", at(s, 5, 0) == LevelState.TELEPORT, s)
-	# ---- toggle
-	s = mk([".G...", "....."], [], Vector2i(0, 0))
-	check("green toggle is solid (pushable)", s.try_move(R) and at(s, 2, 0) == LevelState.TOGGLE, s)
-	s.interact()
-	check("E: green turns off into the amethyst floor", at(s, 2, 0) == -1 and s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
-	s.try_move(R)
-	check("walk over an off toggle", s.players[0] == Vector2i(2, 0), s)
-	s.interact()
-	check("can't turn on with you on it", s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
-	s.try_move(R); s.interact()
-	check("turns on once the cell is free", at(s, 2, 0) == LevelState.TOGGLE, s)
-	s = mk([".o...", "....."], [".a...", "....."], Vector2i(4, 1))
-	s.interact()
-	check("an item on an off toggle keeps it off", s.floor_map[1] == LevelState.FLOOR_TOGGLE and at(s, 1, 0) == LevelState.SMALL, s)
-	s = mk(["..GG", "...."], [], Vector2i(0, 1))
-	check("green sticks to green", s._pieces_stick(2, 3), s)
-	# ---- sensor
+	check("teleport is pushed one cell like any block", at(s, 2, 0) == LevelState.TELEPORT and s.players[0] == Vector2i(1, 0), s)
+	s = mk(["..TT", "...."], [], Vector2i(0, 1))
+	check("teleport sticks to teleport", s._pieces_stick(2, 3), s)
+	s = mk([".Tr.", "...."], [], Vector2i(0, 1))
+	check("teleport doesn't stick to red", not s._pieces_stick(1, 2), s)
+	# ---- Blinker (the sensor)
 	s = mk(["rPO..", "....."], [], Vector2i(4, 1), false)
 	check("power touching a sensor is linked and off", s.power_linked(1) and not s.power_working(1) and not s.block_powered(0), s)
 	check("sensor looks away from its power block", s.sensor_sides(2) == [0], s)
@@ -142,12 +125,6 @@ func _init():
 	s = mk(["....", ".PO.", "...."], [], Vector2i(2, 2), false)
 	s.try_move(U)
 	check("sensor pushed sideways away from its power: no pulse (unlinked)", s._pulsing.is_empty(), s)
-	s = mk([".T...k", "..PO..", "......"], [], Vector2i(0, 0), false)
-	var L3 := lvl([".T...k", "...O..", "...P.."], [], Vector2i(0, 0))
-	s = LevelState.from_level(L3); s.auto_settle = false
-	check("sensor watching up", s.sensor_sides(s.idx(Vector2i(3, 1))) == [3], s)
-	s.try_move(R)
-	check("teleport zooming past the watched cell triggers it", s.power_pulsing(s.idx(Vector2i(3, 2))), s)
 	# ---- kill + experimental
 	s = mk(["hrP..", "Ko...", "....."], [], Vector2i(4, 2))
 	check("setup: kill live", s.kill_live(s.idx(Vector2i(0, 1))), s)
@@ -160,11 +137,6 @@ func _init():
 	s = LevelState.from_level(L4)
 	s.interact()
 	check("the prism rides a belt", s.hold_map[s.idx(Vector2i(3, 0))] == LevelState.PRISM, s)
-	# ---- Z-floor: belts and off toggle blocks take only the player, items and junctions
-	s = mk([".r...", "....."], ["..a..", "....."], Vector2i(0, 0))
-	check("a block can't be pushed onto an off toggle block", not s.try_move(R), s)
-	s = mk([".o...", "....."], ["..a..", "....."], Vector2i(0, 0))
-	check("an item can", s.try_move(R) and at(s, 2, 0) == LevelState.SMALL, s)
 	var L5 := lvl([".....", "..P..", "....."], [".>>>.", ".....", "....."], Vector2i(4, 2))
 	L5["holds"][0][1] = 100
 	s = LevelState.from_level(L5)
@@ -188,21 +160,6 @@ func _init():
 	check("setup: the head-on belts are on", s.belt_on(s.idx(Vector2i(1, 1))) and s.belt_on(s.idx(Vector2i(2, 1))), s)
 	s.interact()
 	check("two riders heading into each other just block", at(s, 1, 1) == LevelState.SMALL and at(s, 2, 1) == LevelState.SMALL, s)
-	# ---- green: glue like grey; null blocks stop toggle chains switching
-	s = mk([".Gr..", "....."], [], Vector2i(4, 1))
-	check("green sticks to red like grey does", s._pieces_stick(1, 2), s)
-	s = mk([".G...", ".r...", "....."], [], Vector2i(0, 0))
-	s.try_move(R)
-	check("pushing green drags what's stuck to it", at(s, 2, 0) == LevelState.TOGGLE and at(s, 2, 1) == 1, s)
-	s = mk(["GGN..", "....."], [], Vector2i(4, 1))
-	s.interact()
-	check("a green chain touching a null block doesn't switch", at(s, 0, 0) == LevelState.TOGGLE and at(s, 1, 0) == LevelState.TOGGLE, s)
-	s = mk(["...N.", "....."], ["aa...", "....."], Vector2i(4, 1))
-	s.interact()
-	check("a purple chain away from null switches", at(s, 0, 0) == LevelState.TOGGLE, s)
-	s = mk([".N...", "....."], ["a....", "....."], Vector2i(4, 1))
-	s.interact()
-	check("a purple next to a null stays purple", s.floor_map[0] == LevelState.FLOOR_TOGGLE, s)
 	# ---- sensors with 2, 3, 4 power blocks
 	s = mk([".....", ".PO..", "..P..", "....."], [], Vector2i(4, 3), false)
 	check("2 power blocks side by side: it watches the other 2 sides", s.sensor_sides(s.idx(Vector2i(2, 1))) == [0, 3], s)
@@ -217,7 +174,7 @@ func _init():
 	check("a change on the right pulses the left power block only", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(1, 1))), s)
 	s = mk(["..P..", ".POP.", "..P..", "....."], [], Vector2i(4, 3), false)
 	check("4: it watches nothing", s.sensor_sides(s.idx(Vector2i(2, 1))).is_empty(), s)
-	# ---- a small block carried into a kill block, a teleport block, a sensor
+	# ---- a small block carried into a kill block, a Blinker
 	s = mk([".oK..", ".P..."], [".>...", "....."], Vector2i(4, 1))
 	s.interact()
 	check("small block carried into an OFF kill block: nothing is destroyed", at(s, 1, 0) == LevelState.SMALL and at(s, 2, 0) == LevelState.KILL, s)
@@ -227,9 +184,6 @@ func _init():
 	check("setup: that kill block is on", s.kill_live(s.idx(Vector2i(2, 1))), s)
 	s.interact()
 	check("small block carried into a LIVE kill block: both destroyed", at(s, 1, 1) == -1 and at(s, 2, 1) == -1, s)
-	s = mk([".oT..k", ".P...."], [".>....", "......"], Vector2i(5, 1))
-	s.interact()
-	check("small block carried into a teleport block pushes it (and it zooms)", at(s, 2, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.TELEPORT, s)
 	s = mk(["....", ".oO.", ".PP."], ["....", ".>..", "...."], Vector2i(3, 0), false)
 	s.color_map[s.idx(Vector2i(3, 1))] = 7
 	s.id_map[s.idx(Vector2i(3, 1))] = 999
@@ -241,8 +195,6 @@ func _init():
 	check("only on first contact", s._pulsing.is_empty(), s)
 	s = mk([".N...", "..r.."], [], Vector2i(4, 1))
 	check("setup: a null away from anything is dark", not s.lamp_lit(1), s)
-	s = mk([".NG..", "....."], [], Vector2i(4, 1))
-	check("a null nulling a green block lights up", s.lamp_lit(1), s)
 	# ---- junctions on belts push kill blocks; kill switching fires sensors
 	var L9 := lvl([".K...", "P....", "....."], [">....", ".....", "....."], Vector2i(4, 2))
 	L9["holds"][0][0] = 100
@@ -286,36 +238,24 @@ func _init():
 	check("step off it and it stands up as a pushable block", at(s, 1, 0) == LevelState.BELT_BLOCK + 0, s)
 	s.try_move(L)
 	check("and you can push it", at(s, 0, 0) == LevelState.BELT_BLOCK + 0 and s.players[0] == Vector2i(1, 0), s)
-	s = mk([".....", "....."], ["aaa..", "....."], Vector2i(0, 0))
-	s.interact()
-	check("standing on one purple tile keeps its whole chain purple", s.floor_map[0] == LevelState.FLOOR_TOGGLE and s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
-	s = mk(["...G.", "....."], ["aaa..", "....."], Vector2i(0, 0))
-	s.interact()
-	check("green next to a held chain turns purple...", s.floor_map[3] == LevelState.FLOOR_TOGGLE, s)
-	s.interact()
-	check("...and is held with it", s.floor_map[3] == LevelState.FLOOR_TOGGLE, s)
 	s = mk([".ooN.", ".P..."], [".>...", "....."], Vector2i(4, 1))
 	s.interact()
 	check("a small block on a belt pushes the row ahead (small, null)", at(s, 2, 0) == LevelState.SMALL and at(s, 3, 0) == LevelState.SMALL and at(s, 4, 0) == LevelState.NULL_BLOCK, s)
-	for code in [7, 1, 2, 8, LevelState.SENSOR]:
+	for code in [7, 1, 2, 8, LevelState.SENSOR, LevelState.TELEPORT]:
 		var LP := lvl([".o...", ".P..."], [".>...", "....."], Vector2i(4, 1))
 		LP["blocks"][0][2] = code
 		s = LevelState.from_level(LP)
 		s.interact()
-		# (the same E flips red <-> blue and green -> purple)
-		var there := at(s, 3, 0) != -1 or s.floor_map[s.idx(Vector2i(3, 0))] == LevelState.FLOOR_TOGGLE
+		# (the same E flips red <-> blue)
+		var there := at(s, 3, 0) != -1
 		check("a small block on a belt pushes block %d" % code, at(s, 2, 0) == LevelState.SMALL and there and at(s, 2, 0) != code, s)
-	var LG := lvl([".oG..", ".P..."], [".>...", "....."], Vector2i(4, 1))
-	s = LevelState.from_level(LG)
-	s.interact()
-	check("green ahead turns purple on the same E, so the small block rolls onto it", at(s, 2, 0) == LevelState.SMALL and s.floor_map[2] == LevelState.FLOOR_TOGGLE, s)
 	# ---- a small block pushed by a piston pushes like the player: no sticking
-	s = mk(["hrP..", "v....", "o....", "rG...", ".....", "....."], [], Vector2i(4, 5))
-	check("a small block pushes red without pulling what red sticks to", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 1 and at(s, 1, 3) == LevelState.TOGGLE, s)
-	s = mk(["hrP..", "v....", "o....", "Gr...", ".....", "....."], [], Vector2i(4, 5))
-	check("a small block pushes green, and green brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == LevelState.TOGGLE and at(s, 1, 4) == 1, s)
-	s = mk(["hrP..", "v....", "r....", "rG...", ".....", "....."], [], Vector2i(4, 5))
-	check("(without a small block, a piston still pushes the sticky cluster)", at(s, 0, 4) == 1 and at(s, 1, 4) == LevelState.TOGGLE, s)
+	s = mk(["hrP..", "v....", "o....", "rg...", ".....", "....."], [], Vector2i(4, 5))
+	check("a small block pushes red without pulling what red sticks to", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 1 and at(s, 1, 3) == 0, s)
+	s = mk(["hrP..", "v....", "o....", "gr...", ".....", "....."], [], Vector2i(4, 5))
+	check("a small block pushes grey, and grey brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 0 and at(s, 1, 4) == 1, s)
+	s = mk(["hrP..", "v....", "r....", "rg...", ".....", "....."], [], Vector2i(4, 5))
+	check("(without a small block, a piston still pushes the sticky cluster)", at(s, 0, 4) == 1 and at(s, 1, 4) == 0, s)
 	# ---- a retracting piston pulls its chain back, or just its block if the chain is stuck
 	s = mk(["rP....", "h>.rr.", "...krk", "......"], [], Vector2i(5, 3))
 	check("(setup: piston out, red on its face)", s.is_extended(s.idx(Vector2i(1, 1))) and at(s, 3, 1) == 1, s)
@@ -365,11 +305,52 @@ func _init():
 	check("contested blue row splits: middle down, sides up", at(s, 2, 3) == 2 and at(s, 1, 1) == 2 and at(s, 3, 1) == 2 and at(s, 2, 2) == -1, s)
 	s = mk(["..hrP.", "..v...", ".bbb..", "......", "......", "......", "......"], [], Vector2i(5, 6))
 	check("(one piston alone still pushes the whole sticky row)", at(s, 1, 3) == 2 and at(s, 2, 3) == 2 and at(s, 3, 3) == 2, s)
-	# ---- snapshot/undo with floor
-	s = mk([".G...", "....."], [], Vector2i(0, 0))
+	# ---- Blinker: moving up to something that doesn't move with it fires it
+	s = mk(["......", ".PO.k.", "......"], [], Vector2i(0, 1), false)
+	s.try_move(R)
+	check("Blinker pushed up to a block in front of it pulses", s._pulsing.size() == 1, s)
+	s = mk(["......", ".POk..", "......"], [], Vector2i(0, 1), false)
+	s.try_move(R)
+	check("Blinker pushing a block in front of it (moving with it): no pulse", s._pulsing.is_empty() and at(s, 4, 1) == 8, s)
+	# ---- Switch: holds its power block on while a watched side is occupied
+	s = mk(["rPS..", "....."], [], Vector2i(4, 1), false)
+	check("Switch: power linked and off while nothing is there", s.power_linked(1) and not s.power_working(1) and s.sensor_sides(2) == [0], s)
+	s.try_move(U); s.try_move(L)
+	check("Switch: on while the player stands on the watched side", s.power_working(1) and s.block_powered(0), s)
+	s.step_round(); s.step_round()
+	check("Switch: stays on over piston rounds", s.power_working(1), s)
+	s.try_move(R)
+	check("Switch: off once the side is empty", not s.power_working(1), s)
+	s = mk(["rPS.o.", "......"], [], Vector2i(5, 0), false)
+	s.try_move(L)
+	check("Switch: a block pushed onto the watched side holds it on", at(s, 3, 0) == LevelState.SMALL and s.power_working(1), s)
+	# ---- Index: a T flip-flop on its watched side
+	s = mk(["rPI..", "....."], [], Vector2i(4, 1), false)
+	check("Index starts at 0", not s.power_working(1), s)
+	s.try_move(U); s.try_move(L)
+	check("Index: arriving on the watched side flips it to 1", s.power_working(1), s)
+	s.step_round()
+	s.try_move(R)
+	check("Index: leaving doesn't flip it back", s.power_working(1), s)
+	s.try_move(L)
+	check("Index: arriving again flips it to 0", not s.power_working(1), s)
 	var snap := s.snapshot()
-	s.interact()
+	s.try_move(R); s.try_move(L)
+	check("Index: and to 1 again", s.power_working(1), s)
 	s.restore(snap)
-	check("undo brings a toggle back on", at(s, 1, 0) == LevelState.TOGGLE and s.floor_map[1] == -1, s)
+	check("undo restores the Index's bit", not s.power_working(1), s)
+	# ---- Blinker sharing a power block with a Switch: its sides shift green
+	s = mk([".....", "rPO..", ".S...", ".k..."], [], Vector2i(4, 3), false)
+	var sp := s.idx(Vector2i(1, 1))
+	check("Switch holds the shared power on: the Blinker rests on (green)", s.power_held(sp) and s.power_resting(sp) and s.power_working(sp), s)
+	s.try_move(U); s.try_move(U); s.try_move(L)
+	check("...and a Blinker pulse turns it off for a round", s.power_pulsing(sp) and not s.power_working(sp), s)
+	s.step_round()
+	check("...then it's back on", s.power_working(sp), s)
+	# ---- a running belt lights the power block touching it
+	s = mk(["....", "..P.", "...."], ["..>.", "....", "...."], Vector2i(0, 2))
+	check("a powered belt lights its power block", s.belt_on(s.idx(Vector2i(2, 0))) and s.lamp_lit(s.idx(Vector2i(2, 1))), s)
+	s = mk(["....", "..P.", "...."], [], Vector2i(0, 2))
+	check("(a power block with nothing to power stays dark)", not s.lamp_lit(s.idx(Vector2i(2, 1))), s)
 	print("FAILS: %d" % fails)
 	quit()

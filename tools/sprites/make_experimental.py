@@ -346,11 +346,11 @@ def toggle_off_v2():
 
 
 def null_v2(lit):
-    """Dark red tile; inside, the null slash instead of a flat middle."""
+    """Light pink tile; inside, the null slash instead of a flat middle."""
     if lit:
-        o, f, i, l1, l2, sl = (92, 18, 26), (196, 58, 64), (150, 36, 46), (226, 112, 116), (246, 170, 170), (255, 196, 190)
+        o, f, i, l1, l2, sl = (196, 92, 136), (255, 200, 224), (255, 178, 210), (255, 224, 238), (255, 244, 250), (232, 64, 136)
     else:
-        o, f, i, l1, l2, sl = (56, 10, 16), (126, 34, 42), (92, 22, 30), (160, 70, 76), (190, 110, 112), (176, 82, 86)
+        o, f, i, l1, l2, sl = (168, 92, 124), (244, 176, 204), (230, 152, 186), (250, 206, 224), (255, 230, 240), (180, 76, 120)
     img = tile12(o, f, i, l1, l2)
     # a ring in the middle with a slash through it (the null sign)
     for (x, y) in ((4, 3), (5, 3), (6, 3), (7, 3), (3, 4), (8, 4), (3, 5), (8, 5), (3, 6), (8, 6), (3, 7), (8, 7),
@@ -543,10 +543,24 @@ def n_block(kind):
     pal = {
         "red": ((162, 56, 79), (251, 94, 114), (219, 79, 109), (248, 146, 165), (250, 178, 194)),
         "blue": ((68, 117, 142), (115, 197, 239), (94, 160, 193), (158, 208, 233), (187, 221, 237)),
-        "grey": ((95, 95, 95), (187, 187, 187), (160, 160, 160), (210, 210, 210), (232, 232, 232)),
+        # "grey" (the OFF glue block) is light green now, like polished obsidian.
+        "grey": ((70, 120, 90), (170, 230, 185), (140, 205, 160), (200, 240, 210), (225, 250, 230)),
         "black": ((22, 22, 26), (76, 76, 84), (50, 50, 56), (104, 104, 112), (132, 132, 140)),
     }[kind]
     return up12(tile12(*pal))
+
+
+def switch_idle():
+    """The Switch: the Blinker's tile and ring in dark red."""
+    img = tile12((52, 10, 16), (140, 34, 42), (96, 22, 30), (186, 80, 86), (222, 130, 132))
+    for xy in SENSOR_O:
+        img.putpixel(xy, (222, 104, 110, 255))
+    return up12(img)
+
+
+def teleport_plain():
+    """The teleport block: a plain dark purple tile, no symbol."""
+    return up12(tile12((26, 10, 44), (92, 42, 146), (64, 28, 104), (140, 82, 200), (196, 150, 240)))
 
 
 def teleport_v3():
@@ -995,16 +1009,16 @@ if __name__ == "__main__":
     save(small_block(), "small_block")
     # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
     # junction() / junction24() above were tries.
-    save(teleport_v3(), "teleport")
-    save(toggle_on_v2(), "toggle_on")
-    save(toggle_off_v2(), "toggle_off")
+    save(teleport_v3(), "index")          # the Index wears the old teleport skin
+    save(teleport_plain(), "teleport")
+    save(switch_idle(), "switch_idle")
     for kind, name in (("red", "block_red"), ("blue", "block_blue"), ("grey", "block_off"), ("black", "block_black")):
         save(n_block(kind), name)
     # Rounded corners, always: the square blocks' 4 corner grid pixels are cut
     # (the small block's sit 1 grid pixel in, as it's junction-sized).
     rounded_names = ["block_off", "block_black", "block_red", "block_blue", "lamp_off", "lamp_on",
                      "power_linked_off", "power_linked_on", "null_off", "null_on", "teleport",
-                     "toggle_on", "toggle_off", "sensor_idle"]
+                     "index", "switch_idle", "sensor_idle"]
     for nm in ["right", "left", "down", "up"]:
         rounded_names += ["sensor_" + nm, "sensor_%s_lit" % nm]
     for nm in rounded_names + ["small_block"]:

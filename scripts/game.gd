@@ -12,7 +12,7 @@ enum Screen { TITLE, MAP, LEVEL, COMMUNITY }
 const CAMPAIGN := "res://levels/campaign/maps.json"
 const PROGRESS := "user://progress.cfg"
 const EDITOR_SCENE := "res://scenes/main.tscn"
-const PISTON_TICK := 0.1
+const PISTON_TICK := 0.2
 const INTERACT_COOLDOWN := 0.25
 ## Holding a direction key walks one step every MOVE_REPEAT seconds (the
 ## first repeat comes after the same 0.2 s: no longer first delay).

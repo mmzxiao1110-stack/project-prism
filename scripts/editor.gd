@@ -134,7 +134,7 @@ func _ready() -> void:
 
 ## Pistons run on their own clock in play mode: one round every PISTON_TICK
 ## seconds, whether or not you press anything, so loops keep looping.
-const PISTON_TICK := 0.1
+const PISTON_TICK := 0.2
 ## Shortest time between two E presses in play mode (4 per second).
 const INTERACT_COOLDOWN := 0.25
 var _last_interact := -1.0
@@ -750,7 +750,7 @@ func _apply_tool(world: Vector2i) -> bool:
 			is_player = true
 	var t := tools[tool_index]
 	var kind: String = "erase" if _stroke_erase else t["kind"]
-	var on_z_floor := int(floors[c.y][c.x]) != -1   # a belt or an off toggle block
+	var on_z_floor := int(floors[c.y][c.x]) != -1   # a belt
 	match kind:
 		"erase":
 			if blocks[c.y][c.x] == -1 and holds[c.y][c.x] == -1 and pistons[c.y][c.x] == -1 and floors[c.y][c.x] == -1 and not is_player:
@@ -761,8 +761,8 @@ func _apply_tool(world: Vector2i) -> bool:
 			pistons[c.y][c.x] = -1
 			floors[c.y][c.x] = -1
 		"floor":
-			# Conveyor belts and off toggle blocks lie on the floor: items and
-			# the player can stand on belts, anything on an off toggle block.
+			# Conveyor belts lie on the floor: items and the player can stand
+			# on them.
 			var fv := int(t["color"])
 			if floors[c.y][c.x] == fv:
 				return false
@@ -791,7 +791,7 @@ func _apply_tool(world: Vector2i) -> bool:
 			pistons[c.y][c.x] = -1
 			layer[c.y][c.x] = value
 			# Only the player, items and junctions can be on a Z-floor tile
-			# (a belt or an off toggle block); anything else replaces it.
+			# (a belt); anything else replaces it.
 			var rider := kind == "prism" or kind == "hold" or (kind == "block" and _is_item_code(value))
 			if on_z_floor and not rider:
 				floors[c.y][c.x] = -1
@@ -843,9 +843,9 @@ func _rebuild_tools() -> void:
 	tools.clear()
 	# LEVEL BLOCKS
 	tools.append({"kind": "player", "color": -1, "name": "Player start", "key": "P", "tex": ICON_PLAYER, "section": "level"})
-	# N-BLOCKS: black, then the colours.
-	# Grey is gone from the editor (green is the glue now). Its sprite and
-	# rules stay, so older levels that use it still load and play.
+	# N-BLOCKS: grey (the glue), black, then the colours.
+	tools.append({"kind": "block", "color": LevelState.OFF, "name": "Grey block (always off; sticks to everything)", "key": "1",
+		"tex": Board.BLOCK_TEX[LevelState.OFF], "section": "n"})
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
 		"tex": Board.BLOCK_TEX[LevelState.BLACK], "section": "n"})
 	for c in range(1, n + 1):
@@ -861,16 +861,16 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "block", "color": LevelState.NULL_BLOCK, "name": "Null block", "key": "M",
 		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK], "section": "function"})
 	tools.append({"kind": "block", "color": _sensor_kind, "section": "function",
-		"name": ("AND sensor (power on two opposite sides: both watched sides must change at once)" if _sensor_kind == LevelState.SENSOR_AND
-			else "Sensor (a change on a side pulses the power block opposite it; with power on two opposite sides, either side pulses both)"),
+		"name": ("AND Blinker (power on two opposite sides: both watched sides must change at once)" if _sensor_kind == LevelState.SENSOR_AND
+			else "Blinker (a change on a watched side, or moving up to something, pulses the power block opposite it for one round)"),
 		"key": "Q / E: AND toggle", "tex": Board.SENSOR_IDLE_TEX})
+	tools.append({"kind": "block", "color": LevelState.SWITCH, "section": "function",
+		"name": "Switch (holds the power block opposite a side on while something is on that side)", "key": "", "tex": Board.SWITCH_IDLE_TEX})
+	tools.append({"kind": "block", "color": LevelState.INDEX, "section": "function",
+		"name": "Index (flips the power block opposite a side each time something arrives on that side)", "key": "", "tex": Board.INDEX_TEX})
 	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "function",
-		"name": "Teleport block (zooms until it touches something when pushed)", "key": "", "tex": Board.TELEPORT_TEX})
-	# Z-BLOCKS: only the player, items and junctions go onto belts and off toggle blocks.
-	tools.append({"kind": "block", "color": LevelState.TOGGLE, "section": "z",
-		"name": "Green block (a toggle block, starts on; E flips it)", "key": "", "tex": Board.TOGGLE_ON_TEX})
-	tools.append({"kind": "floor", "color": LevelState.FLOOR_TOGGLE, "section": "z",
-		"name": "Purple block (a toggle block, starts off; E flips it)", "key": "", "tex": Board.TOGGLE_OFF_TEX})
+		"name": "Teleport block (a plain dark purple block)", "key": "", "tex": Board.TELEPORT_TEX})
+	# Z-BLOCKS: only the player, items and junctions go onto belts.
 	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (on while it touches an on junction: pops you, burns what it touches)",
 		"key": "K", "tex": _kill_icon(), "section": "z"})
 	tools.append({"kind": "floor", "color": _belt_dir, "section": "z",
@@ -2350,7 +2350,7 @@ func show_keys() -> void:
 		grid.add_theme_constant_override("h_separation", 24)
 		grid.add_theme_constant_override("v_separation", 6)
 		col.add_child(grid)
-		var keys := [["P", "player (place as many as you like: one input moves them all)"], ["O", "prism"], ["2 – 3", "red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
+		var keys := [["P", "player (place as many as you like: one input moves them all)"], ["O", "prism"], ["1 – 3", "grey, red, blue block"], ["Shift+1 – 3", "black, red, blue junction"],
 			["H", "wild junction"], ["N", "power block"], ["M", "null block"], ["B", "black block"], ["K", "kill block"],
 			["I", "piston"], ["S", "select"], ["X", "eraser"], ["Q / E", "rotate"], ["Ctrl+C / V", "copy / paste"],
 			["Ctrl+Z / Y", "undo / redo"], ["Ctrl+S", "save"], ["Wheel", "zoom"], ["Middle-drag", "pan"], ["F", "fit"],
