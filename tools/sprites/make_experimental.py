@@ -580,11 +580,13 @@ def switch_idle():
 
 
 def teleport_plain():
-    """The teleport block: a dark purple tile with a filled square in the
-    middle."""
+    """The teleport block: a dark purple tile with a filled square (corners
+    cut) in the middle."""
     img = tile12((26, 10, 44), (92, 42, 146), (64, 28, 104), (140, 82, 200), (196, 150, 240))
     for y in range(4, 8):
         for x in range(4, 8):
+            if x in (4, 7) and y in (4, 7):
+                continue  # the square's corners are cut
             img.putpixel((x, y), (150, 92, 214, 255))
     return up12(img)
 
@@ -623,7 +625,7 @@ def teleport_lavender(shade="light"):
     return up12(img)
 
 
-def index_lavender(shade="light"):
+def index_lavender(shade="mid"):
     """The Index in lavender: the observers' ring, slash and white pixels."""
     return observer(LAVENDER[shade], LAVENDER_MARK[shade])
 
@@ -1056,7 +1058,7 @@ if __name__ == "__main__":
     save(small_block(), "small_block")
     # Junctions keep their original art (assets/blocks/hold_*.png, 24 x 24);
     # junction() / junction24() above were tries.
-    save(teleport_v3(), "index")          # the Index wears the old teleport skin
+    save(index_lavender("mid"), "index")  # the Index: the observers' design in mid lavender
     save(teleport_plain(), "teleport")
     save(switch_idle(), "switch_idle")
     save(toggle_on_v2(), "toggle_on")
