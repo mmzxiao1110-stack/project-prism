@@ -23,6 +23,7 @@ const BLOCK_TEX := {
 	LevelState.LAMP: preload("res://assets/blocks/lamp_off.png"),
 	LevelState.BLACK: preload("res://assets/blocks/block_black.png"),
 	LevelState.NULL_BLOCK: preload("res://assets/blocks/null_off.png"),
+	LevelState.SLIME: preload("res://assets/blocks/block_slime.png"),
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
 ## Kill block: black diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
@@ -120,7 +121,8 @@ const EXTEND_SPEED := 14.0
 ## "Grout" filling the gap between a hold and the blocks it holds: a darker
 ## shade of the block's own colour (the colour of each sprite's outline).
 const GROUT_COLOR := {
-	LevelState.OFF: Color8(70, 120, 90),
+	LevelState.OFF: Color8(95, 95, 95),
+	LevelState.SLIME: Color8(70, 120, 90),
 	LevelState.RED: Color8(162, 56, 79),
 	LevelState.BLUE: Color8(68, 117, 142),
 	LevelState.YELLOW: Color8(173, 152, 118),
@@ -692,32 +694,23 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	if LevelState.is_observer(col):
-		# The ring, plus an indicator on every side it watches. A Blinker's
-		# light up while its power blocks pulse; a Switch's or an Index's
-		# while they hold their power block. Red sides drive their power
-		# block on, green ones off (a null, or a Switch / Index sharing the
-		# power block, shifts a Blinker's sides to green). An AND Blinker's
-		# indicators are gold.
+		# The ring, plus an indicator on every side it watches: green while
+		# the power block that side drives is on, red while it's off. An AND
+		# Blinker's indicators are twice as tall.
 		draw_texture_rect(piece_tex(col), rect, false)
 		var g := size.x / 12.0
 		var pair := state.sensor_pair(i)
 		for d in state.sensor_sides(i):
 			# The power block this side drives: the one opposite it (or the
-			# pair). Inverted sides are green, normal ones red; lit on a pulse.
+			# pair).
 			var drives: Array = pair if not pair.is_empty() else ([state.sensor_opposite_power(i, d)] if state.sensor_opposite_power(i, d) != LevelState.EMPTY else [])
-			var lit := false
-			var inv := false
+			var on := false
 			for p in drives:
-				if LevelState.is_sensor(col):
-					lit = lit or state.power_pulsing(p)
-					inv = inv or state.power_resting(p)
-				else:
-					lit = lit or (state.index_bit(i, p) if col == LevelState.INDEX else state.power_held(p))
-					inv = inv or state.power_inverted(p)
-			for k in 2:
+				on = on or state.power_working(p)
+			var rows := [4, 5, 6, 7] if col == LevelState.SENSOR_AND else [5, 6]
+			for y in rows:
 				for part in [[8, 0], [9, 0], [10, 1]]:
 					var x: int = part[0]
-					var y: int = 5 + k
 					var q := Vector2i(x, y)
 					match d:
 						1:
@@ -726,7 +719,7 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 							q = Vector2i(y, x)
 						3:
 							q = Vector2i(y, 11 - x)
-					var marks: Array = (INV_MARK_LIT if lit else INV_MARK) if inv else ((AND_MARK_LIT if lit else AND_MARK) if col == LevelState.SENSOR_AND else (SENSOR_MARK_LIT if lit else SENSOR_MARK))
+					var marks: Array = ON_MARK if on else OFF_MARK
 					var c: Color = marks[part[1]]
 					draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
 		return
@@ -735,15 +728,10 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 	draw_texture_rect(t, rect, false)
 
 
-## The sensor's indicator: a red 2 x 2 and a lighter 1 x 2, as in its sprite.
-const SENSOR_MARK := [Color8(176, 26, 36), Color8(226, 84, 88)]
-const SENSOR_MARK_LIT := [Color8(255, 56, 56), Color8(255, 160, 150)]
-## An inverted side's indicator (green: its power block is on until it senses).
-const INV_MARK := [Color8(40, 170, 70), Color8(120, 225, 130)]
-const INV_MARK_LIT := [Color8(90, 255, 120), Color8(190, 255, 195)]
-## An AND sensor's indicator (gold instead of red).
-const AND_MARK := [Color8(184, 132, 24), Color8(232, 190, 80)]
-const AND_MARK_LIT := [Color8(255, 204, 40), Color8(255, 236, 150)]
+## An observer's indicator: a 2 x 2 and a lighter 1 x 2. Green while the
+## power block it drives is on, red while it's off.
+const OFF_MARK := [Color8(200, 30, 40), Color8(255, 120, 115)]
+const ON_MARK := [Color8(40, 190, 70), Color8(140, 245, 150)]
 
 
 ## A null block's indicators: on each side where it's nulling something, a

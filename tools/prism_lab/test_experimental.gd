@@ -8,7 +8,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
 	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
-		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX}
+		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
 		for x in w:
@@ -251,7 +251,7 @@ func _init():
 		check("a small block on a belt pushes block %d" % code, at(s, 2, 0) == LevelState.SMALL and there and at(s, 2, 0) != code, s)
 	# ---- a small block pushed by a piston pushes like the player: no sticking
 	s = mk(["hrP..", "v....", "o....", "rg...", ".....", "....."], [], Vector2i(4, 5))
-	check("a small block pushes red without pulling what red sticks to", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 1 and at(s, 1, 3) == 0, s)
+	check("a small block pushes red, and red brings its sticky cluster when it can", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 1 and at(s, 1, 4) == 0, s)
 	s = mk(["hrP..", "v....", "o....", "gr...", ".....", "....."], [], Vector2i(4, 5))
 	check("a small block pushes grey, and grey brings what's stuck to it", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 0 and at(s, 1, 4) == 1, s)
 	s = mk(["hrP..", "v....", "r....", "rg...", ".....", "....."], [], Vector2i(4, 5))
@@ -352,5 +352,38 @@ func _init():
 	check("a powered belt lights its power block", s.belt_on(s.idx(Vector2i(2, 0))) and s.lamp_lit(s.idx(Vector2i(2, 1))), s)
 	s = mk(["....", "..P.", "...."], [], Vector2i(0, 2))
 	check("(a power block with nothing to power stays dark)", not s.lamp_lit(s.idx(Vector2i(2, 1))), s)
+	# ---- green slime: glue like grey, but grey and green never stick
+	s = mk(["gLLr", "...."], [], Vector2i(0, 1))
+	check("grey and green slime don't stick", not s._pieces_stick(0, 1), s)
+	check("green slime sticks to green slime", s._pieces_stick(1, 2), s)
+	check("green slime sticks to red", s._pieces_stick(2, 3), s)
+	s = mk([".gL..", ".....", "....."], [], Vector2i(0, 0))
+	s.try_move(R)
+	check("pushing grey leaves green slime behind (they slide past)", at(s, 2, 0) == 0 and at(s, 3, 0) == LevelState.SLIME, s)
+	# ---- a small block a piston pushes into a stuck cluster breaks one block off
+	for w in ["r", "b", "g", "L"]:
+		s = mk(["hrP..", "v....", "o....", w + w + w + "..", ".kk.."], [], Vector2i(4, 0))
+		var code := at(s, 1, 3)
+		check("small block into a stuck %s wall: the touched block breaks off" % w, at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == code and at(s, 1, 3) == code and at(s, 2, 3) == code, s)
+	var LB := lvl(["hrP..", "v....", "o....", "kkk..", "....."], [], Vector2i(4, 0))
+	LB["holds"][4][1] = 0
+	s = LevelState.from_level(LB)
+	check("small block into black locked by a black junction: the touched block breaks off", at(s, 0, 3) == LevelState.SMALL and at(s, 0, 4) == 8 and at(s, 1, 3) == 8 and at(s, 2, 3) == 8, s)
+	s = mk(["hrP..", "v....", "r....", "rrr..", ".kk.."], [], Vector2i(4, 0))
+	check("(without a small block, the stuck wall blocks the piston)", at(s, 0, 2) == 1 and at(s, 0, 3) == 1 and at(s, 0, 4) == -1, s)
+	# ---- observers sharing one power block: each one flips it
+	s = mk([".....", "..r..", ".SPSo", ".....", "....."], [], Vector2i(0, 3), false)
+	var shp := s.idx(Vector2i(2, 2))
+	check("two Switches share a power: one occupied -> on", s.power_working(shp), s)
+	s.try_move(U)
+	check("...the other occupied too -> flips back off", not s.power_working(shp), s)
+	s.try_move(D)
+	check("...one leaves -> on again", s.power_working(shp), s)
+	s = mk([".....", "..r..", ".SPI.", ".....", "....."], [], Vector2i(4, 3), false)
+	shp = s.idx(Vector2i(2, 2))
+	s.try_move(U)
+	check("Switch + Index share a power: Index flips it on", s.power_working(shp), s)
+	s.try_move(D); s.try_move(L); s.try_move(L); s.try_move(L); s.try_move(L); s.try_move(U)
+	check("...Switch occupied flips it off", not s.power_working(shp), s)
 	print("FAILS: %d" % fails)
 	quit()

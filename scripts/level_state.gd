@@ -51,6 +51,7 @@ const SENSOR := 11    # the Blinker: watches its sides, pulses its power block
 const SENSOR_AND := 16  # a Blinker toggled to AND (see _sensor_triggered)
 const SWITCH := 17    # holds its power block on while a watched side is occupied
 const INDEX := 18     # a T flip-flop: flips its power block on every rising edge
+const SLIME := 19     # green slime: glue like grey, but grey and green never stick together
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
 const TELEPORT := 13  # the dark purple block: a plain block (it used to zoom)
 const BELT_BLOCK := 40  # 40..43: a conveyor belt that's off, as a pushable block (direction = code - 40)
@@ -238,7 +239,7 @@ static func is_observer(c: int) -> bool:
 
 ## Glue: grey. Sticks to everything but black.
 static func is_glue(c: int) -> bool:
-	return c == OFF
+	return c == OFF or c == SLIME
 
 
 static func is_belt_block(c: int) -> bool:
@@ -677,14 +678,15 @@ func power_inverted(i: int) -> bool:
 	return i >= 0 and i < _inverted.size() and _inverted[i] == 1
 
 
-## Is the power block on cell i held on by a Switch or an Index?
+## Is the power block on cell i flipped on by its Switches and Index blocks
+## (an odd number of them holding it)?
 func power_held(i: int) -> bool:
 	return i >= 0 and i < _held.size() and _held[i] == 1
 
 
-## The state an observer's power block rests in between Blinker pulses: on if
-## a null block inverts it or a Switch / Index holds it (both: they cancel
-## out, so it's off). A Blinker sharing that power block shows this: green
+## The state an observer's power block rests in between Blinker pulses: every
+## null inversion and every Switch / Index holding it flips it (two cancel
+## out). A Blinker sharing that power block shows this: green
 ## indicator when it rests on, red when it rests off.
 func power_resting(i: int) -> bool:
 	return power_inverted(i) != power_held(i)
@@ -752,7 +754,7 @@ func _update_sensors() -> void:
 				if powered & (1 << d):
 					var far := cell(i) + DIRS[d ^ 1]
 					if not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
-						_inverted[idx(cell(i) + DIRS[d])] = 1
+						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		var count := 0
 		for d in 4:
 			if powered & (1 << d):
@@ -763,17 +765,19 @@ func _update_sensors() -> void:
 					_sensor_sides[i] = 1 << (d ^ 1)
 		elif count == 2 or count == 3:
 			_sensor_sides[i] = 15 & ~powered
-	# Switches hold their power blocks on while a watched side is occupied;
-	# an Index holds them on while its bit for them is 1.
+	# Switches flip their power blocks while a watched side is occupied; an
+	# Index flips them while its bit for them is 1. Several observers can share
+	# one power block: each flips it, so any one of them changing flips it
+	# (like a staircase light switch).
 	for i in n:
 		var c := color_map[i]
 		if c == SWITCH:
 			for p in _sensor_triggered(i, occupied_sides(i)):
-				_held[p] = 1
+				_held[p] ^= 1
 		elif c == INDEX:
 			for p in sensor_powers(i):
 				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
-					_held[p] = 1
+					_held[p] ^= 1
 
 
 ## Is anything on cell c: a block, item, junction, piston, piston head or a
@@ -1299,7 +1303,7 @@ func burn_kind(a: int) -> String:
 	if hold_map[a] != EMPTY:
 		return "hold"
 	match color_map[a]:
-		OFF: return "grey"
+		OFF, SLIME: return "grey"
 		RED: return "red"
 		BLUE: return "blue"
 		BLACK: return "black"
@@ -1539,7 +1543,7 @@ static func hold_takes(hold: int, block: int) -> bool:
 		return false  # the prism holds nothing
 	if hold == OFF:
 		return block == BLACK
-	if block == OFF or block == BLACK or block == KILL or is_lamp_like(block):
+	if is_glue(block) or block == BLACK or block == KILL or is_lamp_like(block):
 		return false
 	if hold == HOLD_WILD:
 		return true
@@ -1635,6 +1639,8 @@ func _tick_pistons() -> bool:
 				_move_group(pg, d)
 			elif occupied(fi):
 				var group := _push_cluster(fi, d, base)
+				if group.is_empty() and _push_saw_small:
+					group = _push_cluster(fi, d, base, true)
 				if group.is_empty():
 					continue
 				_move_group(group, d)
@@ -1760,7 +1766,8 @@ func _piston_front(base: int) -> Vector2i:
 ## Two pieces stick together under these rules:
 ## - Black blocks stick only to black blocks.
 ## - Power and null blocks stick only to a piston's front face and to grey blocks.
-## - Grey blocks stick to everything else (blocks, holds, pistons).
+## - Grey blocks stick to everything else (blocks, holds, pistons). Green
+##   slime is glue too, but grey and green slime never stick to each other.
 ## - Holds stick to nothing else, except that a wild hold sticks to a piston's
 ##   front face.
 ## - A piston's sticky side is its front face (in front of the head when it's
@@ -1784,7 +1791,11 @@ func _pieces_stick(a: int, b: int) -> bool:
 		if piston_map[o] != EMPTY:
 			return cell(k) == _piston_front(o)
 		return false
-	if ca >= SENSOR or cb >= SENSOR:
+	# Grey and green slime are both glue, but they never stick to each other:
+	# they slide past one another.
+	if is_glue(ca) and is_glue(cb):
+		return ca == cb
+	if (ca >= SENSOR and ca != SLIME) or (cb >= SENSOR and cb != SLIME):
 		return _special_sticks(a, b)
 	if ca == BLACK or cb == BLACK:
 		return ca == cb
@@ -1794,7 +1805,7 @@ func _pieces_stick(a: int, b: int) -> bool:
 		if piston_map[other] != EMPTY:
 			return cell(lamp) == _piston_front(other)
 		return is_glue(color_map[other])
-	if ca == OFF or cb == OFF:
+	if is_glue(ca) or is_glue(cb):
 		return true
 	var a_piston := piston_map[a] != EMPTY
 	var b_piston := piston_map[b] != EMPTY
@@ -1832,7 +1843,7 @@ func _special_sticks(a: int, b: int) -> bool:
 			return false
 	if ca == TELEPORT and cb == TELEPORT:
 		return true
-	var mine := a if ca >= SENSOR else b
+	var mine := a if (ca >= SENSOR and ca != SLIME) else b
 	var other := b if mine == a else a
 	if piston_map[other] != EMPTY:
 		return cell(mine) == _piston_front(other)
@@ -1843,10 +1854,18 @@ func _special_sticks(a: int, b: int) -> bool:
 ## unattached movable pieces sitting directly ahead in direction `d` (along
 ## with their sticky clusters). Empty if blocked by the edge, `skip`, or an
 ## immovable chained grey block.
-func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
+##
+## A small block in the push pushes like anything else: what it hits brings
+## its sticky cluster along. If that can't move (the cluster is stuck), the
+## push is tried again with `breakaway`: the piece the small block touches
+## breaks off its cluster (red, blue, grey, green slime, black even when a
+## black junction locks it) and is pushed on its own; the rest stays put.
+var _push_saw_small := false
+func _push_cluster(start: int, d: int, skip: int, breakaway := false) -> Array[int]:
 	_reset_contest()
 	_by_piston = true
-	var small_pushed := {}
+	_push_saw_small = false
+	var small_pushed := {}   # piece -> 1 touched by the small block, 2 further ahead
 	var group: Array[int] = [anchor(start)]
 	if char_at(cell(start)) != -1:
 		group.append(ptok(char_at(cell(start))))  # a character on a kill block the head moves into
@@ -1871,25 +1890,25 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 			if po != EMPTY and not group.has(po):
 				group.append(po)
 			continue
-		if is_immovable(a):
+		if color_map[a] == SMALL:
+			_push_saw_small = true
+		# Breaking away: what the small block pushes (and what that pushes in
+		# turn) comes away from its cluster, and the piece it touches comes
+		# away even from a black junction's lock.
+		var player_like := breakaway and small_pushed.has(a)
+		if is_immovable(a) and not (player_like and small_pushed[a] == 1):
 			return []
-		# Pieces a small block pushes ahead of it (and what they push in turn)
-		# stick like they do for the player: only glue (grey, green) brings
-		# what's stuck to it along.
-		var player_like := small_pushed.has(a)
 		for c in _piece_cells(a):
 			for sd in 4:
+				if player_like:
+					break
 				var nb := c + DIRS[sd]
 				if not in_bounds(nb):
 					continue
 				var o := anchor(idx(nb))
 				if o == EMPTY or o == skip or group.has(o) or not _pieces_stick(a, o):
 					continue
-				if player_like and (not is_glue(color_map[a]) or hold_map[o] != EMPTY):
-					continue
 				group.append(o)
-				if player_like:
-					small_pushed[o] = true
 			var nxt := c + DIRS[d]
 			if not in_bounds(nxt):
 				return []
@@ -1908,8 +1927,10 @@ func _push_cluster(start: int, d: int, skip: int) -> Array[int]:
 				continue
 			if not _resolve_contest(a, front_o):
 				group.append(front_o)
-				if color_map[a] == SMALL or player_like:
-					small_pushed[front_o] = true
+				if color_map[a] == SMALL:
+					small_pushed[front_o] = 1
+				elif player_like:
+					small_pushed[front_o] = 2
 	# Head to head: two pistons firing against each other in the same tick
 	# cancel out. Nothing moves if the group holds a piston that faces back
 	# against this push and is extending right now (at any height). A piston

@@ -844,8 +844,10 @@ func _rebuild_tools() -> void:
 	# LEVEL BLOCKS
 	tools.append({"kind": "player", "color": -1, "name": "Player start", "key": "P", "tex": ICON_PLAYER, "section": "level"})
 	# N-BLOCKS: grey (the glue), black, then the colours.
-	tools.append({"kind": "block", "color": LevelState.OFF, "name": "Grey block (always off; sticks to everything)", "key": "1",
+	tools.append({"kind": "block", "color": LevelState.OFF, "name": "Grey block (glue: sticks to everything but green slime)", "key": "1",
 		"tex": Board.BLOCK_TEX[LevelState.OFF], "section": "n"})
+	tools.append({"kind": "block", "color": LevelState.SLIME, "name": "Green slime block (glue: sticks to everything but grey)", "key": "",
+		"tex": Board.BLOCK_TEX[LevelState.SLIME], "section": "n"})
 	tools.append({"kind": "block", "color": LevelState.BLACK, "name": "Black block", "key": "B",
 		"tex": Board.BLOCK_TEX[LevelState.BLACK], "section": "n"})
 	for c in range(1, n + 1):
@@ -853,6 +855,8 @@ func _rebuild_tools() -> void:
 			"key": str(c + 1), "tex": Board.BLOCK_TEX[c], "section": "n"})
 	tools.append({"kind": "block", "color": LevelState.SMALL, "section": "n",
 		"name": "Small block (pushable, sticks to nothing, no powers)", "key": "", "tex": Board.SMALL_TEX})
+	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "n",
+		"name": "Teleport block (a plain dark purple block)", "key": "", "tex": Board.TELEPORT_TEX})
 	tools.append({"kind": "prism", "color": -1, "name": "Prism (the goal: step onto it to win)", "key": "O",
 		"tex": Board.PRISM_ICON, "section": "level"})
 	# FUNCTION BLOCKS
@@ -868,8 +872,6 @@ func _rebuild_tools() -> void:
 		"name": "Switch (holds the power block opposite a side on while something is on that side)", "key": "", "tex": Board.SWITCH_IDLE_TEX})
 	tools.append({"kind": "block", "color": LevelState.INDEX, "section": "function",
 		"name": "Index (flips the power block opposite a side each time something arrives on that side)", "key": "", "tex": Board.INDEX_TEX})
-	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "function",
-		"name": "Teleport block (a plain dark purple block)", "key": "", "tex": Board.TELEPORT_TEX})
 	# Z-BLOCKS: only the player, items and junctions go onto belts.
 	tools.append({"kind": "block", "color": LevelState.KILL, "name": "Kill block (on while it touches an on junction: pops you, burns what it touches)",
 		"key": "K", "tex": _kill_icon(), "section": "z"})

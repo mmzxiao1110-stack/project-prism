@@ -27,9 +27,15 @@ they do to their power block:
   Blinker  (dark blue)   pulses it for one round when a watched side changes.
   Switch   (dark red)    holds it on while a watched side is occupied.
   Index    (dark purple) flips it each time a watched side becomes occupied.
-A power block can be shared: when a Switch or an Index holds it on, it
-rests ON for a Blinker too, so the Blinker's indicators turn green, as if
-nulled, and its pulses turn the power block off for a round.
+All three share one look (the null sign's ring and slash with white
+pixels), each in its own colour. Indicators are only ever red or green: a
+watched side's indicator is green while the power block it drives is on,
+red while it's off. (An AND Blinker's indicators are twice as tall.)
+Any number of observers, of any kinds, can share one power block. Each one
+FLIPS it: every null inversion, every Switch holding it and every Index
+bit of 1 flips it once (two flips cancel out), and a Blinker pulse flips
+it for a round. So any one of them changing flips the power block, on to
+off or off to on, like a staircase light switch.
 
 
 BLINKER (was the sensor)  - the null tile in dark blue: a ring, and a red indicator
@@ -173,10 +179,12 @@ M2  Sticks to nothing (not grey, not pistons, not other small blocks).
 M3  Inert: no powers; power, null blocks and junctions ignore it.
 M4  It's an item: it can go onto belts, and rides belts.
 M5  Burns on a live kill block (only the small block burns).
-M6  What a small block pushes sticks like it does for the player: when a
-    piston shoves a small block into a row, the pieces it pushes don't pull
-    what they're stuck to along (red, blue, power... come away), except glue:
-    grey still brings what's stuck to it.
+M6  When a piston shoves a small block into something, that piece brings
+    its whole sticky cluster along, as for any piston push. If the cluster
+    can't move (it's stuck), the piece the small block touches breaks off
+    and is pushed on its own; the rest of the cluster stays where it is,
+    with one block missing. This works on red, blue, grey and green slime
+    clusters, and on black blocks even when a black junction locks them.
 
 
 PRISM  (item)
@@ -185,7 +193,7 @@ P1  Everything as before (step onto it to win, push it with another block).
 P2  New: it's an item, so it can ride conveyor belts.
 
 
-TELEPORT BLOCK  - a plain dark purple tile
+TELEPORT BLOCK  - a dark purple tile with a square in the middle (N-BLOCKS)
 ------------------------------------------------------------------------
 T1  A plain block now (it no longer zooms): pushed one cell at a time by
     you, blocks and pistons.
@@ -202,10 +210,12 @@ N2  Indicators: on each side where a null block is
     block lights up whenever it's nulling anything.
 
 
-GREY BLOCK  - light green now (like polished obsidian)
+GREY BLOCK and GREEN SLIME  - the two glue blocks
 ------------------------------------------------------------------------
-Y1  Back in the editor (key 1). Rules as before: always off, the glue that
-    sticks to everything.
+Y1  Grey is back in the editor (key 1). Rules as before: always off, the
+    glue that sticks to everything.
+Y2  Green slime (block 19) is glue exactly like grey.
+Y3  Grey and green slime never stick to each other: they slide past.
 
 
 PISTONS
@@ -247,8 +257,8 @@ C8  Files: "players": [[x, y], ...]. Older files with "player": [x, y] load.
 EDITOR CATEGORIES
 ------------------------------------------------------------------------
 LEVEL BLOCKS     player, prism
-N-BLOCKS         grey, black, red, blue, small block
-FUNCTION BLOCKS  power, null, Blinker, Switch, Index, teleport
+N-BLOCKS         grey, green slime, black, red, blue, small block, teleport
+FUNCTION BLOCKS  power, null, Blinker, Switch, Index
 Z-BLOCKS         kill, conveyor belt, piston
 JUNCTIONS        black, red, blue, wild
 EDIT             select, eraser
