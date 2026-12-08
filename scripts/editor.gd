@@ -878,6 +878,12 @@ func _rebuild_tools() -> void:
 	tools.append({"kind": "floor", "color": _belt_dir, "section": "z",
 		"name": "Conveyor belt (power it from the side; E carries items, junctions and you)", "key": "Q / E to rotate",
 		"tex": _belt_icon(_belt_dir)})
+	tools.append({"kind": "block", "color": LevelState.TOGGLE, "section": "z", "key": "",
+		"name": "Green toggle block (sticks only to green / dark orange; only pistons move it; an on junction turns it dark orange)",
+		"tex": Board.TOGGLE_GREEN_TEX})
+	tools.append({"kind": "floor", "color": LevelState.FLOOR_ORANGE, "section": "z", "key": "",
+		"name": "Dark orange toggle tile (floor: you, items and junctions stand on it; an on junction turns it green)",
+		"tex": Board.TOGGLE_ORANGE_TEX})
 	tools.append({"kind": "piston", "color": _piston_dir, "name": "Piston", "key": "I  ·  Q / E to rotate", "section": "z",
 		"tex": Board.PISTON_TEX[_piston_dir]})
 	# JUNCTIONS

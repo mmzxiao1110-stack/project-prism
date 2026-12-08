@@ -55,16 +55,25 @@ const SLIME := 19     # green slime: glue like grey, but grey and green never st
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
 const TELEPORT := 13  # zooms on until it touches something when pushed
 const BELT_BLOCK := 40  # 40..43: a conveyor belt that's off, as a pushable block (direction = code - 40)
-## Removed pieces: 14 (spike), 15 (green toggle block), 20..35 (keys, coins,
-## doors) and the purple floor tile (floor 4). Old levels load with them gone
-## (LevelData.from_json).
-## Floor layer (floor_map): conveyor belts, as their direction (DIRS index 0..3).
+## The toggle pair: green (a solid block) and dark orange (a floor tile, in
+## floor_map). While a toggle chain touches an on junction every tile in it
+## shows the other kind. The _X codes are tiles showing the other kind right
+## now (placed as the other one), so the placed kind travels with the tile.
+const TOGGLE := 44        # green toggle block, placed green
+const TOGGLE_X := 45      # green now, placed dark orange
+const FLOOR_ORANGE := 5   # dark orange toggle tile, placed dark orange
+const FLOOR_ORANGE_X := 6 # dark orange now, placed green
+## Removed pieces: 14 (spike), 15 (the old E-switched green toggle block),
+## 20..35 (keys, coins, doors) and the old purple floor tile (floor 4). Old
+## levels load with them gone (LevelData.from_json).
+## Floor layer (floor_map): conveyor belts, as their direction (DIRS index
+## 0..3), and dark orange toggle tiles (FLOOR_ORANGE, FLOOR_ORANGE_X).
 const BURN_KINDS := ["red", "blue", "grey", "black", "power", "null", "kill", "piston", "hold", "prism",
-	"sensor", "small", "teleport", "belt"]
+	"sensor", "small", "teleport", "belt", "toggle"]
 ## What a live kill block burns (fixed for every level).
 const BURN_DEFAULT := {"red": true, "blue": true, "grey": true, "black": true, "power": true,
 	"null": true, "kill": false, "piston": true, "hold": false, "prism": true,
-	"sensor": true, "small": true, "teleport": true, "belt": true}
+	"sensor": true, "small": true, "teleport": true, "belt": true, "toggle": true}
 ## Burning these also burns the kill block that did it (just that one block).
 const KILL_DIES := {"power": true, "null": true, "piston": true, "prism": true, "sensor": true}
 const HOLD_WILD := 100
@@ -202,8 +211,8 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	for y in mini(s.height, floors.size()):
 		for x in mini(s.width, floors[y].size()):
 			var f := int(floors[y][x])
-			if f < 0 or f > 3:
-				continue  # only belts (the purple floor tile was removed)
+			if f < 0 or (f > 3 and f != FLOOR_ORANGE and f != FLOOR_ORANGE_X):
+				continue  # belts and dark orange toggle tiles
 			var i := y * s.width + x
 			s.floor_map[i] = f
 			s.floor_id[i] = s.entity_count   # belts keep an id
@@ -246,6 +255,35 @@ static func is_glue(c: int) -> bool:
 
 static func is_belt_block(c: int) -> bool:
 	return c >= BELT_BLOCK and c < BELT_BLOCK + 4
+
+
+static func is_toggle(c: int) -> bool:
+	return c == TOGGLE or c == TOGGLE_X
+
+
+## A dark orange toggle tile (on the floor) on cell i?
+func is_orange(i: int) -> bool:
+	return i >= 0 and i < floor_map.size() and (floor_map[i] == FLOOR_ORANGE or floor_map[i] == FLOOR_ORANGE_X)
+
+
+## A dark orange tile with nothing on it: pistons can move it like a piece
+## (its cell index stands for it in a push group).
+func _orange_free(i: int) -> bool:
+	return is_orange(i) and not occupied(i) and char_at(cell(i)) == -1
+
+
+## Is the piece anchored at a one of the toggle pair (green, or a free dark
+## orange tile)?
+func _tog_piece(a: int) -> bool:
+	return a >= 0 and a < color_map.size() and (is_toggle(color_map[a]) or _orange_free(a))
+
+
+## anchor(), but a free dark orange tile counts as a piece (for pistons).
+func _panchor(i: int) -> int:
+	var o := anchor(i)
+	if o == EMPTY and _orange_free(i):
+		return i
+	return o
 
 
 static func is_lamp_like(c: int) -> bool:
@@ -462,6 +500,7 @@ func _step(dir: Vector2i) -> bool:
 		anim_stage["p%d" % player_ids[_cur]] = _stage
 		return true
 	var pushed := occupied(ti)
+	var left_orange := in_bounds(player) and is_orange(idx(player))
 	if pushed:
 		# The player ignores stickiness: it pushes the piece in front of it,
 		# plus any pieces lined up straight ahead of that one.
@@ -471,8 +510,8 @@ func _step(dir: Vector2i) -> bool:
 		_move_group(group, d)
 	player = target
 	anim_stage["p%d" % player_ids[_cur]] = _stage
-	if pushed:
-		update_locks()  # holds only depend on where pieces are, so a plain walk can skip this
+	if pushed or left_orange:
+		update_locks()  # holds only depend on where pieces are (and dark orange waits for you to step off)
 	return true
 
 
@@ -519,6 +558,8 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 		else:
 			if is_immovable(a):
 				return []  # black blocks locked by a black or wild hold can't move
+			if is_toggle(color_map[a]):
+				return []  # only pistons move the green / dark orange pair
 			if not push_player and hold_map[a] != EMPTY and hold_map[a] != PRISM:
 				return []  # the player can't push holds: only pistons can
 			# The prism can be pushed with another block (walking straight into
@@ -585,7 +626,12 @@ func _move_group(group: Array[int], d: int) -> void:
 		var head := EMPTY
 		if piston_map[a] != EMPTY and is_extended(a):
 			head = idx(cell(a) + DIRS[piston_map[a]])
-		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_mask[a], head, _burn_movers.has(a)])
+		var fl := [EMPTY, EMPTY]
+		if color_map[a] == EMPTY and hold_map[a] == EMPTY and piston_map[a] == EMPTY and is_orange(a):
+			fl = [floor_map[a], floor_id[a]]   # a dark orange tile slides along
+			floor_map[a] = EMPTY
+			floor_id[a] = EMPTY
+		saved.append([a, color_map[a], hold_map[a], piston_map[a], id_map[a], lock_mask[a], head, _burn_movers.has(a), fl])
 		color_map[a] = EMPTY
 		hold_map[a] = EMPTY
 		piston_map[a] = EMPTY
@@ -609,6 +655,11 @@ func _move_group(group: Array[int], d: int) -> void:
 		lock_mask[to] = item[5]
 		if item[6] != EMPTY:
 			head_map[idx(cell(item[6]) + DIRS[d])] = item[3]
+		if item[8][0] != EMPTY:
+			floor_map[to] = item[8][0]
+			floor_id[to] = item[8][1]
+			if item[8][1] != EMPTY:
+				anim_stage[item[8][1]] = _stage
 	for a in group:
 		if is_ptok(a):
 			var k := ptok_k(a)
@@ -1356,6 +1407,7 @@ func burn_kind(a: int) -> String:
 		SENSOR, SENSOR_AND, SWITCH, INDEX: return "sensor"
 		SMALL: return "small"
 		TELEPORT: return "teleport"
+		TOGGLE, TOGGLE_X: return "toggle"
 	if is_belt_block(color_map[a]):
 		return "belt"
 	return "red"  # other colours burn like red
@@ -1504,6 +1556,7 @@ func update_locks() -> void:
 	lock_mask = mask
 	_update_bedrock()
 	_update_networks()
+	_update_toggles()
 	_update_kill()
 
 
@@ -1554,6 +1607,56 @@ func prism_lit(i: int) -> bool:
 	return is_prism(i)
 
 
+## The toggle pair: a chain of toggle tiles (green and dark orange, joined up,
+## down, left or right) is powered while any tile touches an on junction (or
+## one stands on a dark orange tile), like kill blocks. Powered, every tile
+## shows the other kind; unpowered, the kind it was placed as. Dark orange
+## only turns green once nothing is on it.
+func _update_toggles() -> void:
+	var n := color_map.size()
+	var seen := PackedByteArray()
+	seen.resize(n)
+	for i in n:
+		if seen[i] == 1 or not (is_toggle(color_map[i]) or is_orange(i)):
+			continue
+		var chain: Array[int] = [i]
+		seen[i] = 1
+		var on := false
+		var k := 0
+		while k < chain.size():
+			var j := chain[k]
+			k += 1
+			if hold_on(j):
+				on = true
+			for dd in 4:
+				var nb := cell(j) + DIRS[dd]
+				if not in_bounds(nb):
+					continue
+				var ni := idx(nb)
+				if hold_on(ni):
+					on = true
+				if seen[ni] == 0 and (is_toggle(color_map[ni]) or is_orange(ni)):
+					seen[ni] = 1
+					chain.append(ni)
+		for j in chain:
+			var placed_green := color_map[j] == TOGGLE or floor_map[j] == FLOOR_ORANGE_X
+			var want_green := placed_green != on
+			if is_toggle(color_map[j]) and not want_green:
+				floor_map[j] = FLOOR_ORANGE_X if placed_green else FLOOR_ORANGE
+				floor_id[j] = id_map[j]
+				color_map[j] = EMPTY
+				id_map[j] = EMPTY
+				lock_mask[j] = 0
+				lock_dir[j] = NO_LOCK
+			elif is_orange(j) and want_green and _orange_free(j):
+				color_map[j] = TOGGLE if placed_green else TOGGLE_X
+				if floor_id[j] == EMPTY:
+					floor_id[j] = _new_id()
+				id_map[j] = floor_id[j]
+				floor_id[j] = EMPTY
+				floor_map[j] = EMPTY
+
+
 func _update_networks() -> void:
 	var n := hold_map.size()
 	_net_on.resize(n)
@@ -1586,7 +1689,7 @@ static func hold_takes(hold: int, block: int) -> bool:
 		return false  # the prism holds nothing
 	if hold == OFF:
 		return block == BLACK
-	if is_glue(block) or block == BLACK or block == KILL or is_lamp_like(block):
+	if is_glue(block) or block == BLACK or block == KILL or is_lamp_like(block) or is_toggle(block):
 		return false
 	if hold == HOLD_WILD:
 		return true
@@ -1674,9 +1777,14 @@ func _tick_pistons() -> bool:
 			if not in_bounds(front):
 				continue
 			var fi := idx(front)
-			if is_z_floor(fi):
-				continue  # a piston head can't go onto a belt or an off toggle block
-			if char_at(front) != -1 and not occupied(fi):
+			if is_z_floor(fi) and not _orange_free(fi):
+				continue  # a piston head can't go onto a belt (or a dark orange tile with something on it)
+			if _orange_free(fi):
+				var og := _push_cluster(fi, d, base)
+				if og.is_empty():
+					continue
+				_move_group(og, d)
+			elif char_at(front) != -1 and not occupied(fi):
 				var pg := _push_group(ptok(char_at(front)), d, true)
 				if pg.is_empty() or pg.has(base):
 					continue
@@ -1697,7 +1805,7 @@ func _tick_pistons() -> bool:
 			anim_stage[id_map[base]] = _stage
 			# Pistons are sticky: what's stuck to the head comes back with it.
 			var stuck := head + DIRS[d]
-			if in_bounds(stuck) and occupied(idx(stuck)):
+			if in_bounds(stuck) and occupied(idx(stuck)) and not is_toggle(color_map[anchor(idx(stuck))]):
 				var group := _cluster(idx(stuck), base)
 				if not group.is_empty() and _cluster_can_move(group, d ^ 1, base, head, false):
 					_move_group(group, d ^ 1)
@@ -1763,7 +1871,7 @@ func _reach(start: int, d: int, skip: int, ahead: bool) -> Array[int]:
 			for nb in around:
 				if not in_bounds(nb):
 					continue
-				var o := anchor(idx(nb))
+				var o := _panchor(idx(nb))
 				if o == EMPTY or o == skip or group.has(o):
 					continue
 				if _pieces_stick(a, o) or (ahead and nb == c + DIRS[d]):
@@ -1823,6 +1931,11 @@ func _pieces_stick(a: int, b: int) -> bool:
 		return false  # the prism never sticks to anything
 	if not _contested.is_empty() and (_contested.has(id_map[a]) or _contested.has(id_map[b])):
 		return false  # two or more pistons act on it this round
+	# The green / dark orange pair stick to each other (and themselves) only.
+	var ta := _tog_piece(a)
+	var tb := _tog_piece(b)
+	if ta or tb:
+		return ta and tb
 	var ca := color_map[a]
 	var cb := color_map[b]
 	if ca == KILL or cb == KILL:
@@ -1907,7 +2020,7 @@ func _push_cluster(start: int, d: int, skip: int, breakaway := false) -> Array[i
 	_by_piston = true
 	_push_saw_small = false
 	var small_pushed := {}   # piece -> 1 touched by the small block, 2 further ahead
-	var group: Array[int] = [anchor(start)]
+	var group: Array[int] = [_panchor(start)]
 	if char_at(cell(start)) != -1:
 		group.append(ptok(char_at(cell(start))))  # a character on a kill block the head moves into
 	var k := 0
@@ -1946,22 +2059,30 @@ func _push_cluster(start: int, d: int, skip: int, breakaway := false) -> Array[i
 				var nb := c + DIRS[sd]
 				if not in_bounds(nb):
 					continue
-				var o := anchor(idx(nb))
+				if _tog_piece(a) and is_orange(idx(nb)) and not _orange_free(idx(nb)):
+					return []  # a dark orange tile with something on it is held down
+				var o := _panchor(idx(nb))
 				if o == EMPTY or o == skip or group.has(o) or not _pieces_stick(a, o):
 					continue
 				group.append(o)
 			var nxt := c + DIRS[d]
 			if not in_bounds(nxt):
 				return []
-			if not _floor_lets(a, nxt):
+			var onto := _floor_lets(a, nxt)
+			if not onto and not _orange_free(idx(nxt)):
 				return []  # only items and the player go onto conveyor belts
+			var orange_a := color_map[a] == EMPTY and _tog_piece(a)
 			var nc := char_at(nxt)
-			if nc != -1:
+			if nc != -1 and not orange_a:
 				if _passes_player(a):
 					pass  # a kill block never shoves a character
 				elif not group.has(ptok(nc)):
 					group.append(ptok(nc))
-			var front_o := anchor(idx(nxt))
+			# A non-rider meeting a free dark orange tile pushes it; riders
+			# (and the player) just go onto it.
+			var front_o := anchor(idx(nxt)) if onto else idx(nxt)
+			if orange_a and front_o != EMPTY and (is_rider(front_o) or hold_map[front_o] != EMPTY):
+				continue  # a dark orange tile slides in under an item or a junction
 			if front_o == skip:
 				return []
 			if front_o == EMPTY or group.has(front_o):
@@ -2000,7 +2121,9 @@ func _cluster(start: int, skip: int) -> Array[int]:
 				var nb := c + DIRS[d]
 				if not in_bounds(nb):
 					continue
-				var o := anchor(idx(nb))
+				if _tog_piece(a) and is_orange(idx(nb)) and not _orange_free(idx(nb)):
+					return []  # a dark orange tile with something on it is held down
+				var o := _panchor(idx(nb))
 				if o != EMPTY and o != skip and not group.has(o) and _pieces_stick(a, o):
 					group.append(o)
 	return group
@@ -2017,7 +2140,7 @@ func _cluster_can_move(group: Array[int], d: int, skip: int, vacated: Vector2i, 
 				return false
 			if to == vacated:
 				continue
-			if not _floor_lets(a, to):
+			if not _floor_lets(a, to) and not group.has(idx(to)):
 				return false  # only items and the player go onto conveyor belts
 			var ck := char_at(to)
 			if ck != -1 and not is_ptok(a) and _passes_player(a):
