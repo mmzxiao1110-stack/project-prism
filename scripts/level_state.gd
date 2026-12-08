@@ -48,7 +48,7 @@ const KILL := 10
 ##   Switch   its output is held on while a watched side is occupied
 ##   Index    a watched side going empty -> occupied flips a held bit (0 <-> 1)
 const SENSOR := 11    # the Blinker: watches its sides, pulses its power block
-const SENSOR_AND := 16  # a Blinker toggled to AND (see _sensor_triggered)
+const SENSOR_AND := 16  # old: a Blinker toggled to AND. Levels load it as a Blinker (the layout decides now)
 const SWITCH := 17    # holds its power block on while a watched side is occupied
 const INDEX := 18     # a T flip-flop: flips its power block on every rising edge
 const SLIME := 19     # green slime: glue like grey, but grey and green never stick together
@@ -822,19 +822,20 @@ func _update_sensors() -> void:
 				powered |= 1 << d
 			if in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK:
 				nulled = true
-		# Inverting: a null block on any side of the sensor inverts each power
-		# block's axis, except an axis whose far side IS the null block (that
-		# one stays normal, watching the null).
-		if nulled:
-			for d in 4:
-				if powered & (1 << d):
-					var far := cell(i) + DIRS[d ^ 1]
-					if not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
-						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		var count := 0
 		for d in 4:
 			if powered & (1 << d):
 				count += 1
+		# Inverting: a null block on any side of the sensor inverts it. Two
+		# power blocks (a gate) are inverted together. Otherwise each power
+		# block's axis is inverted, except an axis whose far side IS the null
+		# block (that one stays normal, watching the null).
+		if nulled:
+			for d in 4:
+				if powered & (1 << d):
+					var far := cell(i) + DIRS[d ^ 1]
+					if count == 2 or not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
+						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		if count == 1:
 			for d in 4:
 				if powered & (1 << d):
@@ -1067,6 +1068,16 @@ func _index_edges() -> bool:
 		for d in sensor_sides(i):
 			if not _sig_occupied(w[2][d]) and cell_occupied(cell(i) + DIRS[d]):
 				rising.append(d)
+		if sensor_and(i):
+			# AND gate: flips when its watched sides become all occupied.
+			var before := true
+			var now := true
+			for d in sensor_sides(i):
+				before = before and _sig_occupied(w[2][d])
+				now = now and cell_occupied(cell(i) + DIRS[d])
+			rising.clear()
+			if now and not before:
+				rising.append_array(sensor_sides(i))
 		if rising.is_empty():
 			continue
 		for p in _sensor_triggered(i, rising):
@@ -1083,18 +1094,20 @@ func _index_edges() -> bool:
 
 ## The power blocks of observer i that a change on `hits` (sides) drives. A
 ## power block's axis is it and the side opposite it: a change there drives
-## it. Power on two opposite sides: a change on either other side drives both
-## (an AND Blinker needs both other sides to change).
+## it. Two power blocks make a gate that drives both: side by side it's an
+## OR (either watched side), opposite each other an AND (both watched sides:
+## for a Blinker both change in the same step, for a Switch both are occupied).
 func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	var out: Array[int] = []
 	var pair := sensor_pair(i)
 	if not pair.is_empty():
-		var free := 0   # watched sides that aren't a null block
-		for d in sensor_sides(i):
-			var nb := cell(i) + DIRS[d]
-			if not (in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK):
-				free += 1
-		var need := 2 if color_map[i] == SENSOR_AND and free >= 2 else 1
+		var need := 2 if sensor_and(i) else 1
+		if need == 2 and is_sensor(color_map[i]):
+			# A watched side that is a null block never changes: one is enough.
+			for d in sensor_sides(i):
+				var nb := cell(i) + DIRS[d]
+				if in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK:
+					need = 1
 		if hits.size() >= need:
 			out.append_array(pair)
 		return out
@@ -1105,17 +1118,24 @@ func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	return out
 
 
-## The two power blocks of an observer that has power on two opposite sides
-## (and nothing else: it watches the other two sides), or [].
+## The two power blocks of an observer that has exactly two (it watches the
+## other two sides), or []. They form a gate: see sensor_and.
 func sensor_pair(i: int) -> Array[int]:
 	var ps := sensor_powers(i)
 	if ps.size() != 2:
 		return []
+	return ps
+
+
+## Is observer i an AND gate (power on two opposite sides)? Two power blocks
+## side by side make an OR gate instead.
+func sensor_and(i: int) -> bool:
+	var ps := sensor_powers(i)
+	if ps.size() != 2:
+		return false
 	var a := cell(ps[0])
 	var b := cell(ps[1])
-	if a.x != b.x and a.y != b.y:
-		return []   # side by side, not opposite
-	return ps
+	return a.x == b.x or a.y == b.y
 
 
 ## The power block on the side of observer i opposite side d, or EMPTY.

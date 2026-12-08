@@ -33,7 +33,7 @@ Contents
    9  Green slime      N-blocks           blocks 19
   10  Teleport         N-blocks           blocks 13
   11  Null block       Function blocks    blocks 9
-  12  Blinker          Function blocks    blocks 11 (AND Blinker: 16)
+  12  Blinker          Function blocks    blocks 11 (old AND Blinker 16 loads as 11)
   13  Switch           Function blocks    blocks 17
   14  Index            Function blocks    blocks 18
   15  Kill block       Z-blocks           blocks 10
@@ -45,8 +45,7 @@ Contents
   21  Blue junction    Junctions          holds 2
   22  Wild junction    Junctions          holds 100
 
-States that are the same block: the AND Blinker is a Blinker switched with
-Q / E in the editor; an off belt standing up is the same belt; an on toggle
+States that are the same block: an off belt standing up is the same belt; an on toggle
 (green block) and an off toggle (dark green floor) are the same toggle.
 
 
@@ -202,22 +201,24 @@ OBSERVERS SEE  (what counts as a change / an occupant on a watched side)
    Lights up and shows a coloured strip on each side it's nulling [N2].
    Sticks only to a piston's front face and to glue. Burns (kill dies).
 
-12 BLINKER (AND Blinker)
+12 BLINKER
    Power blocks touching it are its outputs; it watches the other sides.
    A change on a watched side pulses the power block opposite for one round
-   (on both if they're on opposite sides) [S1-S5]. AND: both watched sides
-   must change in the same step [S2b]. Indicator line per watched side:
+   [S1-S5]. Two power blocks make a gate that drives both [S2b]: side by
+   side an OR (either watched side changes), opposite each other an AND
+   (both watched sides change in the same step; taller indicator lines). Indicator line per watched side:
    green = output on, red = off. Pushable; sticks to a piston's face and
    glue; burns (kill dies) [S8].
 
 13 SWITCH
    Like the Blinker, but holds its output on while a watched side is
-   occupied [W1-W3].
+   occupied [W1-W3]. Gates: OR = either side occupied, AND = both.
 
 14 INDEX
    Like the Blinker, but a T flip-flop: each arrival on a watched side flips
    its output, held until the next arrival [I1-I4]. Remembers its bits
-   through undo.
+   through undo. Gates: OR = an arrival on either side, AND = the moment
+   both sides are occupied.
 
 15 KILL BLOCK
    Live while its chain touches an on junction (faint while off). Live, it
@@ -668,7 +669,8 @@ Power + Null block
   power block's axis [S2c].
 Power + Blinker
   The Blinker's outputs: a power block touching it pulses for one round on a
-  change opposite it. Power on two opposite sides allows the AND mode.
+  change opposite it. Two power blocks: side by side an OR gate, opposite an
+  AND gate.
   Linked power blocks wear the filled-circle look [S1-S4].
 Power + Switch
   The Switch's outputs: held on while the opposite side is occupied.
