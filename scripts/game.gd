@@ -29,8 +29,6 @@ var completed := {}
 var map_spots := {}            # map id -> last cell the player stood on
 
 var sky: PixelSky
-var _bg_lines: BgLines         # the plain background's pattern (a setting)
-var bg_lines_on := false
 var world: Node2D              # holds the board or the overworld
 var board: Board
 var overworld: Overworld
@@ -76,8 +74,6 @@ func _ready() -> void:
 	sky = PixelSky.new()
 	sky.preset = "dream"
 	bg.add_child(sky)
-	_bg_lines = BgLines.new()
-	bg.add_child(_bg_lines)
 	world = Node2D.new()
 	add_child(world)
 	_build_fx()
@@ -293,7 +289,6 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
-	_update_bg_lines(delta)
 	if _pv_ui:
 		_preview_ui_refresh()
 	if map_name_label:
@@ -778,7 +773,6 @@ func _build_main_menu() -> void:
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _map_blur_check: CheckButton
-var _bg_lines_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -857,19 +851,6 @@ func _build_settings() -> void:
 		_apply_map_blur(on)
 		_save_game_settings())
 	brow.add_child(_map_blur_check)
-	var lrow := HBoxContainer.new()
-	lrow.add_theme_constant_override("separation", 16)
-	box.add_child(lrow)
-	var ll := _text("Background pattern", 18, UITheme.MUTED)
-	ll.custom_minimum_size.x = 150
-	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lrow.add_child(ll)
-	_bg_lines_check = CheckButton.new()
-	_bg_lines_check.tooltip_text = "Squares on the plain grey background (Background: Off)"
-	_bg_lines_check.toggled.connect(func(on: bool):
-		bg_lines_on = on
-		_save_game_settings())
-	lrow.add_child(_bg_lines_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -909,9 +890,6 @@ func _load_game_settings() -> void:
 	var mb := bool(cfg.get_value("game", "map_blur", true))
 	_map_blur_check.set_pressed_no_signal(mb)
 	_apply_map_blur(mb, false)
-	bg_lines_on = bool(cfg.get_value("game", "bg_lines", false))
-	_bg_lines_check.set_pressed_no_signal(bg_lines_on)
-	_bg_lines.strength = 1.0 if bg_lines_on and PixelSky.plain else 0.0
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
@@ -933,7 +911,6 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "plain_background", PixelSky.plain)
 	cfg.set_value("game", "map_blur", map_blur)
-	cfg.set_value("game", "bg_lines", bg_lines_on)
 	cfg.save(SETTINGS)
 
 
@@ -1599,7 +1576,6 @@ var map_blur := true         # setting: blur the map's edges, or lift the levels
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
 var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
 var _mix_tween: Tween
-const PV_STATS_ROOM := 150.0         # a board's bar and stats below it, in its pixels
 const PV_LIFT := Board.CELL * 0.32   # how far a level floats up with the blur off
 var _pv_open_before := {}     # node index -> true: open when you entered a level from its preview
 
@@ -1713,16 +1689,6 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
-## The background pattern: shown on the plain background when the setting is
-## on (fading in and out), and pinned to the map so they scroll and zoom with
-## it. Off the map they keep the map's last view.
-func _update_bg_lines(delta: float) -> void:
-	var want := 1.0 if PixelSky.plain and bg_lines_on else 0.0
-	_bg_lines.strength = move_toward(_bg_lines.strength, want, delta * 3.0)
-	if _bg_lines.visible and is_instance_valid(_pv_world):
-		_bg_lines.view = _pv_world.get_global_transform()
-
-
 func _set_blur_mix(v: float) -> void:
 	_blur_mix = v
 	_apply_pv_fx()
@@ -1817,69 +1783,7 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
-	_bg_lines.segments = _bg_road_segments()
-	var holes: Array[Rect2] = []
-	for i in _pv_items:
-		if _pv_items[i] is Board:
-			var sc := (_pv_items[i] as Board).scale.y
-			holes.append(_pv_item_rect(i).grow_individual(0, PV_LIFT * sc, 0, PV_STATS_ROOM * sc))   # and its bar and stats
-	_bg_lines.holes = holes
 	_apply_pv_fx()
-
-
-## The background pattern's lines: one per road between two levels in the
-## same row or column, along the grid, from just past one level's edge to
-## just short of the other's (in _pv_world space, which the pattern uses).
-func _bg_road_segments() -> Array:
-	var out := []
-	var m: Dictionary = maps[map_index]
-	var g := BgLines.GRID
-	for r in m.get("roads", []):
-		var i := Campaign.node_index(m, str(r["a"]))
-		var j := Campaign.node_index(m, str(r["b"]))
-		if i < 0 or j < 0 or not _pv_items.has(i) or not _pv_items.has(j):
-			continue
-		var si := overworld.slot_of(i)
-		var sj := overworld.slot_of(j)
-		if si.x != sj.x and si.y != sj.y:
-			continue   # not in line: no straight road to draw
-		var ri := _pv_item_rect(i)
-		var rj := _pv_item_rect(j)
-		var dashed := str(r.get("style", "solid")) == "dotted"
-		if si.y == sj.y:
-			var y := roundf(ri.get_center().y / g) * g
-			var left := ri if ri.position.x < rj.position.x else rj
-			var right := rj if left == ri else ri
-			var x0 := ceilf((left.end.x + g * 0.5) / g) * g
-			var x1 := floorf((right.position.x - g * 0.5) / g) * g
-			if x1 > x0:
-				out.append([Vector2(x0, y), Vector2(x1, y), dashed])
-		else:
-			var x := roundf(ri.get_center().x / g) * g
-			var top := ri if ri.position.y < rj.position.y else rj
-			var bottom := rj if top == ri else ri
-			var under := top.end.y
-			if _pv_items[i if top == ri else j] is Board:
-				under += PV_STATS_ROOM * (_pv_items[i if top == ri else j] as Board).scale.y   # clear of its bar and stats
-			var y0 := ceilf((under + g * 0.5) / g) * g
-			var y1 := floorf((bottom.position.y - g * 0.5) / g) * g
-			if y1 > y0:
-				out.append([Vector2(x, y0), Vector2(x, y1), dashed])
-	return out
-
-
-## Where node i's preview sits in _pv_world (a board's tiles, at rest).
-func _pv_item_rect(i: int) -> Rect2:
-	var it = _pv_items[i]
-	if it is Board:
-		var b: Board = it
-		var rest: Vector2 = b.get_meta("rest") if b.has_meta("rest") else b.position
-		var o := Vector2(b.state.origin * Board.CELL) * b.scale
-		return Rect2(rest + o, b.pixel_size() * b.scale)
-	if it is Control:
-		return Rect2(it.position, it.size)
-	var c := _pv_center(i)
-	return Rect2(c, Vector2.ZERO)
 
 
 ## The white line by locked level i (board b), across the side facing the
