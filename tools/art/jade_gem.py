@@ -1,74 +1,60 @@
-# The goal (called "prism" in code): a square-cut jade gem filling the tile
-# like the other blocks: a bevel stepping down from each side to a flat table
-# face, lit from the top left. 24 x 24 art pixels, 12 frames, scaled x4 ->
-# 96 px frames. Run: python3 tools/art/jade_gem.py assets/blocks
+# The goal (called "prism" in code): a small square-cut jade gem, 12 x 12 art
+# pixels, sitting in the middle of its 24 x 24 tile: a bevel stepping down to
+# a flat table face, lit from the top left. 12 frames, scaled x4 -> 96 px
+# frames. Run: python3 tools/art/jade_gem.py assets/blocks
 import sys
 from PIL import Image
 
-N = 24
+N = 24                     # the tile, in art pixels
+G = 12                     # the gem
+O = (N - G) // 2           # its top left corner in the tile
 def hx(s): return tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (255,)
-OUT = hx("#07291C")
-J = [hx(c) for c in ("#0B3F2A", "#115236", "#186843", "#208052", "#2C9A64",
-                     "#41AF77", "#61C58F", "#8ADAAF", "#B8EED0", "#E4FFF1")]
+OUT = hx("#0B3A27")
+# bright jade, darkest -> lightest
+J = [hx(c) for c in ("#1A7048", "#23875A", "#2FA36D", "#3FBC80", "#56D094",
+                     "#74E0AA", "#97ECC2", "#BAF5D8", "#DBFCEB", "#F4FFF9")]
 GLINT = J[9]
-# shade of each side of a step: top, left, right, bottom
-OUTER = {"t": 7, "l": 6, "r": 2, "b": 1}
-INNER = {"t": 5, "l": 5, "r": 3, "b": 3}
-# light refracting inside the stone (on the table)
-REFRACT = set()
-
-
-def side(x, y):
-    """Which side of the square (x, y) leans towards, and how far in it is."""
-    dx, dy = x + 0.5 - 12, y + 0.5 - 12
-    depth = 12 - max(abs(dx), abs(dy))
-    if abs(dy) >= abs(dx):
-        s = "t" if dy < 0 else "b"
-    else:
-        s = "l" if dx < 0 else "r"
-    return s, depth
+OUTER = {"t": 7, "l": 6, "r": 2, "b": 1}     # the bevel's sides
+INNER = {"t": 5, "l": 5, "r": 3, "b": 3}     # the step inside it
 
 
 def frame(f, lit=True):
     im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     px = im.load()
-    for y in range(N):
-        for x in range(N):
-            corner = (x in (0, N - 1)) and (y in (0, N - 1))
-            if corner:
-                continue                        # rounded off, like the blocks
-            s, depth = side(x, y)
-            if depth < 1 or ((x in (1, N - 2)) and (y in (1, N - 2))):
-                px[x, y] = OUT
-                continue
-            if depth < 4:                       # the outer bevel
-                k = OUTER[s]
-            elif depth < 6:                     # the inner step
-                k = INNER[s]
-            else:                               # the table: light from the top left
-                t = (x + y) - 24
-                k = 5 if t < -4 else (4 if t < 5 else 3)
-                if (x, y) in REFRACT:
-                    k += 2
-            # the step edges catch the light on the lit sides
-            if depth in (3.5, 5.5) and s in ("t", "l"):
-                k += 1
-            px[x, y] = J[k]
+    for gy in range(G):
+        for gx in range(G):
+            if gx in (0, G - 1) and gy in (0, G - 1):
+                continue                                 # rounded corners
+            dx, dy = gx + 0.5 - G / 2, gy + 0.5 - G / 2
+            depth = G / 2 - max(abs(dx), abs(dy))        # 0.5 at the rim
+            if depth < 1 or (gx in (1, G - 2) and gy in (1, G - 2)):
+                c = OUT
+            else:
+                s = ("t" if dy < 0 else "b") if abs(dy) >= abs(dx) else ("l" if dx < 0 else "r")
+                if depth < 3:
+                    k = OUTER[s]
+                elif depth < 4:
+                    k = INNER[s]
+                else:
+                    k = 6 if gx + gy < G - 1 else 4     # the table, lit from the top left
+                c = J[k]
+            px[O + gx, O + gy] = c
     # the glint: a band sweeping down across it
-    if f < 7:
-        s0 = -6 + f * 6.0
-        for y in range(N):
-            for x in range(N):
-                c = px[x, y]
+    if f < 6:
+        s0 = -1 + f * 3.0
+        for gy in range(G):
+            for gx in range(G):
+                c = px[O + gx, O + gy]
                 if c[3] == 0 or c == OUT:
                     continue
-                d = (x + y) - s0 - 12
-                if abs(d) < 0.8:
-                    px[x, y] = GLINT
-                elif abs(d) < 2.0:
-                    px[x, y] = J[8]
-    stars = {8: [(6, 6, 1)], 9: [(6, 6, 2)], 10: [(6, 6, 1)]}
+                d = (gx + gy) - s0 - 4
+                if abs(d) < 0.6:
+                    px[O + gx, O + gy] = GLINT
+                elif abs(d) < 1.6:
+                    px[O + gx, O + gy] = J[8]
+    stars = {7: [(3, 3, 1)], 8: [(3, 3, 1)], 9: [(3, 3, 2)], 10: [(3, 3, 1)]}
     for (sx, sy, arms) in stars.get(f, []):
+        sx, sy = O + sx, O + sy
         px[sx, sy] = GLINT
         for k in range(1, arms + 1):
             for (ax, ay) in ((k, 0), (-k, 0), (0, k), (0, -k)):
