@@ -1,14 +1,16 @@
 # The goal (called "prism" in code): a square ice-blue crystal block with a
 # drop shadow: bevelled sides lit from the top left around a flat face, with
-# a glint sweeping across it. 24 x 24 art pixels (the blocks' pixel size),
-# 12 frames, scaled x4 -> 96 px frames.
+# a glint sweeping across it. Drawn on a 12 x 12 grid filling its tile like a
+# block (so its pixels are twice the size of the blocks'), 12 frames, scaled
+# x8 -> 96 px frames.
 # Run: python3 tools/art/goal_crystal.py assets/blocks [colour]
 #      (colour: one of PALETTES, default sky; "sheet" draws them all side by side)
 import colorsys
 import sys
 from PIL import Image
 
-N = 24
+N = 12
+SCALE = 96 // N
 def hx(s, a=255): return tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (a,)
 # pastel hues (0..1); each makes a 10-step ramp, darkest -> white
 PALETTES = {"sky": 0.57, "mint": 0.42, "lavender": 0.72, "pink": 0.92, "peach": 0.06,
@@ -29,9 +31,9 @@ def ramp(h):
 
 J = ramp(PALETTES["sky"])
 SHADOW = (4, 8, 24, 120)
-S0, S1 = 1, 20             # the crystal's square: columns/rows S0..S1 (20 wide)
-DROP = 3                   # the shadow falls this far down and right
-BEVEL = 4                  # the sloping sides
+S0, S1 = 0, 10             # the crystal's square: columns/rows S0..S1 (11 wide)
+DROP = 1                   # the shadow falls this far down and right
+BEVEL = 2                  # the sloping sides
 SIDE = {"t": 7, "l": 6, "r": 3, "b": 2}
 
 
@@ -69,19 +71,18 @@ def frame(f, lit=True):
                 k = 6 if dx + dy < -1 else 5               # the face, lit from the top left
             px[x, y] = J[k]
     # a highlight on the face's top left corner
-    for (hx_, hy_) in ((S0 + BEVEL, S0 + BEVEL), (S0 + BEVEL + 1, S0 + BEVEL), (S0 + BEVEL, S0 + BEVEL + 1)):
-        px[hx_, hy_] = J[8]
+    px[S0 + BEVEL, S0 + BEVEL] = J[8]
     # the glint: a band sweeping down across it
     if f < 6:
-        s0 = -10 + f * 7.0
+        s0 = -5 + f * 3.5
         for y in range(N):
             for x in range(N):
                 if not in_square(x, y) or min(x - S0, S1 - x, y - S0, S1 - y) == 0:
                     continue
-                d = (x + y) - s0 - 10
-                if abs(d) < 0.7:
+                d = (x + y) - s0 - 5
+                if abs(d) < 0.6:
                     px[x, y] = J[9]
-                elif abs(d) < 1.7:
+                elif abs(d) < 1.1:
                     px[x, y] = J[8]
     if not lit:
         for y in range(N):
@@ -90,7 +91,7 @@ def frame(f, lit=True):
                 if a == 255:
                     grey = (r + g + b) / 3
                     px[x, y] = tuple(int((v * 0.4 + grey * 0.6) * 0.55) for v in (r, g, b)) + (a,)
-    return im.resize((N * 4, N * 4), Image.NEAREST)
+    return im.resize((N * SCALE, N * SCALE), Image.NEAREST)
 
 
 dst = sys.argv[1]
