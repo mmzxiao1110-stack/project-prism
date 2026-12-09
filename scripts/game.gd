@@ -371,9 +371,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			_go(func(): _show_title())
 			get_viewport().set_input_as_handled()
 			return
-		# Esc goes straight to the main menu (no pause menu).
+		# In a level, Esc goes back to the map (zooming back out to the level's
+		# preview); on the map, to the main menu.
+		if screen == Screen.LEVEL and won:
+			get_viewport().set_input_as_handled()
+			return   # won: on its way back already
 		Sfx.play("51-forfeit")
-		_go(func(): _show_title())
+		if screen == Screen.LEVEL:
+			if not _community_level.is_empty():
+				_go(func(): _show_community())
+			elif previewing and board != null:
+				map_spots[maps[map_index]["id"]] = [overworld_spot().x, overworld_spot().y]
+				_zoom_out_of_level()
+			else:
+				_go(func(): _show_map(map_index))
+		else:
+			_go(func(): _show_title())
 		get_viewport().set_input_as_handled()
 		return
 	match screen:
