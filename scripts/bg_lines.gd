@@ -12,7 +12,7 @@ extends Node2D
 ## holds one. Nothing is stored, so they're endless and the same every time
 ## you come back to a spot.
 
-const GRID := 68.0           # map pixels per grid square (about 45 on a 1280-wide window)
+const GRID := 136.0          # map pixels per grid square (about 90 on a 1280-wide window)
 const CHANCE := 0.10         # how many squares are filled in
 const PX := 4.0              # one art pixel
 const DASH := 3              # a dashed line: grid steps on, then off
