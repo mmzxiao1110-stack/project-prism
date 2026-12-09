@@ -565,7 +565,7 @@ func _draw_selection() -> void:
 	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
 
 
-## The goal (still "prism" in code): a glowing ice crystal floating in its
+## The goal (still "prism" in code): an ice crystal filling its
 ## tile (tools/art/goal_crystal.py draws the frames).
 func _draw_prism(i: int, pos: Vector2) -> void:
 	if nova >= NOVA_RISE:
