@@ -317,11 +317,7 @@ func _check_win() -> void:
 		return
 	won = true
 	_won_timer = WIN_DELAY
-	# Light bursts out of the prism like rising bubbles.
-	for i in state.hold_map.size():
-		if state.hold_map[i] == LevelState.PRISM:
-			var p := board.to_global(Vector2(state.cell(i) + state.origin) * Board.CELL + Vector2(Board.TILE, Board.TILE) * 0.5)
-			_burst(p)
+	board.nova = 0.0   # the prism goes supernova (Board._draw_nova)
 
 
 func _finish_level() -> void:
@@ -644,49 +640,6 @@ func _build_fx() -> void:
 	menu_root.visible = false
 
 	_layout()
-
-
-func _bubble_texture() -> ImageTexture:
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		for x in 16:
-			var d := Vector2(x - 7.5, y - 7.5).length()
-			var a := 0.0
-			if d < 7.5 and d > 5.5:
-				a = 0.9
-			elif d <= 5.5:
-				a = 0.18
-			if x in [4, 5] and y in [4, 5]:
-				a = 1.0
-			img.set_pixel(x, y, Color(1, 1, 1, a))
-	return ImageTexture.create_from_image(img)
-
-
-## A one-off burst of light bubbles rising from `at` (screen position).
-func _burst(at: Vector2) -> void:
-	var p := CPUParticles2D.new()
-	p.texture = _bubble_texture()
-	p.one_shot = true
-	p.amount = 40
-	p.lifetime = 2.2
-	p.explosiveness = 0.85
-	p.position = at
-	p.direction = Vector2(0, -1)
-	p.spread = 70.0
-	p.gravity = Vector2(0, -60)
-	p.initial_velocity_min = 80.0
-	p.initial_velocity_max = 260.0
-	p.scale_amount_min = 0.8
-	p.scale_amount_max = 2.4
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 0.9))
-	g.set_color(1, Color(0.7, 0.8, 1.0, 0.0))
-	p.color_ramp = g
-	p.hue_variation_min = -1.0
-	p.hue_variation_max = 1.0
-	fx.add_child(p)
-	p.emitting = true
-	get_tree().create_timer(3.0).timeout.connect(p.queue_free)
 
 
 # ------------------------------------------------------------- main menu
@@ -1523,6 +1476,7 @@ var _pv_sub: Label
 var _pv_hint: Label
 var _pv_button: Button        # on the map: "Zoom in"
 var _sky_button: Button       # on the map: background on / off
+var _pv_open_before := {}     # node index -> true: open when you entered a level from its preview
 
 
 func _build_preview_ui() -> void:
@@ -1612,6 +1566,22 @@ func _preview_build() -> void:
 			_pv_world.add_child(b)
 			b.fit_level(Rect2(c - cell * 0.5, cell), 1.0)
 			_pv_items[i] = b
+			# A white line around levels you can't play yet; one the level you
+			# just beat unlocked shortens away once the screen has surfaced.
+			var locked := not overworld.is_open(i)
+			var fresh := not locked and not _pv_open_before.is_empty() and not _pv_open_before.has(i)
+			if locked or fresh:
+				var bar := PreviewBarrier.new()
+				var pad := Board.ART_PX * 4.0
+				bar.rect = Rect2(Vector2(-pad, -pad), b.pixel_size() + Vector2(pad, pad) * 2.0)
+				bar.width = Board.ART_PX * 1.5
+				b.add_child(bar)
+				if fresh:
+					var tw := bar.create_tween()
+					tw.tween_interval(0.5)
+					tw.tween_callback(func(): Sfx.play("10-clear-single"))
+					tw.tween_property(bar, "amount", 0.0, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+					tw.tween_callback(bar.queue_free)
 		else:
 			var kind := str(n.get("kind", ""))
 			var l := Label.new()
@@ -1625,6 +1595,7 @@ func _preview_build() -> void:
 			l.position = c - cell * 0.5
 			_pv_world.add_child(l)
 			_pv_items[i] = l
+	_pv_open_before.clear()
 
 
 ## The middle of node i's space in _pv_world.
@@ -1827,6 +1798,11 @@ func _preview_key(k: InputEventKey) -> void:
 	Sfx.play("50-menu-pick")
 	var node: Dictionary = n.duplicate()
 	node["key"] = "%s/%s" % [m["id"], n["id"]]
+	# Remember what's open, so a win can show what it unlocked.
+	_pv_open_before.clear()
+	for j in m["nodes"].size():
+		if overworld.is_open(j):
+			_pv_open_before[j] = true
 	_show_level(node)   # the level is already on screen: no transition
 
 

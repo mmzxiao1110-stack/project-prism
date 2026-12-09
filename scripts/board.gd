@@ -170,6 +170,10 @@ var _next_blink := 2.5
 var _twitch := 0.0
 var _next_twitch := 4.0
 var _win_glow := 0.0
+## Seconds since the prism went supernova on a win (-1 = it hasn't).
+var nova := -1.0
+const NOVA_RISE := 0.45     # the prism brightens to pure white
+const NOVA_BLAST := 1.1     # then bursts into light and is gone
 var _puffs: Array = []      # [centre, age] for each piece that just burned
 var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
 var _belt_ticks := 0        # LevelState.belt_ticks we've animated up to
@@ -203,6 +207,7 @@ func set_state(s: LevelState, snap := true) -> void:
 		for k in s.players.size():
 			_vis_pl[s.player_ids[k]] = _cell_px(s.players[k])
 		_win_glow = 0.0
+		nova = -1.0
 		_belt_ticks = s.belt_ticks
 	_last_colors = _colors_by_id()
 	queue_redraw()
@@ -344,6 +349,8 @@ func _process(delta: float) -> void:
 		f[1] += delta
 	_pop_fx = _pop_fx.filter(func(f): return f[1] < POP_TIME)
 	_hop = maxf(0.0, _hop - delta * 7.0)
+	if nova >= 0.0:
+		nova += delta
 	_bump = maxf(0.0, _bump - delta * 6.0)
 	_win_glow = move_toward(_win_glow, 1.0 if not state.chain_cells.is_empty() else 0.0, delta * 3.0)
 	_next_blink -= delta
@@ -553,6 +560,8 @@ func _draw_selection() -> void:
 ## The Prism: a glass prism with a light sweep; lit, it fills with a drifting
 ## rainbow and glows.
 func _draw_prism(i: int, pos: Vector2) -> void:
+	if nova >= NOVA_RISE:
+		return   # gone in the supernova
 	var lit := state.prism_lit(i)
 	var frame := int(_time * PRISM_FPS) % 12
 	var sheet: Texture2D = PRISM_LIT if lit else PRISM_DARK
@@ -563,6 +572,11 @@ func _draw_prism(i: int, pos: Vector2) -> void:
 ## the player, flaring brighter the closer they get, so the overlap is hidden
 ## in light.
 func _draw_prism_over() -> void:
+	if nova >= 0.0:
+		for i in state.hold_map.size():
+			if state.hold_map[i] == LevelState.PRISM:
+				_draw_nova(i, _vis[state.id_map[i]])
+		return
 	for i in state.hold_map.size():
 		if state.hold_map[i] != LevelState.PRISM:
 			continue
@@ -577,6 +591,45 @@ func _draw_prism_over() -> void:
 		# No glow: just a white flash on the prism itself as you step onto it.
 		draw_rect(Rect2(pos, Vector2(TILE, TILE)), Color(1, 1, 1, 0.55 * near * near))
 		return
+
+
+## The win: the prism swells with light until it's pure white, then bursts
+## like a supernova (a blinding core, a shock ring, pixel sparks) and is gone.
+func _draw_nova(i: int, pos: Vector2) -> void:
+	var c := pos + Vector2(TILE, TILE) * 0.5
+	if nova < NOVA_RISE:
+		var t := nova / NOVA_RISE
+		var e := t * t * (3.0 - 2.0 * t)
+		var s := 1.0 + 0.12 * e + 0.04 * sin(nova * 60.0) * e   # trembling
+		var size := Vector2(TILE, TILE) * s
+		var r := Rect2(c - size * 0.5, size)
+		var frame := int(_time * PRISM_FPS) % 12
+		draw_texture_rect_region(PRISM_LIT, r, Rect2(frame * TILE, 0, TILE, TILE))
+		draw_rect(r, Color(1, 1, 1, e))
+		# a halo gathering around it
+		for k in 4:
+			draw_circle(c, TILE * (0.6 + 0.25 * k) * (0.5 + e), Color(1, 1, 1, 0.07 * e))
+		return
+	var b := (nova - NOVA_RISE) / NOVA_BLAST
+	if b >= 1.0:
+		return
+	var out := 1.0 - pow(1.0 - b, 3.0)          # fast, then slowing
+	var fade := 1.0 - b
+	# the blinding core: soft layers, biggest first
+	for k in 6:
+		var rr := TILE * (0.4 + out * 2.6) * (1.0 - k * 0.14)
+		draw_circle(c, rr, Color(1, 1, 1, fade * fade * 0.22))
+	draw_circle(c, TILE * 0.55 * (1.0 - b), Color(1, 1, 1, fade))
+	# the shock ring
+	draw_arc(c, TILE * (0.5 + out * 4.5), 0.0, TAU, 48, Color(0.85, 0.97, 1.0, fade * 0.8), ART_PX * 2.0 * fade + 1.0)
+	# pixel sparks flung out, rainbow tinted like the prism's light
+	for k in 16:
+		var a := TAU * k / 16.0 + float(i) * 0.7
+		var dist := TILE * (0.4 + out * (3.0 + 1.6 * fmod(k * 0.618, 1.0)))
+		var p := c + Vector2(cos(a), sin(a)) * dist
+		var col := Color.from_hsv(fmod(k / 16.0 + _time * 0.2, 1.0), 0.35, 1.0, fade)
+		var sz := ART_PX * (2.0 if k % 2 == 0 else 1.0)
+		draw_rect(Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
 
 
 func _draw_hover() -> void:
