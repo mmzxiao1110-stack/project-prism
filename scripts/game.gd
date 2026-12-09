@@ -1509,11 +1509,6 @@ const PREVIEW_ZOOM := 0.26    # seconds: the box opening into the level (and bac
 const PREVIEW_GLIDE := 0.34   # seconds: gliding to the next level (eased in and out)
 const PV_CELL := Vector2(0.5, 0.56)      # a level's space, in screens
 const PV_SPACING := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
-const PV_LIT := Color(1, 1, 1, 1)
-const PV_DIM := Color(0.46, 0.46, 0.54, 1.0)      # darker, not see-through
-const PV_LOCKED := Color(0.27, 0.27, 0.33, 1.0)
-const PV_SHADE := 0.45         # how much the sky behind a neighbour is darkened
-const PV_SHADE_LOCKED := 0.6
 var previewing := false
 var _pv_world: Node2D         # every level of the map (in world, so leaving the map frees it)
 var _pv_items := {}           # node index -> Board (or a Label for start / end / empty spots)
@@ -1622,30 +1617,12 @@ func _preview_build() -> void:
 			l.position = c - cell * 0.5
 			_pv_world.add_child(l)
 			_pv_items[i] = l
-	_preview_tint(false)
 
 
 ## The middle of node i's space in _pv_world.
 func _pv_center(i: int) -> Vector2:
 	var s := overworld.slot_of(i)
 	return Vector2(s) * get_viewport_rect().size * PV_SPACING
-
-
-## The level you're on lit, the rest darker (locked ones darker still).
-func _preview_tint(animate: bool) -> void:
-	for i in _pv_items:
-		var col := PV_LIT if i == _pv_node else (PV_DIM if overworld.is_open(i) else PV_LOCKED)
-		var shade := 0.0 if i == _pv_node else (PV_SHADE if overworld.is_open(i) else PV_SHADE_LOCKED)
-		var it: CanvasItem = _pv_items[i]
-		var sh: CanvasItem = it.get_node_or_null("Shade")
-		if animate:
-			_pv_tween.parallel().tween_property(it, "modulate", col, PREVIEW_GLIDE)
-			if sh:
-				_pv_tween.parallel().tween_property(sh, "self_modulate:a", shade, PREVIEW_GLIDE)
-		else:
-			it.modulate = col
-			if sh:
-				sh.self_modulate.a = shade
 
 
 ## Puts _pv_world's point `cam` at screen point `at`, at zoom z.
@@ -1752,17 +1729,6 @@ func _preview_board(i: int) -> Board:
 	var b := Board.new()
 	b.show_grid = true
 	b.set_state(s, true)
-	# A shade behind the board: none on the level you're on (the sky shows
-	# through its grid as in play), darker on the others (see _preview_tint).
-	var back := Panel.new()
-	back.name = "Shade"
-	back.show_behind_parent = true
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back.add_theme_stylebox_override("panel", UITheme.box(Color(0.02, 0.02, 0.05), Board.ART_PX * 2, Color.TRANSPARENT, 0, Vector4.ZERO))
-	back.position = Vector2(-Board.ART_PX * 2, -Board.ART_PX * 2)
-	back.size = b.pixel_size() + Vector2(Board.ART_PX * 4, Board.ART_PX * 4)
-	back.self_modulate.a = 0.0
-	b.add_child(back)
 	return b
 
 
@@ -1786,7 +1752,6 @@ func _preview_step(d: Vector2i) -> void:
 	_pv_tween = create_tween()
 	_pv_tween.tween_method(func(t: float): _pv_apply(from.lerp(to, t), mid, 1.0),
 		0.0, 1.0, PREVIEW_GLIDE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_preview_tint(true)
 
 
 func _preview_text() -> void:
