@@ -17,7 +17,6 @@ var completed: Dictionary = {}
 var open := true              # can you reach this spot yet
 var size := Vector2(960, 600)
 
-var _time := 0.0
 var _font: Font
 
 
@@ -25,9 +24,8 @@ func _ready() -> void:
 	_font = UITheme.font()
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	queue_redraw()
+func _process(_delta: float) -> void:
+	queue_redraw()   # its open/solved state can change while shown
 
 
 ## The map the card is about.
@@ -60,13 +58,12 @@ func _draw() -> void:
 			title = "The End"
 	_text(header.to_upper(), Vector2(size.x * 0.5, 64), 24, Color(1, 1, 1, a * 0.55))
 	var tw := _text(title.to_upper(), Vector2(size.x * 0.5, 148), 80, white)
-	# chevrons by the title, flowing the way you'd go
+	# chevrons by the title, pointing the way you'd go, fading out from it
 	if mode in ["next", "back"]:
 		var dir := 1.0 if mode == "next" else -1.0
 		var x0 := size.x * 0.5 + dir * (tw * 0.5 + 40.0)
 		for k in 3:
-			var wave := fmod(_time * 1.6 - k * 0.33 + 3.0, 1.0)
-			_chevron(Vector2(x0 + dir * k * 22.0, 124), dir, Color(1, 1, 1, a * (0.25 + 0.75 * (1.0 - wave))))
+			_chevron(Vector2(x0 + dir * k * 22.0, 124), dir, Color(1, 1, 1, a * (1.0 - k * 0.3)))
 	# the map it leads to, like the minimap
 	var hl := -1
 	if mode == "next" or mode == "first":
@@ -104,7 +101,7 @@ func _chevron(c: Vector2, dir: float, col: Color) -> void:
 
 
 ## Map m's spots and roads fitted into r: solved levels filled, the rest
-## open rings, the start a ring, the end a dot; spot hl ringed, pulsing.
+## open rings, the start a ring, the end a dot; spot hl ringed.
 func _diagram(m: Dictionary, r: Rect2, hl: int, a: float) -> void:
 	var nodes: Array = m.get("nodes", [])
 	if nodes.is_empty():
@@ -149,13 +146,12 @@ func _diagram(m: Dictionary, r: Rect2, hl: int, a: float) -> void:
 				else:
 					draw_arc(at[i], 4.0, 0.0, TAU, 16, col, 2.0, true)
 	if hl >= 0 and hl < at.size():
-		var p := fmod(_time * 0.8, 1.0)
 		draw_arc(at[hl], 12.0, 0.0, TAU, 32, Color(1, 1, 1, a), 2.0, true)
-		draw_arc(at[hl], 12.0 + p * 14.0, 0.0, TAU, 32, Color(1, 1, 1, a * (1.0 - p) * 0.7), 2.0, true)
 
 
 ## Every map in a row, joined up: the one you're on filled, the card's map
-## ringed, with dashes running from one to the other; names under both.
+## ringed, with dashes from one to the other and an arrow halfway along;
+## names under both.
 func _route(r: Rect2, a: float) -> void:
 	var n := maps.size()
 	if n < 2:
@@ -172,19 +168,20 @@ func _route(r: Rect2, a: float) -> void:
 			continue
 		Minimap.draw_road(self, Vector2(xs[k], y), Vector2(xs[k + 1], y), true, Color(1, 1, 1, a * FAINT), 10.0, 10.0, 2.0)
 	if hi > lo:
-		# the way you'd go: dashes running from here to there
+		# the way you'd go: dashes from here to there, the arrow in the middle
 		var x0: float = xs[index]
 		var x1: float = xs[tg]
 		var dir := signf(x1 - x0)
+		var mid := (x0 + x1) * 0.5
 		var len := absf(x1 - x0) - 24.0
 		var step := 16.0
-		var off := fmod(_time * 40.0, step)
-		var s := off
+		var s := 4.0
 		while s < len:
 			var x := x0 + dir * (12.0 + s)
-			draw_rect(Rect2(Vector2(roundf(x - 4.0), y - 1.0), Vector2(8, 2)), Color(1, 1, 1, a))
+			if absf(x - mid) > 22.0:   # room for the arrow
+				draw_rect(Rect2(Vector2(roundf(x - 4.0), y - 1.0), Vector2(8, 2)), Color(1, 1, 1, a))
 			s += step
-		_chevron(Vector2(x1 - dir * 14.0, y), dir, Color(1, 1, 1, a))
+		_chevron(Vector2(roundf(mid + dir * 8.0), y), dir, Color(1, 1, 1, a))
 	for k in n:
 		var p := Vector2(xs[k], y)
 		if k == index:

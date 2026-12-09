@@ -152,6 +152,8 @@ func _clear_world() -> void:
 	board = null
 	overworld = null
 	state = null
+	_menu_board = null
+	_menu_state = null
 
 
 func _show_title() -> void:
@@ -166,6 +168,7 @@ func _show_title() -> void:
 		_pick_panel.visible = false
 	_refresh_map_editor()
 	sky.set_preset(_map_theme())
+	_build_menu_board()
 	title_screen.visible = true
 	community_panel.visible = false
 	settings_panel.visible = false
@@ -290,6 +293,7 @@ func _show_title_text(text: String, sub: String) -> void:
 func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
+	_menu_process(delta)
 	_fade_sky(delta)
 	_keep_stats_sharp()
 	_place_counter()
@@ -326,6 +330,94 @@ func _process(delta: float) -> void:
 			Sfx.after_round(m0, state)
 			board.on_state_changed(false)
 			_check_win()
+
+
+# ---------------------------------------------------------- menu backdrop
+
+const MENU_CELL_PX := 80.0     # a cell of the menu's board, on screen
+const MENU_PRESS := 2.0        # seconds between its E presses
+const MENU_FILL := 0.55        # how much of it is blocks
+var _menu_board: Board
+var _menu_state: LevelState
+var _menu_press := 0.0
+var _menu_tick := 0.0
+var _menu_cells: Array = []    # every [block, hold, piston, floor] in the campaign
+
+
+## The main menu's backdrop: a board filling the screen, scattered with
+## blocks taken from the campaign's own levels (and the cat), that presses E
+## every couple of seconds, its pistons and belts running as in a level.
+func _build_menu_board() -> void:
+	var vp := get_viewport_rect().size
+	var w := int(ceil(vp.x / MENU_CELL_PX)) + 1
+	var h := int(ceil(vp.y / MENU_CELL_PX)) + 1
+	var lvl := _menu_level(w, h)
+	_menu_state = LevelState.from_level(lvl, false)
+	_menu_state.auto_settle = false
+	_menu_board = Board.new()
+	_menu_board.show_grid = true
+	world.add_child(_menu_board)
+	_menu_board.set_state(_menu_state, true)
+	var sc := MENU_CELL_PX / Board.CELL
+	_menu_board.scale = Vector2(sc, sc)
+	_menu_board.position = (vp - _menu_board.pixel_size() * sc) * 0.5
+	_menu_board.modulate = Color(1, 1, 1, 0.75)   # under the menu: a touch quieter
+	_menu_press = 0.0
+	_menu_tick = 0.0
+
+
+## A w x h level of random cells from the campaign's levels: the cat left
+## of the menu, where it shows, and only a couple of prisms.
+func _menu_level(w: int, h: int) -> Dictionary:
+	if _menu_cells.is_empty():
+		for m in maps:
+			for n in m.get("nodes", []):
+				var f := str(n.get("file", ""))
+				if f == "":
+					continue
+				var l := LevelData.load_file(f)
+				for y in int(l.get("height", 0)):
+					for x in int(l.get("width", 0)):
+						var c := []
+						for layer in ["blocks", "holds", "pistons", "floor"]:
+							var mat: Array = l.get(layer, [])
+							c.append(int(mat[y][x]) if y < mat.size() and x < (mat[y] as Array).size() else -1)
+						if c[0] != -1 or c[1] != -1:
+							_menu_cells.append(c)
+	var lvl := LevelData.create(w, h, 2)
+	lvl["name"] = "Menu"
+	var cat := Vector2i(w / 5, h / 2 + 1)
+	lvl["players"] = [[cat.x, cat.y]]
+	if _menu_cells.is_empty():
+		return lvl
+	var prisms := 2
+	for y in h:
+		for x in w:
+			if Vector2i(x, y) == cat or randf() > MENU_FILL:
+				continue
+			var c: Array = _menu_cells.pick_random()
+			while c[1] == 300 and prisms <= 0:
+				c = _menu_cells.pick_random()
+			if c[1] == 300:
+				prisms -= 1
+			for k in 4:
+				lvl[["blocks", "holds", "pistons", "floor"][k]][y][x] = c[k]
+	return lvl
+
+
+func _menu_process(delta: float) -> void:
+	if screen != Screen.TITLE or _menu_state == null or not is_instance_valid(_menu_board):
+		return
+	_menu_press += delta
+	if _menu_press >= MENU_PRESS:
+		_menu_press -= MENU_PRESS
+		_menu_state.interact()
+		_menu_board.on_state_changed(true)
+	_menu_tick += delta
+	while _menu_tick >= PISTON_TICK:
+		_menu_tick -= PISTON_TICK
+		if _menu_state.step_round():
+			_menu_board.on_state_changed(false)
 
 
 func _check_win() -> void:
@@ -1623,6 +1715,12 @@ var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
 var hide_previews := false   # setting: show only the level you're on
 var stats_glow := false      # setting: let the edge blur glow over the stats
+## The preview hidden while its level's board zooms in or out over it (two
+## boards on top of each other would double up their see-through tiles).
+var _pv_zooming: Node = null
+## The board scale the stats under a preview are drawn at, whatever the
+## level's own (a 7 x 5 level's): they're the same size on every level.
+const STATS_AT := 1.053
 var _pv_arrows: PreviewArrows   # ...with arrows where the hidden levels are
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
@@ -1766,8 +1864,8 @@ func _keep_stats_sharp() -> void:
 func _fade_other_previews(delta: float) -> void:
 	for i in _pv_items:
 		var it = _pv_items[i]
-		if not is_instance_valid(it):
-			continue
+		if not is_instance_valid(it) or it == _pv_zooming:
+			continue   # (the level zooming in or out stays hidden: its board stands in)
 		var want := 1.0 if not hide_previews or i == _pv_node else 0.0
 		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
 		it.visible = it.modulate.a > 0.001
@@ -1852,6 +1950,7 @@ func _preview_build() -> void:
 			lb.solved = b.collected
 			lb.best = int(best_moves.get(key, -1))
 			lb.stats = level_stats.get(key, {})
+			lb.stats_scale = STATS_AT / b.scale.x
 			lb.stats_a = 1.0 if i == _pv_node else 0.0   # only the level you're on shows its stats
 			_pv_bars[i] = lb
 			b.add_child(lb)
@@ -2107,12 +2206,8 @@ func _preview_text() -> void:
 		_pv_sub.text = "%s level" % kind.capitalize()
 	else:
 		_pv_name.text = str(LevelData.load_file(str(n.get("file", ""))).get("name", ""))
-		var key := "%s/%s" % [m["id"], n["id"]]
-		var done := completed.has(key)
-		var tail := ""
-		if done:
-			tail = ("  ·  solved, best %d moves" % int(best_moves[key])) if best_moves.has(key) else "  ·  solved"
-		_pv_sub.text = "%s  ·  %s  ·  %s level%s" % [_level_code(map_index, str(n["id"])), str(m.get("title", "")), kind.capitalize(), tail]
+		# (whether it's solved, and in how few moves, the bar and stats show)
+		_pv_sub.text = "%s  ·  %s  ·  %s level" % [_level_code(map_index, str(n["id"])), str(m.get("title", "")), kind.capitalize()]
 
 
 func _preview_key(k: InputEventKey) -> void:
@@ -2241,6 +2336,7 @@ func _zoom_into_level(node: Dictionary) -> void:
 	world.move_child(w, 0)
 	_pv_world = null
 	pvb.visible = false
+	_pv_zooming = pvb
 	var to_pos := board.position
 	var to_sc := board.scale.x
 	var from_pos := w.position + w.scale.x * pvb.position
@@ -2263,6 +2359,7 @@ func _zoom_into_level(node: Dictionary) -> void:
 	_pv_tween.tween_method(place, 0.0, 1.0, LEVEL_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_pv_tween.tween_property(w, "modulate:a", 0.0, LEVEL_ZOOM).set_ease(Tween.EASE_IN)
 	_pv_tween.chain().tween_callback(func():
+		_pv_zooming = null
 		w.queue_free()
 		if is_instance_valid(b):
 			b.position = to_pos
@@ -2283,6 +2380,8 @@ func _zoom_out_of_level() -> void:
 	world.add_child(old)   # on top
 	var w := _pv_world
 	var pvb := _pv_board
+	pvb.self_modulate.a = 0.0   # the old board stands in for its tiles until it lands (its bar shows)
+	_pv_zooming = pvb
 	var to_pos := w.position + w.scale.x * pvb.position
 	var to_sc := w.scale.x * pvb.scale.x
 	var place := func(t: float):
@@ -2300,9 +2399,11 @@ func _zoom_out_of_level() -> void:
 		_pv_tween.kill()
 	_pv_tween = create_tween().set_parallel(true)
 	_pv_tween.tween_method(place, 0.0, 1.0, LEVEL_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_pv_tween.tween_property(old, "modulate:a", 0.0, LEVEL_ZOOM * 0.4).set_delay(LEVEL_ZOOM * 0.6)
 	_pv_tween.chain().tween_callback(func():
-		old.queue_free()
+		old.queue_free()   # it landed on the preview's place: swap them
+		if is_instance_valid(pvb):
+			pvb.self_modulate.a = 1.0
+		_pv_zooming = null
 		_pv_apply(_pv_cam, _pv_screen_mid(), 1.0))
 
 
