@@ -29,7 +29,7 @@ var completed := {}
 var map_spots := {}            # map id -> last cell the player stood on
 
 var sky: PixelSky
-var _bg_lines: BgLines         # the plain background's lines (a setting)
+var _bg_lines: BgLines         # the plain background's pattern (a setting)
 var bg_lines_on := false
 var world: Node2D              # holds the board or the overworld
 var board: Board
@@ -860,12 +860,12 @@ func _build_settings() -> void:
 	var lrow := HBoxContainer.new()
 	lrow.add_theme_constant_override("separation", 16)
 	box.add_child(lrow)
-	var ll := _text("Background lines", 18, UITheme.MUTED)
+	var ll := _text("Background pattern", 18, UITheme.MUTED)
 	ll.custom_minimum_size.x = 150
 	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lrow.add_child(ll)
 	_bg_lines_check = CheckButton.new()
-	_bg_lines_check.tooltip_text = "Lines on the plain grey background (Background: Off)"
+	_bg_lines_check.tooltip_text = "Squares on the plain grey background (Background: Off)"
 	_bg_lines_check.toggled.connect(func(on: bool):
 		bg_lines_on = on
 		_save_game_settings())
@@ -1712,7 +1712,7 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
-## The background lines: shown on the plain background when the setting is
+## The background pattern: shown on the plain background when the setting is
 ## on (fading in and out), and pinned to the map so they scroll and zoom with
 ## it. Off the map they keep the map's last view.
 func _update_bg_lines(delta: float) -> void:
