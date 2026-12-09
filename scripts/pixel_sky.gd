@@ -21,6 +21,7 @@ var preset := "aquarium"
 static var last_seed := 7.0          # the background's seed and preset: the
 static var last_preset := "aquarium"  # transition's sky copies them exactly
 static var plain := false             # the background toggle: off is flat dark grey (see flat)
+static var last_flat := 0.0           # the background's flat: the transition's sky copies it
 var overlay := false                  # the transition's copy (doesn't set them)
 ## How much of the sky is covered by flat dark grey (0..1): the game fades
 ## it, so with the background off the sky still shows on a map's start and
@@ -28,6 +29,8 @@ var overlay := false                  # the transition's copy (doesn't set them)
 var flat := 0.0:
 	set(v):
 		flat = v
+		if not overlay:
+			last_flat = v
 		if _flat_rect:
 			_flat_rect.color.a = v
 			_flat_rect.visible = v > 0.001
@@ -43,12 +46,15 @@ func _ready() -> void:
 	if not overlay:
 		last_seed = sd
 	material = mat
-	_flat_rect = ColorRect.new()
-	_flat_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flat_rect.color = Color(PRESETS[FALLBACK]["ground"], flat)
-	_flat_rect.visible = flat > 0.001
-	_flat_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_flat_rect)
+	# The flat grey layer (the transition's copy goes grey through its colours
+	# instead, in set_preset: a layer would cover the screen before the wave).
+	if not overlay:
+		_flat_rect = ColorRect.new()
+		_flat_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_flat_rect.color = Color(PRESETS[FALLBACK]["ground"], flat)
+		_flat_rect.visible = flat > 0.001
+		_flat_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(_flat_rect)
 	get_viewport().size_changed.connect(_on_resized)
 	_on_resized()
 	set_preset(preset)
@@ -58,7 +64,8 @@ func set_preset(name: String) -> void:
 	if not PRESETS.has(name):
 		name = FALLBACK
 	preset = name
-	var p: Dictionary = PRESETS[name]
+	# the transition's copy is flat grey while the background mostly is
+	var p: Dictionary = PRESETS[FALLBACK if overlay and last_flat > 0.5 else name]
 	var mat := material as ShaderMaterial
 	for key in ["ground", "panel", "you", "special"]:
 		mat.set_shader_parameter(key, Color(p[key]))

@@ -72,11 +72,13 @@ void fragment() {
 	float th = bayer(sky);
 	if (cover < 1.5) {
 		// Slow overlapping swells: where the sea is high it floods first.
+		// q is the sky in swell units: a few big pools across the screen.
 		float t = TIME;
+		vec2 q = sky / 3.0;
 		float f = 0.5
-			+ 0.22 * sin(sky.x * 0.11 + sky.y * 0.07 + t * 2.1)
-			+ 0.16 * sin(sky.y * 0.19 - sky.x * 0.05 - t * 1.7)
-			+ 0.10 * sin((sky.x + sky.y) * 0.31 + t * 3.3);
+			+ 0.22 * sin(q.x * 0.11 + q.y * 0.07 + t * 2.1)
+			+ 0.16 * sin(q.y * 0.19 - q.x * 0.05 - t * 1.7)
+			+ 0.10 * sin((q.x + q.y) * 0.31 + t * 3.3);
 		if (cover * 1.3 - 0.15 + (th - 0.5) * 0.18 < f) {
 			discard;
 		}
