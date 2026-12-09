@@ -718,6 +718,21 @@ func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, acc
 	return b
 
 
+## Play is drawn as the lit power block: the same 12x12 pixel design as the
+## block (and as the grey buttons), at the grey buttons' pixel size.
+func _style_as_lit_power(b: Button) -> void:
+	var pad := Vector4(18, 10, 18, 10)
+	var lit := UITheme.tile_box(Color8(186, 166, 120), Color8(255, 248, 226), Color8(240, 228, 196), Color8(255, 255, 244), Color8(255, 255, 255), 4, pad)
+	var down := UITheme.tile_box(Color8(160, 140, 98), Color8(232, 222, 192), Color8(214, 200, 164), Color8(240, 236, 214), Color8(248, 246, 232), 4, pad)
+	for st in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(st, lit)
+	b.add_theme_stylebox_override("pressed", down)
+	var ink := Color8(122, 100, 60)   # the block's own tan
+	for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, ink)
+	b.add_theme_color_override("font_shadow_color", Color(1, 1, 1, 0.6))
+
+
 ## The main menu: a big Play button (the campaign maps), Editor and Online
 ## below it, and Quit and Settings at the bottom.
 func _build_main_menu() -> void:
@@ -730,10 +745,11 @@ func _build_main_menu() -> void:
 	title_buttons.add_theme_constant_override("separation", 18)
 	title_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(title_buttons)
-	play_button = _menu_button("PLAY", _play, Vector2(560, 120), 56, true)
+	play_button = _menu_button("PLAY", _play, Vector2(680, 170), 76, true)
+	_style_as_lit_power(play_button)
 	title_buttons.add_child(play_button)
 	# Editor and Online share the next row; Quit and Settings the bottom one.
-	var half := Vector2((560 - 18) / 2.0, 72)
+	var half := Vector2((680 - 18) / 2.0, 72)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	title_buttons.add_child(row)
