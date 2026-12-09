@@ -21,10 +21,10 @@ var cur := -1
 var _from := -1
 var _t := 1.0
 var _travel_time := 0.34
-## The prism counter left of the minimap: collected and total across every
-## map (one per level; solving collects it).
+## The prism counter, bottom right over the Background button: collected and
+## total across every map (one per level; solving collects it).
 var all := Vector2i.ZERO
-var counter_y := 145.0        # the prism's middle: level with the title
+var counter_at := Vector2.ZERO   # the counter's bottom middle, on screen
 var row_y := 145.0            # the map's top row: level with the title too
 var _font: Font
 
@@ -114,7 +114,7 @@ func _draw() -> void:
 					draw_circle(at[i], DOT, col, true, -1.0, true)          # solved: filled
 				else:
 					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.5, true)  # not yet: a hollow ring
-	_counter(at)
+	_counter()
 	# where you are: shrinking away behind you, growing where you're going
 	var e := _t * _t * (3.0 - 2.0 * _t)
 	if _from >= 0 and _from < at.size() and e < 1.0:
@@ -161,18 +161,14 @@ static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col:
 		s += step
 
 
-## The crystal count, left of the minimap: a big prism level with the
-## preview's title (counter_y), "x collected/total" (across every map)
-## centred under it.
-func _counter(at: Array) -> void:
+## The crystal count: a big prism with "x collected/total" (across every
+## map) centred under it, standing on counter_at.
+func _counter() -> void:
 	if all.y <= 0:
 		return
-	var left := INF
-	for p in at:
-		left = minf(left, (p as Vector2).x)
 	var icon := 64.0
-	var cx := roundf(left - 40.0 - 120.0)       # the column's middle
-	var top := roundf(counter_y - icon * 0.5)
+	var cx := roundf(counter_at.x)              # the column's middle
+	var top := roundf(counter_at.y - 40.0 - icon)
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
 	var num := "%d/%d" % [all.x, all.y]
 	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x

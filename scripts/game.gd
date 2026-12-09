@@ -1950,8 +1950,9 @@ func _preview_open(zoom: bool) -> void:
 	_minimap.all = Vector2i.ZERO
 	for mi in maps.size():
 		_minimap.all += _crystals(mi)
-	_minimap.counter_y = _pv_name.get_rect().get_center().y   # level with the title
-	_minimap.row_y = _minimap.counter_y
+	_minimap.row_y = _pv_name.get_rect().get_center().y   # level with the title
+	var sky := _sky_button.get_global_rect()                 # the prisms stand on the Background button
+	_minimap.counter_at = Vector2(sky.get_center().x, sky.position.y - 28.0)
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
