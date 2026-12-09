@@ -1773,7 +1773,10 @@ func _fade_other_previews(delta: float) -> void:
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
 		return
-	var on := hide_previews and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
+	# only on the map: in a level the map (overworld) is gone, though its
+	# previews can linger a moment
+	var on := hide_previews and screen == Screen.MAP and is_instance_valid(overworld) \
+		and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
 	_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * 4.0)
 	if not on:
 		return
