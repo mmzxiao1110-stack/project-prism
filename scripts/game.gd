@@ -203,10 +203,10 @@ func _show_map(i: int) -> void:
 		var s: Array = map_spots[m["id"]]
 		spot = Vector2i(int(s[0]), int(s[1]))
 	overworld.setup(m, completed, spot)
+	_pv_board = null
+	_pv_world = null   # freed with the old screen (before _layout, or it builds one more that's never freed)
 	_layout()
 	_save_progress()
-	_pv_board = null
-	_pv_world = null   # freed with the old screen
 	_hide_level_title()
 	if not map_editing:
 		previewing = true      # there's no map to walk: always the level previews
@@ -439,13 +439,8 @@ func _map_key(k: InputEventKey) -> void:
 		if n.is_empty():
 			return
 		var kind := str(n.get("kind", "main"))
-		if kind == "start":
-			return
-		if kind == "end":
-			if map_index + 1 >= maps.size():
-				return
-			Sfx.play("50-menu-pick")
-			_go(func(): _show_map(map_index + 1))
+		if kind in ["start", "end"]:
+			_through_gate(kind)
 		elif str(n.get("file", "")) != "":
 			Sfx.play("50-menu-pick")
 			var node: Dictionary = n.duplicate()
@@ -1627,10 +1622,20 @@ func _preview_build() -> void:
 					tw.tween_callback(func(): Sfx.play("10-clear-single"))
 					tw.tween_property(bar, "amount", 0.0, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 					tw.tween_callback(bar.queue_free)
+		elif str(n.get("kind", "")) in ["start", "end"]:
+			var g := MapGate.new()
+			g.mode = _gate_mode(str(n["kind"]))
+			g.maps = maps
+			g.index = map_index
+			g.completed = completed
+			g.open = overworld.is_open(i)
+			g.size = cell
+			g.position = (c - cell * 0.5).round()
+			_pv_world.add_child(g)
+			_pv_items[i] = g
 		else:
-			var kind := str(n.get("kind", ""))
 			var l := Label.new()
-			l.text = "START" if kind == "start" else ("END" if kind == "end" else "EMPTY")
+			l.text = "EMPTY"
 			l.add_theme_font_override("font", UITheme.font())
 			l.add_theme_font_size_override("font_size", 64)
 			l.add_theme_color_override("font_color", Color(0.93, 0.95, 1.0))
@@ -1828,12 +1833,17 @@ func _preview_text() -> void:
 	var m: Dictionary = maps[map_index]
 	var n: Dictionary = m["nodes"][_pv_node] if _pv_node >= 0 else {}
 	var kind := str(n.get("kind", ""))
+	var of := "Map %d of %d" % [map_index + 1, maps.size()]
 	if kind == "start":
-		_pv_name.text = "Start"
-		_pv_sub.text = str(m.get("title", ""))
+		_pv_name.text = str(m.get("title", ""))
+		_pv_sub.text = ("Start  ·  %s  ·  back to %s" % [of, str(maps[map_index - 1].get("title", ""))]) if map_index > 0 else "Start  ·  %s" % of
 	elif kind == "end":
-		_pv_name.text = "End"
-		_pv_sub.text = ("on to %s" % str(maps[map_index + 1].get("title", ""))) if map_index + 1 < maps.size() else "the last map"
+		if map_index + 1 < maps.size():
+			_pv_name.text = str(maps[map_index + 1].get("title", ""))
+			_pv_sub.text = "Next map  ·  Map %d of %d  ·  from %s" % [map_index + 2, maps.size(), str(m.get("title", ""))]
+		else:
+			_pv_name.text = "The End"
+			_pv_sub.text = "%s  ·  the last map" % str(m.get("title", ""))
 	elif _pv_board == null:
 		_pv_name.text = "Empty"
 		_pv_sub.text = "%s level" % kind.capitalize()
@@ -1845,7 +1855,9 @@ func _preview_text() -> void:
 	if map_editing:
 		act = "E  edit level" if kind not in ["start", "end"] else ""
 	elif kind == "end":
-		act = "E  next map" if map_index + 1 < maps.size() else ""
+		act = ("E  on to %s" % str(maps[map_index + 1].get("title", ""))) if map_index + 1 < maps.size() else ""
+	elif kind == "start":
+		act = ("E  back to %s" % str(maps[map_index - 1].get("title", ""))) if map_index > 0 else ""
 	elif _pv_board:
 		act = "E  play"
 	var parts := []
@@ -1881,10 +1893,8 @@ func _preview_key(k: InputEventKey) -> void:
 		if kind not in ["start", "end"]:
 			_open_in_editor(_pv_node)
 		return
-	if kind == "end":
-		if map_index + 1 < maps.size():
-			Sfx.play("50-menu-pick")
-			_go(func(): _show_map(map_index + 1))
+	if kind in ["start", "end"]:
+		_through_gate(kind)
 		return
 	if _pv_board == null:
 		return
@@ -1897,6 +1907,26 @@ func _preview_key(k: InputEventKey) -> void:
 		if overworld.is_open(j):
 			_pv_open_before[j] = true
 	_zoom_into_level(node)
+
+
+## What a start or end spot's gate shows (MapGate.mode).
+func _gate_mode(kind: String) -> String:
+	if kind == "end":
+		return "next" if map_index + 1 < maps.size() else "last"
+	return "back" if map_index > 0 else "first"
+
+
+## Through a start or end gate: the end goes on to the next map, arriving at
+## its start; the start goes back to the map before, arriving at its end.
+func _through_gate(kind: String) -> void:
+	var to := map_index + (1 if kind == "end" else -1)
+	if to < 0 or to >= maps.size():
+		return
+	var land := Campaign.node_index(maps[to], "start" if kind == "end" else "end")
+	if land >= 0:
+		map_spots[maps[to]["id"]] = maps[to]["nodes"][land]["slot"]
+	Sfx.play("50-menu-pick")
+	_go(func(): _show_map(to))
 
 
 ## From a preview into its level: the matrix zooms in until the preview is
