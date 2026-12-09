@@ -19,13 +19,19 @@ const PRESETS := {
 const PRESET_ORDER := ["aquarium", "dream", "farewell", "summit", "forest", "snow", "mono", "black", "teleport", "dark"]
 
 var preset := "aquarium"
+static var last_seed := 7.0          # the background's seed and preset: the
+static var last_preset := "aquarium"  # transition's sky copies them exactly
+var overlay := false                  # the transition's copy (doesn't set them)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/pixel_sky.gdshader")
-	mat.set_shader_parameter("seed", randf_range(1.0, 99.0))
+	var sd := last_seed if overlay else randf_range(1.0, 99.0)
+	mat.set_shader_parameter("seed", sd)
+	if not overlay:
+		last_seed = sd
 	material = mat
 	get_viewport().size_changed.connect(_on_resized)
 	_on_resized()
@@ -41,7 +47,8 @@ func set_preset(name: String) -> void:
 	for key in ["ground", "panel", "you", "special"]:
 		mat.set_shader_parameter(key, Color(p[key]))
 	mat.set_shader_parameter("solid", bool(p.get("solid", false)))
-	WaveTransition.palette = p   # screen changes ripple in the same colours
+	if not overlay:
+		last_preset = name
 
 
 ## Always cover the whole screen.
