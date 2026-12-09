@@ -289,6 +289,7 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	_fade_other_previews(delta)
 	if _pv_ui:
 		_preview_ui_refresh()
 	if map_name_label:
@@ -773,6 +774,7 @@ func _build_main_menu() -> void:
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _map_blur_check: CheckButton
+var _hide_previews_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -851,6 +853,19 @@ func _build_settings() -> void:
 		_apply_map_blur(on)
 		_save_game_settings())
 	brow.add_child(_map_blur_check)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 16)
+	box.add_child(hrow)
+	var hl := _text("Hide previews", 18, UITheme.MUTED)
+	hl.custom_minimum_size.x = 150
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(hl)
+	_hide_previews_check = CheckButton.new()
+	_hide_previews_check.tooltip_text = "On the map, show only the level you're on"
+	_hide_previews_check.toggled.connect(func(on: bool):
+		hide_previews = on
+		_save_game_settings())
+	hrow.add_child(_hide_previews_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -890,6 +905,8 @@ func _load_game_settings() -> void:
 	var mb := bool(cfg.get_value("game", "map_blur", true))
 	_map_blur_check.set_pressed_no_signal(mb)
 	_apply_map_blur(mb, false)
+	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
+	_hide_previews_check.set_pressed_no_signal(hide_previews)
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
@@ -911,6 +928,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "plain_background", PixelSky.plain)
 	cfg.set_value("game", "map_blur", map_blur)
+	cfg.set_value("game", "hide_previews", hide_previews)
 	cfg.save(SETTINGS)
 
 
@@ -1572,6 +1590,7 @@ var _sky_button: Button       # on every screen: background on / off
 var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
+var hide_previews := false   # setting: show only the level you're on
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
 var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
@@ -1689,6 +1708,18 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
+## With "Hide previews" on, only the level you're on shows on the map: the
+## others fade out, and moving fades the next one in.
+func _fade_other_previews(delta: float) -> void:
+	for i in _pv_items:
+		var it = _pv_items[i]
+		if not is_instance_valid(it):
+			continue
+		var want := 1.0 if not hide_previews or i == _pv_node else 0.0
+		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
+		it.visible = it.modulate.a > 0.001
+
+
 func _set_blur_mix(v: float) -> void:
 	_blur_mix = v
 	_apply_pv_fx()
@@ -1784,6 +1815,7 @@ func _preview_build() -> void:
 			_pv_items[i] = l
 	_pv_open_before.clear()
 	_apply_pv_fx()
+	_fade_other_previews(1000.0)   # start already faded, no flash
 
 
 ## The white line by locked level i (board b), across the side facing the
