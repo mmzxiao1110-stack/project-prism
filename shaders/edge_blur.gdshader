@@ -1,17 +1,19 @@
 shader_type canvas_item;
-// The level previews' corners: whatever is drawn behind (the sky and the
-// neighbouring levels) blurs more and more towards each of the 4 corners.
+// The level previews' edges: whatever is drawn behind (the sky and the
+// neighbouring levels) blurs more and more towards the edges of the screen
+// (so the corners most).
 // Full-resolution samples only (no screen mipmaps in the Compatibility renderer).
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 uniform float reach = 36.0;    // blur radius in screen pixels, right in a corner
-uniform float start = 0.12;    // where the gradient begins (0 = the middle cross, 1 = a corner)
+uniform float band = 0.34;     // how far in from each edge it fades out, in screen heights
 uniform float strength = 1.0;  // 0..1, for fading it in and out
 
 void fragment() {
-	vec2 d = abs(SCREEN_UV - 0.5) * 2.0;   // 0 in the middle, 1 at the edges
-	// strongest in the corners, nothing along the middle of each side
-	float m = smoothstep(start, 0.85, d.x * d.y) * strength;
+	// distance to the nearest edge, in screen heights (the same band on every side)
+	vec2 px = min(SCREEN_UV, 1.0 - SCREEN_UV) / SCREEN_PIXEL_SIZE;
+	float e = min(px.x, px.y) * SCREEN_PIXEL_SIZE.y;
+	float m = (1.0 - smoothstep(0.0, band, e)) * strength;
 	if (m < 0.01) {
 		discard;
 	}
@@ -26,5 +28,5 @@ void fragment() {
 		sum += texture(screen_tex, clamp(SCREEN_UV + off, vec2(0.0), vec2(1.0))).rgb;
 		n += 1.0;
 	}
-	COLOR = vec4(sum / n, smoothstep(0.0, 0.35, m));
+	COLOR = vec4(sum / n, m);
 }
