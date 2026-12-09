@@ -1724,19 +1724,11 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
-## The prism counter: over the Background button, level with the stats of
-## the level you're on.
+## The prism counter stands just over the Background button.
 func _place_counter() -> void:
 	if _minimap == null or not _pv_ui.visible:
 		return
-	var cur = _pv_items.get(_pv_node)
-	if not (cur is Board and is_instance_valid(cur)):
-		return
-	for c in (cur as Board).get_children():
-		if c is LevelBar:
-			var bar: LevelBar = c
-			var r := bar.get_global_transform() * bar.stats_rect()
-			_minimap.counter_at = Vector2(_sky_button.get_global_rect().get_center().x, r.get_center().y)
+	_minimap.counter_at = Vector2(0.0, _sky_button.get_global_rect().position.y - 28.0)
 
 
 ## Keeps the map's edge blur off the stats under the level you're on (it

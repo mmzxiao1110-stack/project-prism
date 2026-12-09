@@ -21,12 +21,12 @@ var cur := -1
 var _from := -1
 var _t := 1.0
 var _travel_time := 0.34
-## The prism counter, bottom right over the Background button and level with
-## the stats: collected and
+## The prism counter, bottom right over the Background button and in line
+## with the map above: collected and
 ## total across every map (one per level; solving collects it).
 var all := Vector2i.ZERO
-## The counter's middle, on screen: over the Background button, level with
-## the stats.
+## Where the counter stands (its text's baseline), on screen: just over the
+## Background button. It's centred under the map, whatever x this has.
 var counter_at := Vector2.ZERO:
 	set(v):
 		if v != counter_at:
@@ -121,7 +121,7 @@ func _draw() -> void:
 					draw_circle(at[i], DOT, col, true, -1.0, true)          # solved: filled
 				else:
 					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.5, true)  # not yet: a hollow ring
-	_counter()
+	_counter(at)
 	# where you are: shrinking away behind you, growing where you're going
 	var e := _t * _t * (3.0 - 2.0 * _t)
 	if _from >= 0 and _from < at.size() and e < 1.0:
@@ -169,13 +169,18 @@ static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col:
 
 
 ## The crystal count: a big prism with "x collected/total" (across every
-## map) under it, the two centred on counter_at.
-func _counter() -> void:
+## map) under it, centred under the map and standing on counter_at.
+func _counter(at: Array) -> void:
 	if all.y <= 0:
 		return
+	var lo := INF
+	var hi := -INF
+	for p in at:
+		lo = minf(lo, (p as Vector2).x)
+		hi = maxf(hi, (p as Vector2).x)
 	var icon := 64.0
-	var cx := roundf(counter_at.x)              # the column's middle
-	var top := roundf(counter_at.y - (icon + 40.0) * 0.5)   # icon to the text's baseline
+	var cx := roundf((lo + hi) * 0.5)           # the column's middle: the map's
+	var top := roundf(counter_at.y - 40.0 - icon)
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
 	var num := "%d/%d" % [all.x, all.y]
 	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
