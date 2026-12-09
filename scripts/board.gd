@@ -171,6 +171,7 @@ var _twitch := 0.0
 var _next_twitch := 4.0
 var _win_glow := 0.0
 ## Seconds since the prism went supernova on a win (-1 = it hasn't).
+var collected := false   # the level's solved: the prism is drawn as a dotted outline
 var nova := -1.0
 var _nova_armed := false    # won: goes off once the player has (nearly) reached the prism
 const NOVA_RISE := 0.45     # the prism brightens to pure white
@@ -570,10 +571,36 @@ func _draw_selection() -> void:
 func _draw_prism(i: int, pos: Vector2) -> void:
 	if nova >= NOVA_RISE:
 		return   # gone in the supernova
+	if collected:
+		_draw_prism_ghost(pos)
+		return
 	var lit := state.prism_lit(i)
 	var frame := int(_time * PRISM_FPS) % 12
 	var sheet: Texture2D = PRISM_LIT if lit else PRISM_DARK
 	draw_texture_rect_region(sheet, Rect2(pos, Vector2(TILE, TILE)), Rect2(frame * TILE, 0, TILE, TILE))
+
+
+## A prism you've already collected (the level is solved): just its outline,
+## dotted in whole art pixels, the dots slowly cycling through the rainbow.
+## It still works as the goal.
+func _draw_prism_ghost(pos: Vector2) -> void:
+	var n := TILE / ART_PX     # 24
+	var lo := 1
+	var hi := n - 2
+	var side := hi - lo
+	var k := 0
+	for e in 4:
+		for s in range(0, side, 2):
+			var x := 0
+			var y := 0
+			match e:
+				0: x = lo + s; y = lo
+				1: x = hi; y = lo + s
+				2: x = hi - s; y = hi
+				_: x = lo; y = hi - s
+			var hue := fmod(float(k) / float(side * 2) + _time * 0.12, 1.0)
+			_art_px(pos, x, y, Color.from_hsv(hue, 0.4, 1.0, 0.9))
+			k += 1
 
 
 ## The player walks onto the prism to win. The prism is drawn again on top of

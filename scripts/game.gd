@@ -23,6 +23,7 @@ const WIN_DELAY := 2.4
 var screen := Screen.TITLE
 var maps: Array = []
 var map_index := 0
+var best_moves := {}   # "map/level" -> the fewest moves you beat it in
 var completed := {}
 var map_spots := {}            # map id -> last cell the player stood on
 
@@ -113,11 +114,13 @@ func _load_progress() -> void:
 		completed[id] = true
 	map_index = clampi(int(cfg.get_value("progress", "map", 0)), 0, maxi(0, maps.size() - 1))
 	map_spots = cfg.get_value("progress", "spots", {})
+	best_moves = cfg.get_value("progress", "best", {})
 
 
 func _save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "completed", completed.keys())
+	cfg.set_value("progress", "best", best_moves)
 	cfg.set_value("progress", "map", map_index)
 	cfg.set_value("progress", "spots", map_spots)
 	cfg.save(PROGRESS)
@@ -228,6 +231,7 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.show_grid = true
+	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	world.add_child(board)
 	board.set_state(state, true)
 	undo.clear()
@@ -323,8 +327,12 @@ func _check_win() -> void:
 
 
 func _finish_level() -> void:
-	Sfx.play("40-finish-40-lines")
-	completed[str(level_node.get("key", level_node["id"]))] = true
+	Sfx.play("61-solve")
+	var key := str(level_node.get("key", level_node["id"]))
+	completed[key] = true
+	var moves := undo.size()   # one undo step per input that did something
+	if not best_moves.has(key) or moves < int(best_moves[key]):
+		best_moves[key] = moves
 	if not _community_level.is_empty():
 		_save_progress()
 		_go(func(): _show_community())
@@ -1609,6 +1617,14 @@ func _preview_build() -> void:
 			_pv_world.add_child(b)
 			b.fit_level(Rect2(c - cell * 0.5, cell), 1.0)
 			_pv_items[i] = b
+			var key := "%s/%s" % [m["id"], n["id"]]
+			b.collected = completed.has(key)
+			var lb := LevelBar.new()
+			lb.width = b.pixel_size().x
+			lb.top = b.pixel_size().y
+			lb.solved = b.collected
+			lb.best = int(best_moves.get(key, -1))
+			b.add_child(lb)
 			# A white line around levels you can't play yet; one the level you
 			# just beat unlocked shortens away once the screen has surfaced.
 			var locked := not overworld.is_open(i)
@@ -1719,6 +1735,12 @@ func _preview_open(zoom: bool) -> void:
 	_slot_menu.visible = false
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
 	_minimap.setup(maps[map_index], overworld, _pv_node)
+	_minimap.all = Vector2i.ZERO
+	for mi in maps.size():
+		var c := _crystals(mi)
+		_minimap.all += c
+		if mi == map_index:
+			_minimap.here = c
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
@@ -1849,8 +1871,12 @@ func _preview_text() -> void:
 		_pv_sub.text = "%s level" % kind.capitalize()
 	else:
 		_pv_name.text = str(LevelData.load_file(str(n.get("file", ""))).get("name", ""))
-		var done := completed.has("%s/%s" % [m["id"], n["id"]])
-		_pv_sub.text = "%s  ·  %s level%s" % [str(m.get("title", "")), kind.capitalize(), "  ·  done" if done else ""]
+		var key := "%s/%s" % [m["id"], n["id"]]
+		var done := completed.has(key)
+		var tail := ""
+		if done:
+			tail = ("  ·  solved, best %d moves" % int(best_moves[key])) if best_moves.has(key) else "  ·  solved"
+		_pv_sub.text = "%s  ·  %s level%s" % [str(m.get("title", "")), kind.capitalize(), tail]
 	var act := ""
 	if map_editing:
 		act = "E  edit level" if kind not in ["start", "end"] else ""
@@ -1907,6 +1933,19 @@ func _preview_key(k: InputEventKey) -> void:
 		if overworld.is_open(j):
 			_pv_open_before[j] = true
 	_zoom_into_level(node)
+
+
+## Map mi's crystals (one per level, its prism): (collected, total).
+func _crystals(mi: int) -> Vector2i:
+	var m: Dictionary = maps[mi]
+	var out := Vector2i.ZERO
+	for n in m["nodes"]:
+		if str(n.get("kind", "")) in ["start", "end"] or str(n.get("file", "")) == "":
+			continue
+		out.y += 1
+		if completed.has("%s/%s" % [m["id"], n["id"]]):
+			out.x += 1
+	return out
 
 
 ## What a start or end spot's gate shows (MapGate.mode).
