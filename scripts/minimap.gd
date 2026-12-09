@@ -1,0 +1,145 @@
+class_name Minimap
+extends Control
+## The level previews' minimap, top right: the map as white dots and lines,
+## like the traces on a chip. Levels are small dots, the start an open ring,
+## the end a filled dot; roads are solid or dotted lines (hard levels' jumps
+## aren't drawn). Locked levels and roads are faint. A ring marks where you
+## are: as you travel it shrinks away at the level you left and grows at the
+## one you're going to.
+
+const SPACING := 22.0       # between neighbouring map squares
+const DOT := 4.0            # a level's radius
+const END := 6.0            # the start ring's and the end dot's radius
+const RING := 11.0          # the "you are here" ring
+const LINE := 2.0
+const FAINT := 0.32
+const MARGIN := Vector2(56, 52)   # from the top right corner
+
+var map: Dictionary = {}
+var world: Overworld
+var cur := -1
+var _from := -1
+var _t := 1.0
+var _travel_time := 0.34
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	resized.connect(queue_redraw)
+
+
+## A map to show (and where you are on it), without animating.
+func setup(m: Dictionary, ow: Overworld, at: int) -> void:
+	map = m
+	world = ow
+	cur = at
+	_from = -1
+	_t = 1.0
+	queue_redraw()
+
+
+## You set off from the level you're at to level `to`, taking `time` seconds.
+func travel(to: int, time: float) -> void:
+	if to == cur:
+		return
+	_from = cur
+	cur = to
+	_t = 0.0
+	_travel_time = maxf(0.01, time)
+
+
+func _process(delta: float) -> void:
+	if _t < 1.0:
+		_t = minf(1.0, _t + delta / _travel_time)
+		queue_redraw()
+
+
+func _nodes() -> Array:
+	return map.get("nodes", [])
+
+
+## Screen position of every node, laid out to fit in the top right corner.
+func _layout() -> Array:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for n in _nodes():
+		var s := Vector2(float(n["slot"][0]), float(n["slot"][1]))
+		lo = lo.min(s)
+		hi = hi.max(s)
+	var size_px := (hi - lo) * SPACING
+	var origin := Vector2(size.x - MARGIN.x - size_px.x, MARGIN.y)
+	var out := []
+	for n in _nodes():
+		var s := Vector2(float(n["slot"][0]), float(n["slot"][1]))
+		out.append((origin + (s - lo) * SPACING).round())
+	return out
+
+
+func _open(i: int) -> bool:
+	return world != null and world.is_open(i)
+
+
+func _kind(i: int) -> String:
+	return str(_nodes()[i].get("kind", "main"))
+
+
+func _draw() -> void:
+	if map.is_empty() or world == null or not is_instance_valid(world):
+		return
+	var at := _layout()
+	for r in map.get("roads", []):
+		var a := Campaign.node_index(map, r["a"])
+		var b := Campaign.node_index(map, r["b"])
+		if a < 0 or b < 0 or _kind(a) == "hard" or _kind(b) == "hard":
+			continue
+		var col := Color(1, 1, 1, 1.0 if _open(a) and _open(b) else FAINT)
+		_road(at[a], at[b], str(r.get("style", "solid")) == "dotted", col, _gap(a), _gap(b))
+	for i in _nodes().size():
+		var col := Color(1, 1, 1, 1.0 if _open(i) else FAINT)
+		match _kind(i):
+			"start":
+				draw_arc(at[i], END - LINE * 0.5, 0.0, TAU, 24, col, LINE, true)
+			"end":
+				draw_circle(at[i], END, col, true, -1.0, true)
+			_:
+				draw_circle(at[i], DOT, col, true, -1.0, true)
+	# where you are: shrinking away behind you, growing where you're going
+	var e := _t * _t * (3.0 - 2.0 * _t)
+	if _from >= 0 and _from < at.size() and e < 1.0:
+		draw_arc(at[_from], RING * (1.0 - e), 0.0, TAU, 32, Color(1, 1, 1, 1.0 - e * 0.5), LINE, true)
+	if cur >= 0 and cur < at.size() and e > 0.0:
+		draw_arc(at[cur], RING * e, 0.0, TAU, 32, Color(1, 1, 1, 0.5 + e * 0.5), LINE, true)
+
+
+## How far a road stops short of node i.
+func _gap(i: int) -> float:
+	return (END if _kind(i) in ["start", "end"] else DOT) + 3.0
+
+
+## A road from p to q: straight, or across then down around a corner, like
+## the map's roads; solid or dotted.
+func _road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: float, trim_b: float) -> void:
+	if p.x != q.x and p.y != q.y:
+		var corner := Vector2(q.x, p.y)
+		_road(p, corner, dotted, col, trim_a, -LINE * 0.5)
+		_road(corner, q, dotted, col, -LINE * 0.5, trim_b)
+		return
+	var length := p.distance_to(q)
+	if length <= 0.0:
+		return
+	var dir := (q - p) / length
+	var a := p + dir * trim_a
+	var b := q - dir * trim_b
+	var span := (b - a).dot(dir)
+	if span <= 0.0:
+		return
+	if not dotted:
+		draw_line(a, b, col, LINE)
+		return
+	var step := 6.0
+	var s := fmod(span, step) * 0.5
+	while s <= span + 0.01:
+		var c := a + dir * s
+		draw_rect(Rect2(c - Vector2(LINE, LINE) * 0.5, Vector2(LINE, LINE)), col)
+		s += step

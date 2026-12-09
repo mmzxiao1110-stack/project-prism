@@ -208,6 +208,8 @@ func _show_map(i: int) -> void:
 	_pv_board = null
 	_pv_world = null   # freed with the old screen
 	_hide_level_title()
+	if not map_editing:
+		previewing = true      # there's no map to walk: always the level previews
 	if previewing:
 		_preview_open(false)   # back from a level (or the editor): its preview again
 	_refresh_map_editor()
@@ -401,11 +403,14 @@ func _map_key(k: InputEventKey) -> void:
 	if previewing:
 		_preview_key(k)
 		return
+	# Here only while editing the map's layout.
 	if k.keycode == KEY_F and not k.echo and not _map_title.has_focus():
 		_preview_open(true)
 		return
 	if k.keycode == KEY_TAB and not k.echo:
 		_set_map_editing(not map_editing)
+		if not map_editing:
+			_preview_open(true)
 		return
 	if map_editing:
 		return
@@ -1466,7 +1471,7 @@ const PREVIEW_GLIDE := 0.34   # seconds: gliding to the next level (eased in and
 const LEVEL_ZOOM := 0.45      # seconds: zooming from a preview into its level (and back out)
 const PV_CELL := Vector2(0.5, 0.56)      # a level's space, in screens
 const PV_SPACING := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
-var previewing := false
+var previewing := true       # the map is its level previews (the overworld only shows to edit the layout)
 var _pv_world: Node2D         # every level of the map (in world, so leaving the map frees it)
 var _pv_items := {}           # node index -> Board (or a Label for start / end / empty spots)
 var _pv_board: Board          # the level you're on (null for start, end, an empty spot)
@@ -1480,6 +1485,7 @@ var _pv_sub: Label
 var _pv_hint: Label
 var _pv_button: Button        # on the map: "Zoom in"
 var _sky_button: Button       # on the map: background on / off
+var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
 var _pv_open_before := {}     # node index -> true: open when you entered a level from its preview
@@ -1509,6 +1515,8 @@ func _build_preview_ui() -> void:
 	_pv_name.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_pv_name.position = Vector2(150, 110)
 	_pv_ui.add_child(_pv_name)
+	_minimap = Minimap.new()
+	_pv_ui.add_child(_minimap)
 	_pv_sub = subtitle_label.duplicate()
 	_pv_sub.modulate.a = 0.85
 	_pv_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1551,8 +1559,8 @@ func _build_preview_ui() -> void:
 func _preview_ui_refresh() -> void:
 	var on_map := screen == Screen.MAP and overworld != null and not WaveTransition.busy
 	_pv_ui.visible = on_map and previewing
-	_pv_button.visible = on_map
-	_pv_button.text = "Map  [F]" if previewing else "Zoom in  [F]"
+	_pv_button.visible = on_map and map_editing
+	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
 	_sky_button.visible = on_map
 	_sky_button.text = "Background: Off  [B]" if PixelSky.plain else "Background: On  [B]"
 	if _blur_tween == null or not _blur_tween.is_running():
@@ -1690,6 +1698,7 @@ func _preview_open(zoom: bool) -> void:
 	previewing = true
 	_slot_menu.visible = false
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
+	_minimap.setup(maps[map_index], overworld, _pv_node)
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
@@ -1779,6 +1788,7 @@ func _preview_step(d: Vector2i) -> void:
 	map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
 	_pv_board = _pv_items.get(_pv_node) as Board
+	_minimap.travel(_pv_node, PREVIEW_GLIDE)
 	_preview_text()
 	var from := _pv_cam
 	var to := _pv_center(_pv_node)
@@ -1819,14 +1829,16 @@ func _preview_text() -> void:
 	if act != "":
 		parts.append(act)
 	parts.append("WASD  move")
-	parts.append("F  map")
+	if map_editing:
+		parts.append("F  layout")
 	parts.append("Tab  stop editing" if map_editing else "Esc  menu")
 	_pv_hint.text = "     ".join(parts)
 
 
 func _preview_key(k: InputEventKey) -> void:
 	if k.keycode == KEY_F and not k.echo:
-		_preview_close()
+		if map_editing:
+			_preview_close()   # to the map's layout (only to edit it)
 		return
 	if k.keycode == KEY_TAB and not k.echo:
 		_set_map_editing(not map_editing)
