@@ -197,6 +197,7 @@ func _show_map(i: int) -> void:
 	_close_menu()
 	_clear_world()
 	map_index = clampi(i, 0, maps.size() - 1)
+	_codes.clear()   # the map may have been edited: number its levels afresh
 	var m: Dictionary = maps[map_index]
 	sky.set_preset(str(m.get("theme", "dream")))
 	Sfx.minor = str(m.get("theme", "")) == "farewell"  # the sad map plays in a minor key
@@ -245,7 +246,8 @@ func _show_level(node: Dictionary) -> void:
 	if not _community_level.is_empty():
 		_show_title_text(str(level_data.get("name", "")), "by %s" % str(level_data.get("author", "Unknown")))
 	else:
-		_show_title_text(str(level_data.get("name", "")), str(maps[map_index].get("title", "")))
+		var code := _level_code(map_index, str(node.get("id", "")))
+		_show_title_text(str(level_data.get("name", "")), ("%s  ·  %s" % [code, str(maps[map_index].get("title", ""))]) if code != "" else str(maps[map_index].get("title", "")))
 
 
 func _layout() -> void:
@@ -1517,6 +1519,8 @@ var _pv_node := -1
 var _pv_cam := Vector2.ZERO   # the point of _pv_world in the middle of the screen
 var _pv_zoom := 1.0
 var _pv_tween: Tween
+var _pv_bars := {}   # node -> its LevelBar on the previews
+var _codes := {}     # map id -> {level id: "map.level" code name}
 var _pv_last_step := -100000   # msec: the last WASD step on the previews
 var _pv_ui: Control
 var _pv_name: Label
@@ -1625,6 +1629,7 @@ func _preview_build() -> void:
 	if is_instance_valid(_pv_world):
 		_pv_world.queue_free()
 	_pv_items.clear()
+	_pv_bars.clear()
 	_pv_world = Node2D.new()
 	world.add_child(_pv_world)
 	var vp := get_viewport_rect().size
@@ -1646,6 +1651,8 @@ func _preview_build() -> void:
 			lb.solved = b.collected
 			lb.best = int(best_moves.get(key, -1))
 			lb.stats = level_stats.get(key, {})
+			lb.stats_a = 1.0 if i == _pv_node else 0.0   # only the level you're on shows its stats
+			_pv_bars[i] = lb
 			b.add_child(lb)
 			# A white line around levels you can't play yet; one the level you
 			# just beat unlocked shortens away once the screen has surfaced.
@@ -1852,8 +1859,14 @@ func _preview_step(d: Vector2i) -> void:
 	overworld.snap()
 	Sfx.play("01-move")
 	map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
+	var left := _pv_node
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
 	_pv_board = _pv_items.get(_pv_node) as Board
+	# the stats fade out under the level you leave and in under the one you reach
+	if is_instance_valid(_pv_bars.get(left)):
+		(_pv_bars[left] as LevelBar).fade(0.0, PREVIEW_GLIDE * 0.6)
+	if is_instance_valid(_pv_bars.get(_pv_node)):
+		(_pv_bars[_pv_node] as LevelBar).fade(1.0, PREVIEW_GLIDE * 1.4)
 	_minimap.travel(_pv_node, PREVIEW_GLIDE)
 	_preview_text()
 	var mid := _pv_screen_mid()
@@ -1896,7 +1909,7 @@ func _preview_text() -> void:
 		var tail := ""
 		if done:
 			tail = ("  ·  solved, best %d moves" % int(best_moves[key])) if best_moves.has(key) else "  ·  solved"
-		_pv_sub.text = "%s  ·  %s level%s" % [str(m.get("title", "")), kind.capitalize(), tail]
+		_pv_sub.text = "%s  ·  %s  ·  %s level%s" % [_level_code(map_index, str(n["id"])), str(m.get("title", "")), kind.capitalize(), tail]
 	var act := ""
 	if map_editing:
 		act = "E  edit level" if kind not in ["start", "end"] else ""
@@ -1966,6 +1979,49 @@ func _crystals(mi: int) -> Vector2i:
 		if completed.has("%s/%s" % [m["id"], n["id"]]):
 			out.x += 1
 	return out
+
+
+## A level's code name, "map.level" (like 2.16): levels are numbered in play
+## order, walking the roads out from the start (ties in the map file's order).
+func _level_code(mi: int, id: String) -> String:
+	if mi < 0 or mi >= maps.size():
+		return ""
+	var m: Dictionary = maps[mi]
+	if not _codes.has(m["id"]):
+		var nodes: Array = m["nodes"]
+		var ids := []
+		for n in nodes:
+			ids.append(str(n["id"]))
+		var adj := {}
+		for i in ids:
+			adj[i] = []
+		for r in m.get("roads", []):
+			if adj.has(r["a"]) and adj.has(r["b"]):
+				adj[r["a"]].append(r["b"])
+				adj[r["b"]].append(r["a"])
+		var order := []
+		var seen := {"start": true}
+		var queue := ["start"]
+		while not queue.is_empty():
+			var c: String = queue.pop_front()
+			var next: Array = adj.get(c, []).duplicate()
+			next.sort_custom(func(a, b): return ids.find(a) < ids.find(b))
+			for nb in next:
+				if not seen.has(nb):
+					seen[nb] = true
+					queue.append(nb)
+					order.append(nb)
+		for i in ids:   # levels no road reaches go last
+			if not seen.has(i):
+				order.append(i)
+		var codes := {}
+		var k := 0
+		for i in order:
+			if str(nodes[ids.find(i)].get("file", "")) != "":
+				k += 1
+				codes[i] = "%d.%d" % [mi + 1, k]
+		_codes[m["id"]] = codes
+	return str(_codes[m["id"]].get(id, ""))
 
 
 ## What a start or end spot's gate shows (MapGate.mode).

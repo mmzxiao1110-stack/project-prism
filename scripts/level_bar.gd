@@ -2,7 +2,8 @@ class_name LevelBar
 extends Node2D
 ## The bar under a level's preview, tapering off at both ends like the white
 ## barrier lines: green once you've solved it, blue while you haven't. Under a
-## green bar, your record for the level in white: the fewest moves you beat it
+## green bar, on the level you're on (fading in and out as you travel), your
+## record for the level in white: the fewest moves you beat it
 ## in, and your attempts (times started from the beginning), resets, undos and
 ## inputs. Drawn in the board's own space.
 
@@ -17,6 +18,13 @@ var top := 0.0                # the board's bottom edge
 var solved := false
 var best := -1                # fewest moves, -1 if none recorded
 var stats := {}               # attempts, resets, undos, inputs
+## How much the stats show (0..1): only the level you're on shows them, and
+## they fade in and out as you travel (LevelBar.fade).
+var stats_a := 0.0:
+	set(v):
+		stats_a = v
+		queue_redraw()
+var _fade: Tween
 var _font: Font
 
 
@@ -37,7 +45,7 @@ func _draw() -> void:
 		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
 		var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
 		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
-	if not solved:
+	if not solved or stats_a <= 0.001:
 		return
 	var items := [
 		[str(best) if best >= 0 else "-", "best moves"],
@@ -49,10 +57,18 @@ func _draw() -> void:
 	var x0 := width * 0.5 - COL_W * items.size() * 0.5
 	for i in items.size():
 		var cx := x0 + COL_W * (i + 0.5)
-		_text(str(items[i][0]), Vector2(cx, y + 76.0), 48, Color(1, 1, 1, 1.0))
-		_text(str(items[i][1]).to_upper(), Vector2(cx, y + 112.0), 24, Color(1, 1, 1, 0.65))
+		_text(str(items[i][0]), Vector2(cx, y + 76.0), 48, Color(1, 1, 1, stats_a))
+		_text(str(items[i][1]).to_upper(), Vector2(cx, y + 112.0), 24, Color(1, 1, 1, 0.65 * stats_a))
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:
 	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	draw_string(_font, Vector2(roundf(at.x - w * 0.5), roundf(at.y)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+## Fades the stats in (to 1) or out (to 0) over `time` seconds.
+func fade(to: float, time: float) -> void:
+	if _fade:
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_property(self, "stats_a", to, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
