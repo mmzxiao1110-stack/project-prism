@@ -1,16 +1,33 @@
 # The goal (called "prism" in code): a square ice-blue crystal block with a
 # drop shadow: bevelled sides lit from the top left around a flat face, with
-# a glint and a star sparkle. 24 x 24 art pixels (the blocks' pixel size),
+# a glint sweeping across it. 24 x 24 art pixels (the blocks' pixel size),
 # 12 frames, scaled x4 -> 96 px frames.
-# Run: python3 tools/art/goal_crystal.py assets/blocks
+# Run: python3 tools/art/goal_crystal.py assets/blocks [colour]
+#      (colour: one of PALETTES, default sky; "sheet" draws them all side by side)
+import colorsys
 import sys
 from PIL import Image
 
 N = 24
 def hx(s, a=255): return tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (a,)
-# ice blue, darkest -> lightest
-J = [hx(c) for c in ("#17357A", "#1F4C9E", "#2766C2", "#3484E0", "#4AA2F5",
-                     "#6BBDFF", "#93D3FF", "#BDE6FF", "#E2F5FF", "#FFFFFF")]
+# pastel hues (0..1); each makes a 10-step ramp, darkest -> white
+PALETTES = {"sky": 0.57, "mint": 0.42, "lavender": 0.72, "pink": 0.92, "peach": 0.06,
+            "lemon": 0.15, "lilac": 0.8, "aqua": 0.5, "coral": 0.01, "sage": 0.3}
+
+
+def ramp(h):
+    """Ten pastel shades of hue h: soft and light, only the rim and shade dark."""
+    out = []
+    for i in range(10):
+        t = i / 9.0
+        v = 0.8 + 0.2 * t                      # never dark: pastel
+        sat = 0.5 * (1.0 - t) + 0.03           # fades to white at the light end
+        r, g, b = colorsys.hsv_to_rgb(h, sat, v)
+        out.append((int(r * 255), int(g * 255), int(b * 255), 255))
+    return out
+
+
+J = ramp(PALETTES["sky"])
 SHADOW = (4, 8, 24, 120)
 S0, S1 = 1, 20             # the crystal's square: columns/rows S0..S1 (20 wide)
 DROP = 3                   # the shadow falls this far down and right
@@ -66,12 +83,6 @@ def frame(f, lit=True):
                     px[x, y] = J[9]
                 elif abs(d) < 1.7:
                     px[x, y] = J[8]
-    stars = {7: [(15, 6, 1)], 8: [(15, 6, 2)], 9: [(15, 6, 1), (7, 15, 1)], 10: [(7, 15, 1)]}
-    for (sx, sy, arms) in stars.get(f, []):
-        px[sx, sy] = J[9]
-        for k in range(1, arms + 1):
-            for (ax, ay) in ((k, 0), (-k, 0), (0, k), (0, -k)):
-                px[sx + ax, sy + ay] = J[9] if k == 1 else J[7]
     if not lit:
         for y in range(N):
             for x in range(N):
@@ -83,6 +94,19 @@ def frame(f, lit=True):
 
 
 dst = sys.argv[1]
+which = sys.argv[2] if len(sys.argv) > 2 else "sky"
+if which == "sheet":
+    # every colour, plain and mid-glint, on the board's dark floor
+    names = list(PALETTES)
+    sheet = Image.new("RGBA", (len(names) * 104 + 8, 2 * 104 + 8), (30, 30, 40, 255))
+    for k, n in enumerate(names):
+        J = ramp(PALETTES[n])
+        for row, f in enumerate((8, 2)):
+            im = frame(f)
+            sheet.paste(im, (8 + k * 104, 8 + row * 104), im)
+    sheet.save(f"{dst}/crystal_colours.png")
+    sys.exit()
+J = ramp(PALETTES[which])
 for name, lit in (("prism_lit", True), ("prism_dark", False)):
     sheet = Image.new("RGBA", (96 * 12, 96))
     for f in range(12):
