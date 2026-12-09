@@ -1,7 +1,7 @@
 # TESERRA
 
 A dreamy, colour-cycling block puzzle game with a built-in level editor, made with **Godot 4.7.2**.
-Open the folder in Godot and press F5: it opens on the **main menu**: a big **Play** button (the campaign maps), **Editor** (the level editor, with every developer tool including the map creator) and **Online** (levels made by players) below it, and **Quit** and **Settings** (volume, fullscreen) at the bottom. The menu's background is the map you're on.
+Open the folder in Godot and press F5: it opens on the **main menu**: a big green **Play** button (the campaign maps), **Editor** (the level editor, with every developer tool including the map creator) and **Online** (levels made by players) below it, and **Quit** and **Settings** (volume, fullscreen) at the bottom. The menu's background is the map you're on.
 
 ## The game
 - **Main menu:** Play; Editor, Online; Quit, Settings (buttons in the black block's tile style). The editor's **◂ Menu** button (top left) comes back here.
@@ -27,7 +27,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | Esc | In a level: back to the map. On the map: main menu |
 
 ### The campaign
-Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
+Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title; Farewell has its own purple sky and plays every sound in a minor key). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
 
 A map is an invisible 22 × 22 grid; levels sit on every other square. You start on the small white square (the start) and walk the roads as the cat, stop to stop. The other small white square (the end) takes you to the next map.
 - **Main** levels make the main route from start to end, joined by **solid** roads.

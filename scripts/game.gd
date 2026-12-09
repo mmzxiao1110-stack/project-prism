@@ -700,12 +700,14 @@ func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, acc
 	b.custom_minimum_size = size
 	b.add_theme_font_override("font", UITheme.font())
 	b.add_theme_font_size_override("font_size", font_size)
-	# Grey buttons in the blocks' tile pattern (like the power block).
-	b.add_theme_stylebox_override("normal", UITheme.grey_tile("normal"))
-	b.add_theme_stylebox_override("hover", UITheme.grey_tile("hover"))
-	b.add_theme_stylebox_override("focus", UITheme.grey_tile("hover"))
-	b.add_theme_stylebox_override("pressed", UITheme.grey_tile("pressed"))
-	b.add_theme_color_override("font_shadow_color", Color(0.2, 0.2, 0.24, 0.8))
+	# Grey buttons in the blocks' tile pattern (like the power block); accent
+	# ones (Play) in green.
+	var tile := UITheme.green_tile if accent else UITheme.grey_tile
+	b.add_theme_stylebox_override("normal", tile.call("normal"))
+	b.add_theme_stylebox_override("hover", tile.call("hover"))
+	b.add_theme_stylebox_override("focus", tile.call("hover"))
+	b.add_theme_stylebox_override("pressed", tile.call("pressed"))
+	b.add_theme_color_override("font_shadow_color", Color(0.06, 0.2, 0.1, 0.9) if accent else Color(0.2, 0.2, 0.24, 0.8))
 	b.add_theme_constant_override("shadow_offset_x", 0)
 	b.add_theme_constant_override("shadow_offset_y", 2)
 	b.add_theme_color_override("font_color", Color.WHITE)
