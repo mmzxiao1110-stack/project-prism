@@ -10,7 +10,7 @@ G = 12                     # the gem fills it
 O = 0
 SCALE = 96 // N
 def hx(s): return tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (255,)
-OUT = hx("#0B3A27")
+OUT = hx("#DDFFEC")      # a bright rim
 # bright jade, darkest -> lightest
 J = [hx(c) for c in ("#1A7048", "#23875A", "#2FA36D", "#3FBC80", "#56D094",
                      "#74E0AA", "#97ECC2", "#BAF5D8", "#DBFCEB", "#F4FFF9")]
