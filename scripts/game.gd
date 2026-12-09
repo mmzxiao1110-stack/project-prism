@@ -772,6 +772,7 @@ func _build_main_menu() -> void:
 
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
+var _map_blur_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -837,6 +838,19 @@ func _build_settings() -> void:
 		_apply_fullscreen(on)
 		_save_game_settings())
 	frow.add_child(_fullscreen_check)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 16)
+	box.add_child(brow)
+	var bl := _text("Map blur", 18, UITheme.MUTED)
+	bl.custom_minimum_size.x = 150
+	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brow.add_child(bl)
+	_map_blur_check = CheckButton.new()
+	_map_blur_check.button_pressed = true
+	_map_blur_check.toggled.connect(func(on: bool):
+		_apply_map_blur(on)
+		_save_game_settings())
+	brow.add_child(_map_blur_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -873,6 +887,9 @@ func _load_game_settings() -> void:
 	sky.set_preset(sky.preset)
 	_volume_slider.set_value_no_signal(v)
 	_fullscreen_check.set_pressed_no_signal(full)
+	var mb := bool(cfg.get_value("game", "map_blur", true))
+	_map_blur_check.set_pressed_no_signal(mb)
+	_apply_map_blur(mb, false)
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
@@ -893,6 +910,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "volume", _volume_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "plain_background", PixelSky.plain)
+	cfg.set_value("game", "map_blur", map_blur)
 	cfg.save(SETTINGS)
 
 
@@ -1554,6 +1572,11 @@ var _sky_button: Button       # on every screen: background on / off
 var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
+var map_blur := true         # setting: blur the map's edges, or lift the levels instead
+var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
+var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
+var _mix_tween: Tween
+const PV_LIFT := Board.CELL * 0.32   # how far a level floats up with the blur off
 var _pv_open_before := {}     # node index -> true: open when you entered a level from its preview
 
 
@@ -1634,8 +1657,54 @@ func _preview_ui_refresh() -> void:
 
 
 func _set_blur(v: float) -> void:
-	(_pv_blur.material as ShaderMaterial).set_shader_parameter("strength", v)
-	_pv_blur.visible = v > 0.001
+	_blur_v = v
+	_apply_pv_fx()
+
+
+## The map's edge blur, or (with the blur off in Settings) each level lifted
+## a little off the map. Both follow _blur_v, so they
+## fade with the zooms; the setting cross-fades between them.
+func _apply_pv_fx() -> void:
+	if _pv_blur == null:
+		return   # still starting up: the settings load before the map UI
+	var b := _blur_v * _blur_mix
+	(_pv_blur.material as ShaderMaterial).set_shader_parameter("strength", b)
+	_pv_blur.visible = b > 0.001
+	var lift := _blur_v * (1.0 - _blur_mix)
+	for i in _pv_items:
+		var board = _pv_items[i]
+		if board is Board and is_instance_valid(board):
+			_lift_board(board, lift)
+
+
+## Floats board b up by `k` (0..1) of PV_LIFT. Its bar, stats and barrier
+## are its children: they're moved back down, so only the tiles rise.
+func _lift_board(b: Board, k: float) -> void:
+	if not b.has_meta("rest"):
+		b.set_meta("rest", b.position)
+	var up := PV_LIFT * k
+	b.position = b.get_meta("rest") - Vector2(0, up * b.scale.y)
+	for c in b.get_children():
+		if c is LevelBar or c is PreviewBarrier:
+			c.position.y = up
+
+
+func _set_blur_mix(v: float) -> void:
+	_blur_mix = v
+	_apply_pv_fx()
+
+
+## The Settings switch: blur, or lift; animated.
+func _apply_map_blur(on: bool, animate := true) -> void:
+	map_blur = on
+	if _mix_tween:
+		_mix_tween.kill()
+	var to := 1.0 if on else 0.0
+	if not animate:
+		_set_blur_mix(to)
+		return
+	_mix_tween = create_tween()
+	_mix_tween.tween_method(_set_blur_mix, _blur_mix, to, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Fades the edge blur from a to b over the next `time` seconds.
@@ -1714,6 +1783,7 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
+	_apply_pv_fx()
 
 
 ## The white line by locked level i (board b), across the side facing the
