@@ -5,8 +5,9 @@ extends Node2D
 ## levels beside it, one on each side a road leads to, nudging that way.
 ## Dim when the level that way is still locked.
 
-const PX := 6.0              # one pixel of the chevrons, in screen pixels
-const GAP := 56.0            # between the level (or its stats) and a chevron
+const PX := 12.0             # one pixel of the chevrons, in screen pixels
+const PAD := 150.0           # from the screen's edge to the chevrons (left and right)
+const PAD_V := 107.0         # top and bottom, between the stats and the key hints
 # One chevron pointing right, as rows of pixels (2 thick).
 const SHAPE := [
 	"XX...",
@@ -34,6 +35,8 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var r := level_rect
+	var vp := get_viewport_rect()
+	var half := 11.0 * PX * 0.5  # half a pair's length
 	for d: Vector2i in dirs:
 		var open: bool = dirs[d]
 		var a := strength * (0.85 if open else 0.3)
@@ -41,17 +44,20 @@ func _draw() -> void:
 		var c: Vector2
 		match d:
 			Vector2i.RIGHT:
-				c = Vector2(r.end.x + GAP + 60.0, r.get_center().y)
+				c = Vector2(vp.end.x - PAD - half, r.get_center().y)
 			Vector2i.LEFT:
-				c = Vector2(r.position.x - GAP - 60.0, r.get_center().y)
+				c = Vector2(vp.position.x + PAD + half, r.get_center().y)
 			Vector2i.UP:
-				c = Vector2(r.get_center().x, r.position.y - GAP - 30.0)
+				c = Vector2(r.get_center().x, vp.position.y + PAD_V)
 			_:
-				c = Vector2(r.get_center().x, r.end.y + below + GAP)
+				# between the stats and the key hints along the bottom
+				c = Vector2(r.get_center().x, vp.end.y - PAD_V)
 		_chevrons(c + nudge, d, Color(1, 1, 1, a))
 
 
-## Two chevrons side by side, centred on c, pointing along d.
+## Two chevrons side by side, centred on c, pointing along d: one after the
+## other for left and right (>>), next to each other for up and down (^^), so
+## they stay flat enough to fit along the top and between the stats and the key hints.
 func _chevrons(c: Vector2, d: Vector2i, col: Color) -> void:
 	var w := 5.0            # one chevron's width in pixels
 	var gap := 1.0
@@ -68,9 +74,9 @@ func _chevrons(c: Vector2, d: Vector2i, col: Color) -> void:
 					Vector2i.LEFT:
 						q = Vector2(-p.x - 1.0, p.y)
 					Vector2i.UP:
-						q = Vector2(p.y, -p.x - 1.0)
+						q = Vector2(p.y + (k - 0.5) * (w + gap) * 1.4, 1.0 - x)
 					Vector2i.DOWN:
-						q = Vector2(p.y, p.x)
+						q = Vector2(p.y + (k - 0.5) * (w + gap) * 1.4, x - 2.0)
 					_:
 						q = p
 				draw_rect(Rect2((c + q * PX).round(), Vector2(PX, PX)), col)
