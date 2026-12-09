@@ -565,8 +565,8 @@ func _draw_selection() -> void:
 	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
 
 
-## The goal (still "prism" in code): a square ice-blue crystal block, with a shadow, in its
-## tile (tools/art/goal_crystal.py draws the frames).
+## The Prism: a glass prism with a light sweep; lit, it fills with a drifting
+## rainbow and glows.
 func _draw_prism(i: int, pos: Vector2) -> void:
 	if nova >= NOVA_RISE:
 		return   # gone in the supernova
@@ -641,7 +641,7 @@ func _draw_nova(i: int, pos: Vector2) -> void:
 	var n := TILE / ART_PX                 # the sprite's width in art pixels (24)
 	var half := n * 0.5
 	var white := Color(1, 1, 1)
-	var pale := Color("bde6ff")   # pale ice
+	var pale := Color(0.82, 0.94, 1.0)
 	if nova < NOVA_RISE:
 		var t := nova / NOVA_RISE
 		var e := t * t * (3.0 - 2.0 * t)
@@ -685,7 +685,7 @@ func _draw_nova(i: int, pos: Vector2) -> void:
 					continue
 			if absf(r - rr) < ring_w and _lit(x, y, fade * 1.2):
 				_art_px(pos, x, y, pale)
-	# sparks: whole art pixels flung out along the ring, in ice blues
+	# sparks: whole art pixels flung out along the ring, rainbow tinted
 	for k in 16:
 		var a := TAU * k / 16.0 + float(i) * 0.7
 		var cs := cos(a)
@@ -696,7 +696,7 @@ func _draw_nova(i: int, pos: Vector2) -> void:
 		if fade < float(k % 4) * 0.12:
 			continue
 		var p := Vector2i((Vector2(half, half) + dir * dist).floor())
-		var col: Color = [Color("ffffff"), Color("93d3ff"), Color("4aa2f5")][k % 3]   # ice
+		var col := Color.from_hsv(fmod(k / 16.0 + _time * 0.3, 1.0), 0.3, 1.0)
 		_art_px(pos, p.x, p.y, col)
 		if k % 2 == 0 and fade > 0.4:
 			_art_px(pos, p.x + 1, p.y, col)
