@@ -1,8 +1,6 @@
-# Synthesises the glass sounds (assets/sfx/<key>/60-glass-collect.ogg and
-# 61-solve.ogg): struck glass, as a free bar's inharmonic partials (1, 2.76,
+# Synthesises the glass solve sound (assets/sfx/<key>/61-solve.ogg): struck glass, as a free bar's inharmonic partials (1, 2.76,
 # 5.40, 8.93) with a hard click on the attack and fast, high-first decay, so
 # it's sharp and bright rather than soft.
-#   60-glass-collect  stepping onto the prism: one clear glass "tink" (A6)
 #   61-solve          the level solved: a quick rising run of glass notes
 #                     (A major; A minor for the minor key) and a shimmer
 # Run: python3 tools/sfx/make_glass.py   (needs numpy and ffmpeg)
@@ -87,6 +85,5 @@ def write(path, left, right):
 
 root = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "sfx")
 for key in ("major", "minor"):
-    write(os.path.join(root, key, "60-glass-collect.ogg"), *stereo(collect, 1.3))
     write(os.path.join(root, key, "61-solve.ogg"), *stereo(solve(key == "minor"), 1.4))
 print("ok")

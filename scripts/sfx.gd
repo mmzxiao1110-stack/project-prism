@@ -20,7 +20,7 @@ extends Node
 ##   ...4+ holds twice in a row   14-clear-quad-back-to-back
 ##   E that turns no holds on     15-spin-no-lines
 ##   E that turns holds on        16/17/18 spin single..triple (1, 2, 3+ holds)
-##   reach the prism              60-glass-collect  (struck glass, tools/sfx/make_glass.py)
+##   reach the prism              30-all-clear
 ##   level finished (game)        61-solve          (a quick run of glass notes, same tool)
 ##   restart, popping on a kill   41-top-out
 ##   a piece burns on a kill block 45-garbage-land-1
@@ -41,7 +41,7 @@ const NAMES := [
 	"30-all-clear", "40-finish-40-lines", "41-top-out",
 	"42-danger-alarm", "43-garbage-incoming-1", "44-garbage-incoming-6",
 	"45-garbage-land-1", "46-garbage-land-8", "47-key-preview", "50-menu-pick",
-	"51-forfeit", "60-glass-collect", "61-solve",
+	"51-forfeit", "61-solve",
 ]
 ## Per-sound volume (dB), measured with ffmpeg volumedetect so every sound
 ## plays at about the same loudness (mean -38 dB), and no peak goes above
@@ -75,7 +75,6 @@ const VOLUME := {
 	"47-key-preview": -12.2,
 	"50-menu-pick": -1.4,
 	"51-forfeit": -13.1,
-	"60-glass-collect": -12.0,
 	"61-solve": -12.0,
 }
 
@@ -174,7 +173,7 @@ static func after_action(kind: String, m0: Dictionary, s: LevelState) -> void:
 	var m1 := measure(s)
 	var ch := _holds_changed(m0, m1)
 	if s.is_won():
-		play("60-glass-collect")
+		play("30-all-clear")
 		return
 	match kind:
 		"walk":
@@ -207,7 +206,7 @@ static func after_round(m0: Dictionary, s: LevelState) -> void:
 		play("42-danger-alarm")
 	_common(m0, m1, _holds_changed(m0, m1), s)
 	if s.is_won() and m0["player"] != m1["player"] or s.is_won() and m0["prism"] != m1["prism"]:
-		play("60-glass-collect")
+		play("30-all-clear")
 
 
 static func reset() -> void:
