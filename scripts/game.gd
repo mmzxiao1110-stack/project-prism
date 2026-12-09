@@ -29,6 +29,8 @@ var completed := {}
 var map_spots := {}            # map id -> last cell the player stood on
 
 var sky: PixelSky
+var _bg_lines: BgLines         # the plain background's lines (a setting)
+var bg_lines_on := false
 var world: Node2D              # holds the board or the overworld
 var board: Board
 var overworld: Overworld
@@ -74,6 +76,8 @@ func _ready() -> void:
 	sky = PixelSky.new()
 	sky.preset = "dream"
 	bg.add_child(sky)
+	_bg_lines = BgLines.new()
+	bg.add_child(_bg_lines)
 	world = Node2D.new()
 	add_child(world)
 	_build_fx()
@@ -289,6 +293,7 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	_update_bg_lines(delta)
 	if _pv_ui:
 		_preview_ui_refresh()
 	if map_name_label:
@@ -773,6 +778,7 @@ func _build_main_menu() -> void:
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _map_blur_check: CheckButton
+var _bg_lines_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -851,6 +857,19 @@ func _build_settings() -> void:
 		_apply_map_blur(on)
 		_save_game_settings())
 	brow.add_child(_map_blur_check)
+	var lrow := HBoxContainer.new()
+	lrow.add_theme_constant_override("separation", 16)
+	box.add_child(lrow)
+	var ll := _text("Background lines", 18, UITheme.MUTED)
+	ll.custom_minimum_size.x = 150
+	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lrow.add_child(ll)
+	_bg_lines_check = CheckButton.new()
+	_bg_lines_check.tooltip_text = "Lines on the plain grey background (Background: Off)"
+	_bg_lines_check.toggled.connect(func(on: bool):
+		bg_lines_on = on
+		_save_game_settings())
+	lrow.add_child(_bg_lines_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -890,6 +909,9 @@ func _load_game_settings() -> void:
 	var mb := bool(cfg.get_value("game", "map_blur", true))
 	_map_blur_check.set_pressed_no_signal(mb)
 	_apply_map_blur(mb, false)
+	bg_lines_on = bool(cfg.get_value("game", "bg_lines", false))
+	_bg_lines_check.set_pressed_no_signal(bg_lines_on)
+	_bg_lines.strength = 1.0 if bg_lines_on and PixelSky.plain else 0.0
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
@@ -911,6 +933,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "plain_background", PixelSky.plain)
 	cfg.set_value("game", "map_blur", map_blur)
+	cfg.set_value("game", "bg_lines", bg_lines_on)
 	cfg.save(SETTINGS)
 
 
@@ -1687,6 +1710,16 @@ func _lift_board(b: Board, k: float) -> void:
 	for c in b.get_children():
 		if c is LevelBar or c is PreviewBarrier:
 			c.position.y = up
+
+
+## The background lines: shown on the plain background when the setting is
+## on (fading in and out), and pinned to the map so they scroll and zoom with
+## it. Off the map they keep the map's last view.
+func _update_bg_lines(delta: float) -> void:
+	var want := 1.0 if PixelSky.plain and bg_lines_on else 0.0
+	_bg_lines.strength = move_toward(_bg_lines.strength, want, delta * 3.0)
+	if _bg_lines.visible and is_instance_valid(_pv_world):
+		_bg_lines.view = _pv_world.get_global_transform()
 
 
 func _set_blur_mix(v: float) -> void:
