@@ -1,7 +1,7 @@
 class_name Minimap
 extends Control
 ## The level previews' minimap, top right: the map as white dots and lines,
-## like the traces on a chip. Levels are small dots, the start an open ring,
+## like the traces on a chip. Solved levels are small dots, unsolved ones hollow rings, the start an open ring,
 ## the end a filled dot; roads are solid or dotted lines (hard levels' jumps
 ## aren't drawn). Locked levels and roads are faint. A ring marks where you
 ## are: as you travel it shrinks away at the level you left and grows at the
@@ -21,12 +21,18 @@ var cur := -1
 var _from := -1
 var _t := 1.0
 var _travel_time := 0.34
+## The prism counter left of the minimap: collected and total across every
+## map (one per level; solving collects it).
+var all := Vector2i.ZERO
+var counter_y := 145.0        # the prism's middle: level with the title
+var _font: Font
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
+	_font = UITheme.font()
 
 
 ## A map to show (and where you are on it), without animating.
@@ -103,7 +109,11 @@ func _draw() -> void:
 			"end":
 				draw_circle(at[i], END, col, true, -1.0, true)
 			_:
-				draw_circle(at[i], DOT, col, true, -1.0, true)
+				if world.is_done(i):
+					draw_circle(at[i], DOT, col, true, -1.0, true)          # solved: filled
+				else:
+					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.0, true)  # not yet: a hollow ring
+	_counter(at)
 	# where you are: shrinking away behind you, growing where you're going
 	var e := _t * _t * (3.0 - 2.0 * _t)
 	if _from >= 0 and _from < at.size() and e < 1.0:
@@ -148,3 +158,26 @@ static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col:
 		var c := a + dir * s
 		ci.draw_rect(Rect2(c - Vector2(line, line) * 0.5, Vector2(line, line)), col)
 		s += step
+
+
+## The crystal count, left of the minimap: a big prism level with the
+## preview's title (counter_y), "x collected/total" (across every map)
+## centred under it.
+func _counter(at: Array) -> void:
+	if all.y <= 0:
+		return
+	var left := INF
+	for p in at:
+		left = minf(left, (p as Vector2).x)
+	var icon := 64.0
+	var cx := roundf(left - 40.0 - 64.0)        # the column's middle
+	var top := roundf(counter_y - icon * 0.5)
+	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
+	var num := "%d/%d" % [all.x, all.y]
+	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+	var w_x := _font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	var gap := 12.0
+	var x0 := roundf(cx - (w_x + gap + w_num) * 0.5)
+	var base := top + icon + 40.0
+	draw_string(_font, Vector2(x0, base), "x", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.7))
+	draw_string(_font, Vector2(x0 + w_x + gap, base), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(1, 1, 1))

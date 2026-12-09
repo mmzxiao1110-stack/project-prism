@@ -1,0 +1,58 @@
+class_name LevelBar
+extends Node2D
+## The bar under a level's preview, tapering off at both ends like the white
+## barrier lines: green once you've solved it, blue while you haven't. Under a
+## green bar, your record for the level in white: the fewest moves you beat it
+## in, and your attempts (times started from the beginning), resets, undos and
+## inputs. Drawn in the board's own space.
+
+const SOLVED := Color("6fe08a")
+const UNSOLVED := Color("6aaeff")
+const GAP := 9.0              # art pixels between the board and the bar
+const STEPS := 32
+const COL_W := 196.0          # each stat's column
+
+var width := 0.0              # the board's width
+var top := 0.0                # the board's bottom edge
+var solved := false
+var best := -1                # fewest moves, -1 if none recorded
+var stats := {}               # attempts, resets, undos, inputs
+var _font: Font
+
+
+func _ready() -> void:
+	_font = UITheme.font()
+
+
+func _draw() -> void:
+	var px := float(Board.ART_PX)
+	var y := top + px * GAP
+	var col := SOLVED if solved else UNSOLVED
+	var thick := px * 2.0
+	var a := Vector2(-px * 4.0, y)
+	var b := Vector2(width + px * 4.0, y)
+	for k in STEPS:
+		var t0 := float(k) / STEPS
+		var t1 := float(k + 1) / STEPS
+		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
+		var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
+		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
+	if not solved:
+		return
+	var items := [
+		[str(best) if best >= 0 else "-", "best moves"],
+		[str(int(stats.get("attempts", 0))), "attempts"],
+		[str(int(stats.get("resets", 0))), "resets"],
+		[str(int(stats.get("undos", 0))), "undos"],
+		[str(int(stats.get("inputs", 0))), "inputs"],
+	]
+	var x0 := width * 0.5 - COL_W * items.size() * 0.5
+	for i in items.size():
+		var cx := x0 + COL_W * (i + 0.5)
+		_text(str(items[i][0]), Vector2(cx, y + 76.0), 48, Color(1, 1, 1, 1.0))
+		_text(str(items[i][1]).to_upper(), Vector2(cx, y + 112.0), 24, Color(1, 1, 1, 0.65))
+
+
+func _text(s: String, at: Vector2, size: int, col: Color) -> void:
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	draw_string(_font, Vector2(roundf(at.x - w * 0.5), roundf(at.y)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
