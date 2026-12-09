@@ -21,9 +21,8 @@ var cur := -1
 var _from := -1
 var _t := 1.0
 var _travel_time := 0.34
-## The crystal counter left of the minimap: x collected of y, in this map and
-## in every map together (a crystal is a level's prism; solving collects it).
-var here := Vector2i.ZERO
+## The prism counter left of the minimap: collected and total across every
+## map (one per level; solving collects it).
 var all := Vector2i.ZERO
 var _font: Font
 
@@ -160,25 +159,25 @@ static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col:
 		s += step
 
 
-## The crystal counts, right-aligned just left of the minimap.
+## The crystal count, under the minimap: a big prism with "x collected/total"
+## (across every map) centred under it.
 func _counter(at: Array) -> void:
 	if all.y <= 0:
 		return
-	var left := INF
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
 	for p in at:
-		left = minf(left, (p as Vector2).x)
-	var right := left - 40.0
-	var rows := [["THIS MAP", here], ["ALL MAPS", all]]
-	for r in rows.size():
-		var y := MARGIN.y + 6.0 + r * 38.0
-		var v: Vector2i = rows[r][1]
-		var num := "%d / %d" % [v.x, v.y]
-		var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-		var w_lab := _font.get_string_size(rows[r][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		var x := right - w_num
-		var full := v.x >= v.y
-		draw_string(_font, Vector2(roundf(x), y + 8.0), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 24,
-			Color(1, 1, 1, 1.0 if full or r == 0 else 0.85))
-		draw_string(_font, Vector2(roundf(x - w_lab - 16.0), y + 6.0), str(rows[r][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
-			Color(1, 1, 1, 0.55))
-		draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(roundf(x - w_lab - 52.0), y - 14.0), Vector2(24, 24)), false)
+		lo = lo.min(p)
+		hi = hi.max(p)
+	var icon := 64.0
+	var cx := roundf((lo.x + hi.x) * 0.5)       # under the minimap's middle
+	var top := hi.y + 40.0
+	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
+	var num := "%d/%d" % [all.x, all.y]
+	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+	var w_x := _font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	var gap := 12.0
+	var x0 := roundf(cx - (w_x + gap + w_num) * 0.5)
+	var base := top + icon + 40.0
+	draw_string(_font, Vector2(x0, base), "x", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.7))
+	draw_string(_font, Vector2(x0 + w_x + gap, base), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(1, 1, 1))

@@ -1,16 +1,22 @@
 class_name LevelBar
 extends Node2D
-## The bar under a level's preview: green once you've solved it (with the
-## fewest moves you've taken to beat it under it), blue while you haven't.
-## Drawn in the board's own space, on its art-pixel grid.
+## The bar under a level's preview, tapering off at both ends like the white
+## barrier lines: green once you've solved it, blue while you haven't. Under a
+## green bar, your record for the level in white: the fewest moves you beat it
+## in, and your attempts (times started from the beginning), resets, undos and
+## inputs. Drawn in the board's own space.
 
 const SOLVED := Color("6fe08a")
 const UNSOLVED := Color("6aaeff")
+const GAP := 9.0              # art pixels between the board and the bar
+const STEPS := 32
+const COL_W := 196.0          # each stat's column
 
 var width := 0.0              # the board's width
 var top := 0.0                # the board's bottom edge
 var solved := false
 var best := -1                # fewest moves, -1 if none recorded
+var stats := {}               # attempts, resets, undos, inputs
 var _font: Font
 
 
@@ -20,13 +26,33 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var px := float(Board.ART_PX)
-	var y := top + px * 2.0
+	var y := top + px * GAP
 	var col := SOLVED if solved else UNSOLVED
-	draw_rect(Rect2(Vector2(0, y), Vector2(width, px * 2.0)), col)
-	draw_rect(Rect2(Vector2(0, y + px * 2.0), Vector2(width, px)), col.darkened(0.45))   # a pixel of shade under it
-	if solved and best >= 0:
-		var s := "BEST  %d MOVE%s" % [best, "" if best == 1 else "S"]
-		var size := 16
-		var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		draw_string(_font, Vector2(roundf((width - w) * 0.5), y + px * 3.0 + 24.0), s,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(SOLVED, 0.95))
+	var thick := px * 2.0
+	var a := Vector2(-px * 4.0, y)
+	var b := Vector2(width + px * 4.0, y)
+	for k in STEPS:
+		var t0 := float(k) / STEPS
+		var t1 := float(k + 1) / STEPS
+		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
+		var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
+		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
+	if not solved:
+		return
+	var items := [
+		[str(best) if best >= 0 else "-", "best moves"],
+		[str(int(stats.get("attempts", 0))), "attempts"],
+		[str(int(stats.get("resets", 0))), "resets"],
+		[str(int(stats.get("undos", 0))), "undos"],
+		[str(int(stats.get("inputs", 0))), "inputs"],
+	]
+	var x0 := width * 0.5 - COL_W * items.size() * 0.5
+	for i in items.size():
+		var cx := x0 + COL_W * (i + 0.5)
+		_text(str(items[i][0]), Vector2(cx, y + 76.0), 48, Color(1, 1, 1, 1.0))
+		_text(str(items[i][1]).to_upper(), Vector2(cx, y + 112.0), 24, Color(1, 1, 1, 0.65))
+
+
+func _text(s: String, at: Vector2, size: int, col: Color) -> void:
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	draw_string(_font, Vector2(roundf(at.x - w * 0.5), roundf(at.y)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

@@ -24,6 +24,7 @@ var screen := Screen.TITLE
 var maps: Array = []
 var map_index := 0
 var best_moves := {}   # "map/level" -> the fewest moves you beat it in
+var level_stats := {}  # "map/level" -> {attempts, resets, undos, inputs}
 var completed := {}
 var map_spots := {}            # map id -> last cell the player stood on
 
@@ -115,12 +116,14 @@ func _load_progress() -> void:
 	map_index = clampi(int(cfg.get_value("progress", "map", 0)), 0, maxi(0, maps.size() - 1))
 	map_spots = cfg.get_value("progress", "spots", {})
 	best_moves = cfg.get_value("progress", "best", {})
+	level_stats = cfg.get_value("progress", "stats", {})
 
 
 func _save_progress() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "completed", completed.keys())
 	cfg.set_value("progress", "best", best_moves)
+	cfg.set_value("progress", "stats", level_stats)
 	cfg.set_value("progress", "map", map_index)
 	cfg.set_value("progress", "spots", map_spots)
 	cfg.save(PROGRESS)
@@ -232,6 +235,7 @@ func _show_level(node: Dictionary) -> void:
 	board = Board.new()
 	board.show_grid = true
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
+	_stat("attempts")   # every start from the beginning (restarts too)
 	world.add_child(board)
 	board.set_state(state, true)
 	undo.clear()
@@ -350,6 +354,7 @@ func overworld_spot() -> Vector2i:
 
 
 func _act(action: Callable, kind := "walk") -> void:
+	_stat("inputs")   # every move and E, whether it did anything or not
 	var snap := state.snapshot()
 	var m0 := Sfx.measure(state)
 	if action.call():
@@ -504,13 +509,31 @@ func _level_key(k: InputEventKey) -> void:
 					return true, "E")
 		KEY_Z, KEY_BACKSPACE, KEY_U:
 			if not undo.is_empty():
+				_stat("undos")
 				state.restore(undo.pop_back())
 				Sfx.play("03-rotate-left")
 				board.on_state_changed(false)
 		KEY_R:
 			if not k.echo:
-				Sfx.play("41-top-out")
-				_go(func(): _show_level(level_node))
+				_restart()
+
+
+## Restart the level (R or the menu): counts as a reset (and, as it starts
+## again, an attempt).
+func _restart() -> void:
+	_stat("resets")
+	Sfx.play("41-top-out")
+	_go(func(): _show_level(level_node))
+
+
+## Adds one to the current level's count `what` (saved with your progress).
+func _stat(what: String) -> void:
+	if level_node.is_empty():
+		return
+	var key := str(level_node.get("key", level_node.get("id", "")))
+	var st: Dictionary = level_stats.get(key, {})
+	st[what] = int(st.get(what, 0)) + 1
+	level_stats[key] = st
 
 
 # ------------------------------------------------------------------- menu
@@ -518,9 +541,7 @@ func _level_key(k: InputEventKey) -> void:
 func _open_menu() -> void:
 	var items := [["Resume", func(): _close_menu()]]
 	if screen == Screen.LEVEL:
-		items.append(["Restart", func():
-			Sfx.play("41-top-out")
-			_go(func(): _show_level(level_node))])
+		items.append(["Restart", func(): _restart()])
 		if not _community_level.is_empty():
 			items.append(["Back to online levels", func():
 				Sfx.play("51-forfeit")
@@ -1624,6 +1645,7 @@ func _preview_build() -> void:
 			lb.top = b.pixel_size().y
 			lb.solved = b.collected
 			lb.best = int(best_moves.get(key, -1))
+			lb.stats = level_stats.get(key, {})
 			b.add_child(lb)
 			# A white line around levels you can't play yet; one the level you
 			# just beat unlocked shortens away once the screen has surfaced.
@@ -1737,10 +1759,7 @@ func _preview_open(zoom: bool) -> void:
 	_minimap.setup(maps[map_index], overworld, _pv_node)
 	_minimap.all = Vector2i.ZERO
 	for mi in maps.size():
-		var c := _crystals(mi)
-		_minimap.all += c
-		if mi == map_index:
-			_minimap.here = c
+		_minimap.all += _crystals(mi)
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)

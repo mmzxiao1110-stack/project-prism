@@ -171,6 +171,7 @@ var _twitch := 0.0
 var _next_twitch := 4.0
 var _win_glow := 0.0
 ## Seconds since the prism went supernova on a win (-1 = it hasn't).
+const GHOST_SPEED := 3.0   # the collected prism's dots: cells a second
 var collected := false   # the level's solved: the prism is drawn as a dotted outline
 var nova := -1.0
 var _nova_armed := false    # won: goes off once the player has (nearly) reached the prism
@@ -581,26 +582,28 @@ func _draw_prism(i: int, pos: Vector2) -> void:
 
 
 ## A prism you've already collected (the level is solved): just its outline,
-## dotted in whole art pixels, the dots slowly cycling through the rainbow.
-## It still works as the goal.
+## dotted on a 12 x 12 grid filling the tile (each dot 8 px, two art pixels),
+## the dots marching round it counter-clockwise and cycling through the
+## rainbow. It still works as the goal.
 func _draw_prism_ghost(pos: Vector2) -> void:
-	var n := TILE / ART_PX     # 24
-	var lo := 1
-	var hi := n - 2
-	var side := hi - lo
-	var k := 0
-	for e in 4:
-		for s in range(0, side, 2):
-			var x := 0
-			var y := 0
-			match e:
-				0: x = lo + s; y = lo
-				1: x = hi; y = lo + s
-				2: x = hi - s; y = hi
-				_: x = lo; y = hi - s
-			var hue := fmod(float(k) / float(side * 2) + _time * 0.12, 1.0)
-			_art_px(pos, x, y, Color.from_hsv(hue, 0.4, 1.0, 0.9))
-			k += 1
+	var n := 12
+	var cell := float(TILE) / n
+	var ring: Array[Vector2i] = []   # the edge cells, clockwise from the top left
+	for x in n: ring.append(Vector2i(x, 0))
+	for y in range(1, n): ring.append(Vector2i(n - 1, y))
+	for x in range(n - 2, -1, -1): ring.append(Vector2i(x, n - 1))
+	for y in range(n - 2, 0, -1): ring.append(Vector2i(0, y))
+	# a dot every other cell, gliding against the clock (the ring runs
+	# clockwise) in whole art-pixel steps (half a cell)
+	var phase := floorf(fmod(_time * GHOST_SPEED, 2.0) * 2.0) * 0.5
+	var size := ring.size()
+	for j in size / 2:
+		var u := fposmod(j * 2.0 - phase, float(size))
+		var c0: Vector2 = Vector2(ring[int(u) % size])
+		var c1: Vector2 = Vector2(ring[(int(u) + 1) % size])
+		var at := c0.lerp(c1, u - floorf(u))
+		var hue := fmod(u / size + _time * 0.12, 1.0)
+		draw_rect(Rect2((pos + at * cell).round(), Vector2(cell, cell)), Color.from_hsv(hue, 0.4, 1.0, 0.9))
 
 
 ## The player walks onto the prism to win. The prism is drawn again on top of
