@@ -24,6 +24,7 @@ var _travel_time := 0.34
 ## The prism counter left of the minimap: collected and total across every
 ## map (one per level; solving collects it).
 var all := Vector2i.ZERO
+var counter_y := 145.0        # the prism's middle: level with the title
 var _font: Font
 
 
@@ -159,19 +160,18 @@ static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col:
 		s += step
 
 
-## The crystal count, under the minimap: a big prism with "x collected/total"
-## (across every map) centred under it.
+## The crystal count, left of the minimap: a big prism level with the
+## preview's title (counter_y), "x collected/total" (across every map)
+## centred under it.
 func _counter(at: Array) -> void:
 	if all.y <= 0:
 		return
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
+	var left := INF
 	for p in at:
-		lo = lo.min(p)
-		hi = hi.max(p)
+		left = minf(left, (p as Vector2).x)
 	var icon := 64.0
-	var cx := roundf((lo.x + hi.x) * 0.5)       # under the minimap's middle
-	var top := hi.y + 40.0
+	var cx := roundf(left - 40.0 - 64.0)        # the column's middle
+	var top := roundf(counter_y - icon * 0.5)
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
 	var num := "%d/%d" % [all.x, all.y]
 	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x

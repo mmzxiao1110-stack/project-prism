@@ -1760,6 +1760,7 @@ func _preview_open(zoom: bool) -> void:
 	_minimap.all = Vector2i.ZERO
 	for mi in maps.size():
 		_minimap.all += _crystals(mi)
+	_minimap.counter_y = _pv_name.get_rect().get_center().y   # level with the title
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
