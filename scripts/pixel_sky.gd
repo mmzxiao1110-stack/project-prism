@@ -20,8 +20,18 @@ const FALLBACK := "dark"   # for removed presets (snow, teleport) in old files
 var preset := "aquarium"
 static var last_seed := 7.0          # the background's seed and preset: the
 static var last_preset := "aquarium"  # transition's sky copies them exactly
-static var plain := false             # the map's background toggle: every sky flat dark grey
+static var plain := false             # the background toggle: off is flat dark grey (see flat)
 var overlay := false                  # the transition's copy (doesn't set them)
+## How much of the sky is covered by flat dark grey (0..1): the game fades
+## it, so with the background off the sky still shows on a map's start and
+## end pages.
+var flat := 0.0:
+	set(v):
+		flat = v
+		if _flat_rect:
+			_flat_rect.color.a = v
+			_flat_rect.visible = v > 0.001
+var _flat_rect: ColorRect
 
 
 func _ready() -> void:
@@ -33,6 +43,12 @@ func _ready() -> void:
 	if not overlay:
 		last_seed = sd
 	material = mat
+	_flat_rect = ColorRect.new()
+	_flat_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flat_rect.color = Color(PRESETS[FALLBACK]["ground"], flat)
+	_flat_rect.visible = flat > 0.001
+	_flat_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_flat_rect)
 	get_viewport().size_changed.connect(_on_resized)
 	_on_resized()
 	set_preset(preset)
@@ -42,7 +58,7 @@ func set_preset(name: String) -> void:
 	if not PRESETS.has(name):
 		name = FALLBACK
 	preset = name
-	var p: Dictionary = PRESETS[FALLBACK if plain else name]
+	var p: Dictionary = PRESETS[name]
 	var mat := material as ShaderMaterial
 	for key in ["ground", "panel", "you", "special"]:
 		mat.set_shader_parameter(key, Color(p[key]))

@@ -290,6 +290,7 @@ func _show_title_text(text: String, sub: String) -> void:
 func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
+	_fade_sky(delta)
 	_keep_stats_sharp()
 	_place_counter()
 	if _pv_ui:
@@ -915,7 +916,7 @@ func _load_game_settings() -> void:
 	var v := float(cfg.get_value("game", "volume", 80.0))
 	var full := bool(cfg.get_value("game", "fullscreen", false))
 	PixelSky.plain = bool(cfg.get_value("game", "plain_background", false))
-	sky.set_preset(sky.preset)
+	sky.flat = 1.0 if PixelSky.plain else 0.0   # no fade on starting up
 	_volume_slider.set_value_no_signal(v)
 	_fullscreen_check.set_pressed_no_signal(full)
 	var mb := bool(cfg.get_value("game", "map_blur", true))
@@ -931,11 +932,23 @@ func _load_game_settings() -> void:
 
 
 ## The background toggle (B, or its button on every screen): the animated
-## sky, or flat dark grey (everywhere).
+## sky, or flat dark grey (but for a map's start and end pages, see _fade_sky).
 func _toggle_sky() -> void:
 	PixelSky.plain = not PixelSky.plain
-	sky.set_preset(sky.preset)
 	_save_game_settings()
+
+
+## With the background off, the sky still fades in on a map's start and end
+## pages, and back out to flat grey on its levels (and everywhere else).
+func _fade_sky(delta: float) -> void:
+	var want := 0.0
+	if PixelSky.plain:
+		want = 1.0
+		if screen == Screen.MAP and previewing and overworld != null and maps.size() > map_index and _pv_node >= 0:
+			var nodes: Array = maps[map_index]["nodes"]
+			if _pv_node < nodes.size() and str(nodes[_pv_node].get("kind", "")) in ["start", "end"]:
+				want = 0.0
+	sky.flat = move_toward(sky.flat, want, delta * 1.6)
 
 
 ## Shares settings.cfg with the editor: only the [game] section is ours.
