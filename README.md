@@ -1,11 +1,11 @@
 # TESERRA
 
 A dreamy, colour-cycling block puzzle game with a built-in level editor, made with **Godot 4.7.2**.
-Open the folder in Godot and press F5: it opens on the **main menu**: a big **Play** button (the campaign maps), **Editor** (the level editor, with every developer tool including the map creator) and **Online** (levels made by players) below it, and **Quit** and **Settings** (volume, fullscreen) at the bottom. The menu's background is the map you're on.
+Open the folder in Godot and press F5: it opens on the **main menu**: a big **Play** button (the campaign maps), **Editor** (the level editor, with every developer tool including the map creator) and **Online** (levels made by players; coming soon, so a dead button for now) below it, and **Quit** and **Settings** (volume, fullscreen) at the bottom. The menu's background is the map you're on.
 
 ## The game
-- **Main menu:** Play; Editor, Online; Quit, Settings (buttons in the black block's tile style). The editor's **◂ Menu** button (top left) comes back here.
-- **Online levels:** levels players made, beat and published. Beat your level in the editor's Play mode, then press **Publish Online** on the *Solved!* screen (like Geometry Dash, you can only publish a level you've beaten; your moves are saved with it as its solution). For now they're stored on this computer (`user://community`, plus any shipped in `levels/community`); **Paste level** adds a level someone shared as JSON text. An online server comes later (`scripts/community.gd`).
+- **Main menu:** the TESERRA title (standing still), then Play; Editor, Online (a dead button for now: *coming soon*); Quit, Settings (buttons in the black block's tile style). The editor's **◂ Menu** button (top left) comes back here.
+- **Online levels** (*coming soon*: the main menu's Online button is disabled for now, though the code is all here): levels players made, beat and published. Beat your level in the editor's Play mode, then press **Publish Online** on the *Solved!* screen (like Geometry Dash, you can only publish a level you've beaten; your moves are saved with it as its solution). For now they're stored on this computer (`user://community`, plus any shipped in `levels/community`); **Paste level** adds a level someone shared as JSON text. An online server comes later (`scripts/community.gd`).
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. Each map's **start** and **end** spots join the maps up: the end leads on to the next map (arriving at its start) once the way to it is solved, and the start leads back to the map before (arriving at its end).
 - **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** goes back to the map (from a level's preview it zooms back out to it), and Esc on the map goes to the main menu (**R** restarts, **Z** undoes).
 - **Goal:** reach the Prism and step onto it. It's always lit, a rainbow beacon; every puzzle is about moving it (with pistons) or clearing a way to it. As you reach it, it swells with light, dithering to pure white while light spills over its edges (hiding you stepping in), then goes supernova: a squircle core, a squircle shock ring and rainbow sparks, all in whole art pixels, and it's gone. Then the tide carries you back to the map (or, if you played it from its preview, the level zooms back out into the preview).
@@ -27,7 +27,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | Esc | In a level: back to the map. On the map: main menu |
 
 ### The campaign
-Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
+Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title; Farewell has its own purple sky and plays every sound in a minor key). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
 
 A map is an invisible 22 × 22 grid; levels sit on every other square. You start on the small white square (the start) and walk the roads as the cat, stop to stop. The other small white square (the end) takes you to the next map.
 - **Main** levels make the main route from start to end, joined by **solid** roads.

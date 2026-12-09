@@ -6,6 +6,7 @@ extends ColorRect
 const PRESETS := {
 	"aquarium": {"ground": "#1B1A21", "panel": "#2B2932", "you": "#7CC7BF", "special": "#B4A3EE"},
 	"dream": {"ground": "#0F0C29", "panel": "#231C5A", "you": "#5EA0C1", "special": "#C1C15E"},
+	"farewell": {"ground": "#170D30", "panel": "#3A2470", "you": "#B25EC1", "special": "#C1C15E"},
 	"summit": {"ground": "#1D0E17", "panel": "#4A1F2C", "you": "#C18A5E", "special": "#C1C15E"},
 	"forest": {"ground": "#0A1A14", "panel": "#1F4030", "you": "#6DC15E", "special": "#C1C15E"},
 	"mono": {"ground": "#0C0C0E", "panel": "#2A2A30", "you": "#BBBBBB", "special": "#C1C15E"},
@@ -13,8 +14,8 @@ const PRESETS := {
 	"black": {"ground": "#323238", "panel": "#323238", "you": "#323238", "special": "#323238", "solid": true},      # the black block
 	"dark": {"ground": "#15141C", "panel": "#15141C", "you": "#15141C", "special": "#15141C", "solid": true},       # dark grey
 }
-const PRESET_ORDER := ["aquarium", "dream", "summit", "forest", "mono", "black", "dark"]
-const FALLBACK := "dark"   # for removed presets (farewell, snow, teleport) in old files
+const PRESET_ORDER := ["aquarium", "dream", "farewell", "summit", "forest", "mono", "black", "dark"]
+const FALLBACK := "dark"   # for removed presets (snow, teleport) in old files
 
 var preset := "aquarium"
 static var last_seed := 7.0          # the background's seed and preset: the
