@@ -1818,6 +1818,11 @@ func _preview_build() -> void:
 			_pv_items[i] = l
 	_pv_open_before.clear()
 	_bg_lines.segments = _bg_road_segments()
+	var holes: Array[Rect2] = []
+	for i in _pv_items:
+		if _pv_items[i] is Board:
+			holes.append(_pv_item_rect(i).grow_individual(0, PV_LIFT * (_pv_items[i] as Board).scale.y, 0, 0))
+	_bg_lines.holes = holes
 	_apply_pv_fx()
 
 
