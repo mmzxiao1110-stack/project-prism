@@ -396,6 +396,9 @@ func _dir_of(k: InputEventKey) -> Vector2i:
 
 
 func _map_key(k: InputEventKey) -> void:
+	if k.keycode == KEY_B and not k.echo and not _map_title.has_focus():
+		_toggle_sky()
+		return
 	if previewing:
 		_preview_key(k)
 		return
@@ -844,11 +847,20 @@ func _load_game_settings() -> void:
 	cfg.load(SETTINGS)
 	var v := float(cfg.get_value("game", "volume", 80.0))
 	var full := bool(cfg.get_value("game", "fullscreen", false))
+	PixelSky.plain = bool(cfg.get_value("game", "plain_background", false))
+	sky.set_preset(sky.preset)
 	_volume_slider.set_value_no_signal(v)
 	_fullscreen_check.set_pressed_no_signal(full)
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
+
+
+## The map's background toggle: the animated sky, or flat dark grey (everywhere).
+func _toggle_sky() -> void:
+	PixelSky.plain = not PixelSky.plain
+	sky.set_preset(sky.preset)
+	_save_game_settings()
 
 
 ## Shares settings.cfg with the editor: only the [game] section is ours.
@@ -857,6 +869,7 @@ func _save_game_settings() -> void:
 	cfg.load(SETTINGS)
 	cfg.set_value("game", "volume", _volume_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
+	cfg.set_value("game", "plain_background", PixelSky.plain)
 	cfg.save(SETTINGS)
 
 
@@ -1497,8 +1510,10 @@ const PREVIEW_GLIDE := 0.34   # seconds: gliding to the next level (eased in and
 const PV_CELL := Vector2(0.5, 0.56)      # a level's space, in screens
 const PV_SPACING := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
 const PV_LIT := Color(1, 1, 1, 1)
-const PV_DIM := Color(0.5, 0.5, 0.6, 0.9)
-const PV_LOCKED := Color(0.3, 0.3, 0.38, 0.7)
+const PV_DIM := Color(0.46, 0.46, 0.54, 1.0)      # darker, not see-through
+const PV_LOCKED := Color(0.27, 0.27, 0.33, 1.0)
+const PV_SHADE := 0.45         # how much the sky behind a neighbour is darkened
+const PV_SHADE_LOCKED := 0.6
 var previewing := false
 var _pv_world: Node2D         # every level of the map (in world, so leaving the map frees it)
 var _pv_items := {}           # node index -> Board (or a Label for start / end / empty spots)
@@ -1512,6 +1527,7 @@ var _pv_name: Label
 var _pv_sub: Label
 var _pv_hint: Label
 var _pv_button: Button        # on the map: "Zoom in"
+var _sky_button: Button       # on the map: background on / off
 
 
 func _build_preview_ui() -> void:
@@ -1525,13 +1541,13 @@ func _build_preview_ui() -> void:
 	_pv_name.modulate.a = 1.0
 	_pv_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_pv_name.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_pv_name.position = Vector2(40, 28)
+	_pv_name.position = Vector2(150, 110)
 	_pv_ui.add_child(_pv_name)
 	_pv_sub = subtitle_label.duplicate()
 	_pv_sub.modulate.a = 0.85
 	_pv_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_pv_sub.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_pv_sub.position = Vector2(42, 92)
+	_pv_sub.position = Vector2(153, 186)
 	_pv_ui.add_child(_pv_sub)
 	_pv_hint = subtitle_label.duplicate()
 	_pv_hint.modulate.a = 0.6
@@ -1544,7 +1560,7 @@ func _build_preview_ui() -> void:
 	_pv_button.text = "Zoom in  [F]"
 	_pv_button.focus_mode = Control.FOCUS_NONE
 	_pv_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_pv_button.offset_left = -190
+	_pv_button.offset_left = -270
 	_pv_button.offset_top = -64
 	_pv_button.offset_right = -24
 	_pv_button.offset_bottom = -24
@@ -1554,6 +1570,16 @@ func _build_preview_ui() -> void:
 		else:
 			_preview_open(true))
 	fx.add_child(_pv_button)
+	_sky_button = Button.new()
+	_sky_button.theme = UITheme.build()
+	_sky_button.focus_mode = Control.FOCUS_NONE
+	_sky_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_sky_button.offset_left = -270
+	_sky_button.offset_top = -112
+	_sky_button.offset_right = -24
+	_sky_button.offset_bottom = -72
+	_sky_button.pressed.connect(_toggle_sky)
+	fx.add_child(_sky_button)
 
 
 func _preview_ui_refresh() -> void:
@@ -1561,6 +1587,8 @@ func _preview_ui_refresh() -> void:
 	_pv_ui.visible = on_map and previewing
 	_pv_button.visible = on_map
 	_pv_button.text = "Map  [F]" if previewing else "Zoom in  [F]"
+	_sky_button.visible = on_map
+	_sky_button.text = "Background: Off  [B]" if PixelSky.plain else "Background: On  [B]"
 
 
 ## Lays out every level of the map (boards, and words for the other spots).
@@ -1607,11 +1635,17 @@ func _pv_center(i: int) -> Vector2:
 func _preview_tint(animate: bool) -> void:
 	for i in _pv_items:
 		var col := PV_LIT if i == _pv_node else (PV_DIM if overworld.is_open(i) else PV_LOCKED)
+		var shade := 0.0 if i == _pv_node else (PV_SHADE if overworld.is_open(i) else PV_SHADE_LOCKED)
 		var it: CanvasItem = _pv_items[i]
+		var sh: CanvasItem = it.get_node_or_null("Shade")
 		if animate:
 			_pv_tween.parallel().tween_property(it, "modulate", col, PREVIEW_GLIDE)
+			if sh:
+				_pv_tween.parallel().tween_property(sh, "self_modulate:a", shade, PREVIEW_GLIDE)
 		else:
 			it.modulate = col
+			if sh:
+				sh.self_modulate.a = shade
 
 
 ## Puts _pv_world's point `cam` at screen point `at`, at zoom z.
@@ -1718,6 +1752,17 @@ func _preview_board(i: int) -> Board:
 	var b := Board.new()
 	b.show_grid = true
 	b.set_state(s, true)
+	# A shade behind the board: none on the level you're on (the sky shows
+	# through its grid as in play), darker on the others (see _preview_tint).
+	var back := Panel.new()
+	back.name = "Shade"
+	back.show_behind_parent = true
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.add_theme_stylebox_override("panel", UITheme.box(Color(0.02, 0.02, 0.05), Board.ART_PX * 2, Color.TRANSPARENT, 0, Vector4.ZERO))
+	back.position = Vector2(-Board.ART_PX * 2, -Board.ART_PX * 2)
+	back.size = b.pixel_size() + Vector2(Board.ART_PX * 4, Board.ART_PX * 4)
+	back.self_modulate.a = 0.0
+	b.add_child(back)
 	return b
 
 

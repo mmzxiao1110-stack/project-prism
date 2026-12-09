@@ -6,21 +6,20 @@ extends ColorRect
 const PRESETS := {
 	"aquarium": {"ground": "#1B1A21", "panel": "#2B2932", "you": "#7CC7BF", "special": "#B4A3EE"},
 	"dream": {"ground": "#0F0C29", "panel": "#231C5A", "you": "#5EA0C1", "special": "#C1C15E"},
-	"farewell": {"ground": "#170D30", "panel": "#3A2470", "you": "#B25EC1", "special": "#C1C15E"},
 	"summit": {"ground": "#1D0E17", "panel": "#4A1F2C", "you": "#C18A5E", "special": "#C1C15E"},
 	"forest": {"ground": "#0A1A14", "panel": "#1F4030", "you": "#6DC15E", "special": "#C1C15E"},
-	"snow": {"ground": "#B9C4E4", "panel": "#E8ECF8", "you": "#5E63C1", "special": "#C18A5E"},
 	"mono": {"ground": "#0C0C0E", "panel": "#2A2A30", "you": "#BBBBBB", "special": "#C1C15E"},
 	# Solid colours: every layer the same, so the background is one flat colour.
 	"black": {"ground": "#323238", "panel": "#323238", "you": "#323238", "special": "#323238", "solid": true},      # the black block
-	"teleport": {"ground": "#321652", "panel": "#321652", "you": "#321652", "special": "#321652", "solid": true},   # the teleport block
 	"dark": {"ground": "#15141C", "panel": "#15141C", "you": "#15141C", "special": "#15141C", "solid": true},       # dark grey
 }
-const PRESET_ORDER := ["aquarium", "dream", "farewell", "summit", "forest", "snow", "mono", "black", "teleport", "dark"]
+const PRESET_ORDER := ["aquarium", "dream", "summit", "forest", "mono", "black", "dark"]
+const FALLBACK := "dark"   # for removed presets (farewell, snow, teleport) in old files
 
 var preset := "aquarium"
 static var last_seed := 7.0          # the background's seed and preset: the
 static var last_preset := "aquarium"  # transition's sky copies them exactly
+static var plain := false             # the map's background toggle: every sky flat dark grey
 var overlay := false                  # the transition's copy (doesn't set them)
 
 
@@ -40,9 +39,9 @@ func _ready() -> void:
 
 func set_preset(name: String) -> void:
 	if not PRESETS.has(name):
-		return
+		name = FALLBACK
 	preset = name
-	var p: Dictionary = PRESETS[name]
+	var p: Dictionary = PRESETS[FALLBACK if plain else name]
 	var mat := material as ShaderMaterial
 	for key in ["ground", "panel", "you", "special"]:
 		mat.set_shader_parameter(key, Color(p[key]))
