@@ -208,6 +208,8 @@ func _show_map(i: int) -> void:
 	_pv_board = null
 	_pv_world = null   # freed with the old screen
 	_hide_level_title()
+	if not map_editing:
+		previewing = true      # there's no map to walk: always the level previews
 	if previewing:
 		_preview_open(false)   # back from a level (or the editor): its preview again
 	_refresh_map_editor()
@@ -317,11 +319,7 @@ func _check_win() -> void:
 		return
 	won = true
 	_won_timer = WIN_DELAY
-	# Light bursts out of the prism like rising bubbles.
-	for i in state.hold_map.size():
-		if state.hold_map[i] == LevelState.PRISM:
-			var p := board.to_global(Vector2(state.cell(i) + state.origin) * Board.CELL + Vector2(Board.TILE, Board.TILE) * 0.5)
-			_burst(p)
+	board.go_nova()   # the prism goes supernova (Board._draw_nova)
 
 
 func _finish_level() -> void:
@@ -333,6 +331,9 @@ func _finish_level() -> void:
 		return
 	map_spots[maps[map_index]["id"]] = [overworld_spot().x, overworld_spot().y]
 	_save_progress()
+	if previewing:
+		_zoom_out_of_level()   # played from its preview: zoom back out to it
+		return
 	_go(func(): _show_map(map_index))
 
 
@@ -402,11 +403,14 @@ func _map_key(k: InputEventKey) -> void:
 	if previewing:
 		_preview_key(k)
 		return
+	# Here only while editing the map's layout.
 	if k.keycode == KEY_F and not k.echo and not _map_title.has_focus():
 		_preview_open(true)
 		return
 	if k.keycode == KEY_TAB and not k.echo:
 		_set_map_editing(not map_editing)
+		if not map_editing:
+			_preview_open(true)
 		return
 	if map_editing:
 		return
@@ -644,49 +648,6 @@ func _build_fx() -> void:
 	menu_root.visible = false
 
 	_layout()
-
-
-func _bubble_texture() -> ImageTexture:
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for y in 16:
-		for x in 16:
-			var d := Vector2(x - 7.5, y - 7.5).length()
-			var a := 0.0
-			if d < 7.5 and d > 5.5:
-				a = 0.9
-			elif d <= 5.5:
-				a = 0.18
-			if x in [4, 5] and y in [4, 5]:
-				a = 1.0
-			img.set_pixel(x, y, Color(1, 1, 1, a))
-	return ImageTexture.create_from_image(img)
-
-
-## A one-off burst of light bubbles rising from `at` (screen position).
-func _burst(at: Vector2) -> void:
-	var p := CPUParticles2D.new()
-	p.texture = _bubble_texture()
-	p.one_shot = true
-	p.amount = 40
-	p.lifetime = 2.2
-	p.explosiveness = 0.85
-	p.position = at
-	p.direction = Vector2(0, -1)
-	p.spread = 70.0
-	p.gravity = Vector2(0, -60)
-	p.initial_velocity_min = 80.0
-	p.initial_velocity_max = 260.0
-	p.scale_amount_min = 0.8
-	p.scale_amount_max = 2.4
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 0.9))
-	g.set_color(1, Color(0.7, 0.8, 1.0, 0.0))
-	p.color_ramp = g
-	p.hue_variation_min = -1.0
-	p.hue_variation_max = 1.0
-	fx.add_child(p)
-	p.emitting = true
-	get_tree().create_timer(3.0).timeout.connect(p.queue_free)
 
 
 # ------------------------------------------------------------- main menu
@@ -1507,9 +1468,10 @@ func _pick_level(src: String) -> void:
 
 const PREVIEW_ZOOM := 0.26    # seconds: the box opening into the level (and back)
 const PREVIEW_GLIDE := 0.34   # seconds: gliding to the next level (eased in and out)
+const LEVEL_ZOOM := 0.45      # seconds: zooming from a preview into its level (and back out)
 const PV_CELL := Vector2(0.5, 0.56)      # a level's space, in screens
 const PV_SPACING := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
-var previewing := false
+var previewing := true       # the map is its level previews (the overworld only shows to edit the layout)
 var _pv_world: Node2D         # every level of the map (in world, so leaving the map frees it)
 var _pv_items := {}           # node index -> Board (or a Label for start / end / empty spots)
 var _pv_board: Board          # the level you're on (null for start, end, an empty spot)
@@ -1523,6 +1485,10 @@ var _pv_sub: Label
 var _pv_hint: Label
 var _pv_button: Button        # on the map: "Zoom in"
 var _sky_button: Button       # on the map: background on / off
+var _minimap: Minimap
+var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
+var _blur_tween: Tween
+var _pv_open_before := {}     # node index -> true: open when you entered a level from its preview
 
 
 func _build_preview_ui() -> void:
@@ -1531,14 +1497,17 @@ func _build_preview_ui() -> void:
 	_pv_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pv_ui.visible = false
 	fx.add_child(_pv_ui)
-	# Blur fading in towards the edges of the screen, under the titles.
-	var blur := ColorRect.new()
-	blur.set_anchors_preset(Control.PRESET_FULL_RECT)
-	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Blur fading in towards the edges of the screen, under the titles. Its own
+	# node (not in _pv_ui), so it can fade with the zooms.
+	_pv_blur = ColorRect.new()
+	_pv_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pv_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bm := ShaderMaterial.new()
 	bm.shader = preload("res://shaders/edge_blur.gdshader")
-	blur.material = bm
-	_pv_ui.add_child(blur)
+	_pv_blur.material = bm
+	_pv_blur.visible = false
+	fx.add_child(_pv_blur)
+	fx.move_child(_pv_blur, _pv_ui.get_index())
 	# Name and subtitle top left, out of the way of the level.
 	_pv_name = title_label.duplicate()
 	_pv_name.modulate.a = 1.0
@@ -1546,6 +1515,8 @@ func _build_preview_ui() -> void:
 	_pv_name.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_pv_name.position = Vector2(150, 110)
 	_pv_ui.add_child(_pv_name)
+	_minimap = Minimap.new()
+	_pv_ui.add_child(_minimap)
 	_pv_sub = subtitle_label.duplicate()
 	_pv_sub.modulate.a = 0.85
 	_pv_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1588,10 +1559,26 @@ func _build_preview_ui() -> void:
 func _preview_ui_refresh() -> void:
 	var on_map := screen == Screen.MAP and overworld != null and not WaveTransition.busy
 	_pv_ui.visible = on_map and previewing
-	_pv_button.visible = on_map
-	_pv_button.text = "Map  [F]" if previewing else "Zoom in  [F]"
+	_pv_button.visible = on_map and map_editing
+	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
 	_sky_button.visible = on_map
 	_sky_button.text = "Background: Off  [B]" if PixelSky.plain else "Background: On  [B]"
+	if _blur_tween == null or not _blur_tween.is_running():
+		_set_blur(1.0 if screen == Screen.MAP and previewing and overworld != null else 0.0)
+
+
+func _set_blur(v: float) -> void:
+	(_pv_blur.material as ShaderMaterial).set_shader_parameter("strength", v)
+	_pv_blur.visible = v > 0.001
+
+
+## Fades the edge blur from a to b over the next `time` seconds.
+func _fade_blur(a: float, b: float, time: float) -> void:
+	if _blur_tween:
+		_blur_tween.kill()
+	_set_blur(a)
+	_blur_tween = create_tween()
+	_blur_tween.tween_method(_set_blur, a, b, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Lays out every level of the map (boards, and words for the other spots).
@@ -1612,6 +1599,19 @@ func _preview_build() -> void:
 			_pv_world.add_child(b)
 			b.fit_level(Rect2(c - cell * 0.5, cell), 1.0)
 			_pv_items[i] = b
+			# A white line around levels you can't play yet; one the level you
+			# just beat unlocked shortens away once the screen has surfaced.
+			var locked := not overworld.is_open(i)
+			var fresh := not locked and not _pv_open_before.is_empty() and not _pv_open_before.has(i)
+			if locked or fresh:
+				var bar := _preview_barrier(i, b)
+				b.add_child(bar)
+				if fresh:
+					var tw := bar.create_tween()
+					tw.tween_interval(LEVEL_ZOOM + 0.15)
+					tw.tween_callback(func(): Sfx.play("10-clear-single"))
+					tw.tween_property(bar, "amount", 0.0, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+					tw.tween_callback(bar.queue_free)
 		else:
 			var kind := str(n.get("kind", ""))
 			var l := Label.new()
@@ -1625,6 +1625,41 @@ func _preview_build() -> void:
 			l.position = c - cell * 0.5
 			_pv_world.add_child(l)
 			_pv_items[i] = l
+	_pv_open_before.clear()
+
+
+## The white line by locked level i (board b), across the side facing the
+## level that leads to it: an open one it's joined to, else any it's joined
+## to, else the level you're looking at.
+func _preview_barrier(i: int, b: Board) -> PreviewBarrier:
+	var from := -1
+	for j in overworld.linked(i):
+		if overworld.is_open(j):
+			from = j
+			break
+	if from < 0 and not overworld.linked(i).is_empty():
+		from = overworld.linked(i)[0]
+	if from < 0:
+		from = _pv_node
+	var d := Vector2(overworld.slot_of(from) - overworld.slot_of(i))
+	if absf(d.x) >= absf(d.y):
+		d = Vector2(signf(d.x) if d.x != 0.0 else -1.0, 0)
+	else:
+		d = Vector2(0, signf(d.y))
+	var size := b.pixel_size()
+	var c := size * 0.5
+	var gap := Board.ART_PX * 6.0
+	var bar := PreviewBarrier.new()
+	if d.x != 0.0:
+		var x := c.x + d.x * (c.x + gap)
+		bar.a = Vector2(x, c.y - size.y * 0.5)
+		bar.b = Vector2(x, c.y + size.y * 0.5)
+	else:
+		var y := c.y + d.y * (c.y + gap)
+		bar.a = Vector2(c.x - size.x * 0.5, y)
+		bar.b = Vector2(c.x + size.x * 0.5, y)
+	bar.width = Board.ART_PX * 2.0
+	return bar
 
 
 ## The middle of node i's space in _pv_world.
@@ -1663,6 +1698,7 @@ func _preview_open(zoom: bool) -> void:
 	previewing = true
 	_slot_menu.visible = false
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
+	_minimap.setup(maps[map_index], overworld, _pv_node)
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
@@ -1675,6 +1711,7 @@ func _preview_open(zoom: bool) -> void:
 		_pv_apply(_pv_cam, mid, 1.0)
 		return
 	Sfx.play("50-menu-pick")
+	_fade_blur(0.0, 1.0, PREVIEW_ZOOM)
 	var box_c := overworld.to_global(overworld.slot_center(overworld.player))
 	var z0 := _pv_box_zoom()
 	_pv_apply(_pv_cam, box_c, z0)
@@ -1694,6 +1731,7 @@ func _preview_close() -> void:
 	if not previewing or overworld == null:
 		return
 	previewing = false
+	_fade_blur(1.0, 0.0, PREVIEW_ZOOM)
 	_preview_ui_refresh()
 	overworld.visible = true
 	overworld.modulate.a = 0.0
@@ -1750,6 +1788,7 @@ func _preview_step(d: Vector2i) -> void:
 	map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
 	_pv_board = _pv_items.get(_pv_node) as Board
+	_minimap.travel(_pv_node, PREVIEW_GLIDE)
 	_preview_text()
 	var from := _pv_cam
 	var to := _pv_center(_pv_node)
@@ -1790,14 +1829,16 @@ func _preview_text() -> void:
 	if act != "":
 		parts.append(act)
 	parts.append("WASD  move")
-	parts.append("F  map")
+	if map_editing:
+		parts.append("F  layout")
 	parts.append("Tab  stop editing" if map_editing else "Esc  menu")
 	_pv_hint.text = "     ".join(parts)
 
 
 func _preview_key(k: InputEventKey) -> void:
 	if k.keycode == KEY_F and not k.echo:
-		_preview_close()
+		if map_editing:
+			_preview_close()   # to the map's layout (only to edit it)
 		return
 	if k.keycode == KEY_TAB and not k.echo:
 		_set_map_editing(not map_editing)
@@ -1827,7 +1868,88 @@ func _preview_key(k: InputEventKey) -> void:
 	Sfx.play("50-menu-pick")
 	var node: Dictionary = n.duplicate()
 	node["key"] = "%s/%s" % [m["id"], n["id"]]
-	_show_level(node)   # the level is already on screen: no transition
+	# Remember what's open, so a win can show what it unlocked.
+	_pv_open_before.clear()
+	for j in m["nodes"].size():
+		if overworld.is_open(j):
+			_pv_open_before[j] = true
+	_zoom_into_level(node)
+
+
+## From a preview into its level: the matrix zooms in until the preview is
+## the level's board at play size, the neighbours and the blur fading away.
+func _zoom_into_level(node: Dictionary) -> void:
+	var w := _pv_world
+	var pvb := _pv_board
+	world.remove_child(w)   # keep the matrix through the zoom
+	_show_level(node)       # the level is already on screen: no transition
+	world.add_child(w)
+	world.move_child(w, 0)
+	_pv_world = null
+	pvb.visible = false
+	var to_pos := board.position
+	var to_sc := board.scale.x
+	var from_pos := w.position + w.scale.x * pvb.position
+	var from_sc := w.scale.x * pvb.scale.x
+	var b := board
+	var place := func(t: float):
+		if not is_instance_valid(b) or not is_instance_valid(w):
+			return
+		var sc := lerpf(from_sc, to_sc, t)
+		b.scale = Vector2(sc, sc)
+		b.position = from_pos.lerp(to_pos, t)
+		var z := sc / pvb.scale.x
+		w.scale = Vector2(z, z)
+		w.position = b.position - z * pvb.position
+	place.call(0.0)
+	_fade_blur(1.0, 0.0, LEVEL_ZOOM)
+	if _pv_tween:
+		_pv_tween.kill()
+	_pv_tween = create_tween().set_parallel(true)
+	_pv_tween.tween_method(place, 0.0, 1.0, LEVEL_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_pv_tween.tween_property(w, "modulate:a", 0.0, LEVEL_ZOOM).set_ease(Tween.EASE_IN)
+	_pv_tween.chain().tween_callback(func():
+		w.queue_free()
+		if is_instance_valid(b):
+			b.position = to_pos
+			b.scale = Vector2(to_sc, to_sc))
+
+
+## Back from a won level to its preview: the board shrinks back into the
+## matrix (and fades into the preview's board), the blur fading in.
+func _zoom_out_of_level() -> void:
+	var old := board
+	var from_pos := old.position
+	var from_sc := old.scale.x
+	world.remove_child(old)
+	_show_map(map_index)   # previewing: builds the preview at rest
+	if not is_instance_valid(_pv_world) or _pv_board == null:
+		old.queue_free()
+		return
+	world.add_child(old)   # on top
+	var w := _pv_world
+	var pvb := _pv_board
+	var to_pos := w.position + w.scale.x * pvb.position
+	var to_sc := w.scale.x * pvb.scale.x
+	var place := func(t: float):
+		if not is_instance_valid(old) or not is_instance_valid(w):
+			return
+		var sc := lerpf(from_sc, to_sc, t)
+		old.scale = Vector2(sc, sc)
+		old.position = from_pos.lerp(to_pos, t)
+		var z := sc / pvb.scale.x
+		w.scale = Vector2(z, z)
+		w.position = old.position - z * pvb.position
+	place.call(0.0)
+	_fade_blur(0.0, 1.0, LEVEL_ZOOM)
+	if _pv_tween:
+		_pv_tween.kill()
+	_pv_tween = create_tween().set_parallel(true)
+	_pv_tween.tween_method(place, 0.0, 1.0, LEVEL_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_pv_tween.tween_property(old, "modulate:a", 0.0, LEVEL_ZOOM * 0.4).set_delay(LEVEL_ZOOM * 0.6)
+	_pv_tween.chain().tween_callback(func():
+		old.queue_free()
+		_pv_apply(_pv_cam, _pv_screen_mid(), 1.0))
 
 
 ## Opens map node i's level in the editor (making the file if it has none);
