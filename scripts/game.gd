@@ -1721,7 +1721,7 @@ func _apply_pv_fx() -> void:
 	var lift := _blur_v * (1.0 - _blur_mix)
 	for i in _pv_items:
 		var board = _pv_items[i]
-		if board is Board and is_instance_valid(board):
+		if is_instance_valid(board) and board is Board:
 			_lift_board(board, lift)
 
 
@@ -1751,7 +1751,7 @@ func _keep_stats_sharp() -> void:
 		return
 	var keep := Rect2()
 	var cur = _pv_items.get(_pv_node)
-	if not stats_glow and cur is Board and is_instance_valid(cur):
+	if not stats_glow and is_instance_valid(cur) and cur is Board:
 		for c in (cur as Board).get_children():
 			if c is LevelBar:
 				var bar: LevelBar = c
