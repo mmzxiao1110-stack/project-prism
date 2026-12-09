@@ -1591,6 +1591,7 @@ var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
 var hide_previews := false   # setting: show only the level you're on
+var _pv_arrows: PreviewArrows   # ...with arrows where the hidden levels are
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
 var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
@@ -1624,6 +1625,8 @@ func _build_preview_ui() -> void:
 	_pv_name.position = Vector2(150, 110)
 	_pv_ui.add_child(_pv_name)
 	_minimap = Minimap.new()
+	_pv_arrows = PreviewArrows.new()
+	_pv_ui.add_child(_pv_arrows)
 	_pv_ui.add_child(_minimap)
 	_pv_sub = subtitle_label.duplicate()
 	_pv_sub.modulate.a = 0.85
@@ -1718,6 +1721,28 @@ func _fade_other_previews(delta: float) -> void:
 		var want := 1.0 if not hide_previews or i == _pv_node else 0.0
 		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
 		it.visible = it.modulate.a > 0.001
+	if _pv_arrows == null:
+		return
+	var on := hide_previews and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
+	_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * 4.0)
+	if not on:
+		return
+	# the level you're on, on screen, and the ways its roads lead
+	var cur = _pv_items[_pv_node]
+	if cur is Board:
+		var b: Board = cur
+		_pv_arrows.level_rect = b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
+		_pv_arrows.below = 150.0 * b.get_global_transform().get_scale().y
+	elif cur is Control:
+		_pv_arrows.level_rect = (cur as Control).get_global_rect()
+		_pv_arrows.below = 0.0
+	var dirs := {}
+	var here := overworld.slot_of(_pv_node)
+	for j in overworld.linked(_pv_node):
+		var dv := overworld.slot_of(j) - here
+		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
+		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
+	_pv_arrows.dirs = dirs
 
 
 func _set_blur_mix(v: float) -> void:
