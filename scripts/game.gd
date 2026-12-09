@@ -1599,6 +1599,7 @@ var map_blur := true         # setting: blur the map's edges, or lift the levels
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
 var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
 var _mix_tween: Tween
+const PV_STATS_ROOM := 150.0         # a board's bar and stats below it, in its pixels
 const PV_LIFT := Board.CELL * 0.32   # how far a level floats up with the blur off
 var _pv_open_before := {}     # node index -> true: open when you entered a level from its preview
 
@@ -1816,7 +1817,63 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
+	_bg_lines.segments = _bg_road_segments()
 	_apply_pv_fx()
+
+
+## The background pattern's lines: one per road between two levels in the
+## same row or column, along the grid, from just past one level's edge to
+## just short of the other's (in _pv_world space, which the pattern uses).
+func _bg_road_segments() -> Array:
+	var out := []
+	var m: Dictionary = maps[map_index]
+	var g := BgLines.GRID
+	for r in m.get("roads", []):
+		var i := Campaign.node_index(m, str(r["a"]))
+		var j := Campaign.node_index(m, str(r["b"]))
+		if i < 0 or j < 0 or not _pv_items.has(i) or not _pv_items.has(j):
+			continue
+		var si := overworld.slot_of(i)
+		var sj := overworld.slot_of(j)
+		if si.x != sj.x and si.y != sj.y:
+			continue   # not in line: no straight road to draw
+		var ri := _pv_item_rect(i)
+		var rj := _pv_item_rect(j)
+		var dashed := str(r.get("style", "solid")) == "dotted"
+		if si.y == sj.y:
+			var y := roundf(ri.get_center().y / g) * g
+			var left := ri if ri.position.x < rj.position.x else rj
+			var right := rj if left == ri else ri
+			var x0 := ceilf((left.end.x + g * 0.5) / g) * g
+			var x1 := floorf((right.position.x - g * 0.5) / g) * g
+			if x1 > x0:
+				out.append([Vector2(x0, y), Vector2(x1, y), dashed])
+		else:
+			var x := roundf(ri.get_center().x / g) * g
+			var top := ri if ri.position.y < rj.position.y else rj
+			var bottom := rj if top == ri else ri
+			var under := top.end.y
+			if _pv_items[i if top == ri else j] is Board:
+				under += PV_STATS_ROOM * (_pv_items[i if top == ri else j] as Board).scale.y   # clear of its bar and stats
+			var y0 := ceilf((under + g * 0.5) / g) * g
+			var y1 := floorf((bottom.position.y - g * 0.5) / g) * g
+			if y1 > y0:
+				out.append([Vector2(x, y0), Vector2(x, y1), dashed])
+	return out
+
+
+## Where node i's preview sits in _pv_world (a board's tiles, at rest).
+func _pv_item_rect(i: int) -> Rect2:
+	var it = _pv_items[i]
+	if it is Board:
+		var b: Board = it
+		var rest: Vector2 = b.get_meta("rest") if b.has_meta("rest") else b.position
+		var o := Vector2(b.state.origin * Board.CELL) * b.scale
+		return Rect2(rest + o, b.pixel_size() * b.scale)
+	if it is Control:
+		return Rect2(it.position, it.size)
+	var c := _pv_center(i)
+	return Rect2(c, Vector2.ZERO)
 
 
 ## The white line by locked level i (board b), across the side facing the
