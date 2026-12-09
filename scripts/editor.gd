@@ -844,7 +844,7 @@ func _rebuild_tools() -> void:
 		"name": "Small block (pushable, sticks to nothing, no powers)", "key": "", "tex": Board.SMALL_TEX})
 	tools.append({"kind": "block", "color": LevelState.TELEPORT, "section": "n",
 		"name": "Teleport block (zooms until it touches something when pushed)", "key": "", "tex": Board.TELEPORT_TEX})
-	tools.append({"kind": "prism", "color": -1, "name": "Crystal (the goal: step onto it to win)", "key": "O",
+	tools.append({"kind": "prism", "color": -1, "name": "Gem (the goal: step onto it to win)", "key": "O",
 		"tex": Board.PRISM_ICON, "section": "level"})
 	# FUNCTION BLOCKS
 	tools.append({"kind": "block", "color": LevelState.POWER, "name": "Power block", "key": "N",

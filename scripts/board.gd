@@ -565,7 +565,7 @@ func _draw_selection() -> void:
 	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
 
 
-## The goal (still "prism" in code): a jade crystal, widest at the bottom, with a glint sweeping
+## The goal (still "prism" in code): a square-cut jade gem with a glint sweeping
 ## across it (tools/art/jade_gem.py draws the frames).
 func _draw_prism(i: int, pos: Vector2) -> void:
 	if nova >= NOVA_RISE:
