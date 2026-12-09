@@ -289,6 +289,9 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	_fade_other_previews(delta)
+	_keep_stats_sharp()
+	_place_counter()
 	if _pv_ui:
 		_preview_ui_refresh()
 	if map_name_label:
@@ -773,6 +776,8 @@ func _build_main_menu() -> void:
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _map_blur_check: CheckButton
+var _hide_previews_check: CheckButton
+var _stats_glow_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -851,6 +856,32 @@ func _build_settings() -> void:
 		_apply_map_blur(on)
 		_save_game_settings())
 	brow.add_child(_map_blur_check)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 16)
+	box.add_child(hrow)
+	var hl := _text("Hide previews", 18, UITheme.MUTED)
+	hl.custom_minimum_size.x = 150
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(hl)
+	_hide_previews_check = CheckButton.new()
+	_hide_previews_check.tooltip_text = "On the map, show only the level you're on"
+	_hide_previews_check.toggled.connect(func(on: bool):
+		hide_previews = on
+		_save_game_settings())
+	hrow.add_child(_hide_previews_check)
+	var grow := HBoxContainer.new()
+	grow.add_theme_constant_override("separation", 16)
+	box.add_child(grow)
+	var gl := _text("Stats glow", 18, UITheme.MUTED)
+	gl.custom_minimum_size.x = 150
+	gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grow.add_child(gl)
+	_stats_glow_check = CheckButton.new()
+	_stats_glow_check.tooltip_text = "Let the map's edge blur glow over a level's stats"
+	_stats_glow_check.toggled.connect(func(on: bool):
+		stats_glow = on
+		_save_game_settings())
+	grow.add_child(_stats_glow_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -890,6 +921,10 @@ func _load_game_settings() -> void:
 	var mb := bool(cfg.get_value("game", "map_blur", true))
 	_map_blur_check.set_pressed_no_signal(mb)
 	_apply_map_blur(mb, false)
+	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
+	_hide_previews_check.set_pressed_no_signal(hide_previews)
+	stats_glow = bool(cfg.get_value("game", "stats_glow", false))
+	_stats_glow_check.set_pressed_no_signal(stats_glow)
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
@@ -911,6 +946,8 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "plain_background", PixelSky.plain)
 	cfg.set_value("game", "map_blur", map_blur)
+	cfg.set_value("game", "hide_previews", hide_previews)
+	cfg.set_value("game", "stats_glow", stats_glow)
 	cfg.save(SETTINGS)
 
 
@@ -1566,12 +1603,14 @@ var _pv_last_step := -100000   # msec: the last WASD step on the previews
 var _pv_ui: Control
 var _pv_name: Label
 var _pv_sub: Label
-var _pv_hint: Label
 var _pv_button: Button        # on the map: "Zoom in"
 var _sky_button: Button       # on every screen: background on / off
 var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
+var hide_previews := false   # setting: show only the level you're on
+var stats_glow := false      # setting: let the edge blur glow over the stats
+var _pv_arrows: PreviewArrows   # ...with arrows where the hidden levels are
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
 var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
@@ -1605,6 +1644,8 @@ func _build_preview_ui() -> void:
 	_pv_name.position = Vector2(150, 110)
 	_pv_ui.add_child(_pv_name)
 	_minimap = Minimap.new()
+	_pv_arrows = PreviewArrows.new()
+	_pv_ui.add_child(_pv_arrows)
 	_pv_ui.add_child(_minimap)
 	_pv_sub = subtitle_label.duplicate()
 	_pv_sub.modulate.a = 0.85
@@ -1612,21 +1653,15 @@ func _build_preview_ui() -> void:
 	_pv_sub.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_pv_sub.position = Vector2(153, 186)
 	_pv_ui.add_child(_pv_sub)
-	_pv_hint = subtitle_label.duplicate()
-	_pv_hint.modulate.a = 0.6
-	_pv_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_pv_hint.offset_top = -44
-	_pv_hint.offset_bottom = -18
-	_pv_ui.add_child(_pv_hint)
 	_pv_button = Button.new()
 	_pv_button.theme = UITheme.build()
 	_pv_button.text = "Zoom in  [F]"
 	_pv_button.focus_mode = Control.FOCUS_NONE
 	_pv_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_pv_button.offset_left = -270
-	_pv_button.offset_top = -112
-	_pv_button.offset_right = -24
-	_pv_button.offset_bottom = -72
+	_pv_button.offset_left = -294
+	_pv_button.offset_top = -154
+	_pv_button.offset_right = -48
+	_pv_button.offset_bottom = -114
 	_pv_button.pressed.connect(func():
 		if previewing:
 			_preview_close()
@@ -1637,10 +1672,10 @@ func _build_preview_ui() -> void:
 	_sky_button.theme = UITheme.build()
 	_sky_button.focus_mode = Control.FOCUS_NONE
 	_sky_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_sky_button.offset_left = -270
-	_sky_button.offset_top = -64
-	_sky_button.offset_right = -24
-	_sky_button.offset_bottom = -24
+	_sky_button.offset_left = -294
+	_sky_button.offset_top = -106   # level with the map's down arrows
+	_sky_button.offset_right = -48
+	_sky_button.offset_bottom = -66
 	_sky_button.pressed.connect(_toggle_sky)
 	fx.add_child(_sky_button)
 
@@ -1687,6 +1722,72 @@ func _lift_board(b: Board, k: float) -> void:
 	for c in b.get_children():
 		if c is LevelBar or c is PreviewBarrier:
 			c.position.y = up
+
+
+## The prism counter: over the Background button, level with the stats of
+## the level you're on.
+func _place_counter() -> void:
+	if _minimap == null or not _pv_ui.visible:
+		return
+	var cur = _pv_items.get(_pv_node)
+	if not (cur is Board and is_instance_valid(cur)):
+		return
+	for c in (cur as Board).get_children():
+		if c is LevelBar:
+			var bar: LevelBar = c
+			var r := bar.get_global_transform() * bar.stats_rect()
+			_minimap.counter_at = Vector2(_sky_button.get_global_rect().get_center().x, r.get_center().y)
+
+
+## Keeps the map's edge blur off the stats under the level you're on (it
+## lays a blurred copy over them, a soft white glow), unless "Stats glow" is on.
+func _keep_stats_sharp() -> void:
+	if _pv_blur == null or not _pv_blur.visible:
+		return
+	var keep := Rect2()
+	var cur = _pv_items.get(_pv_node)
+	if not stats_glow and cur is Board and is_instance_valid(cur):
+		for c in (cur as Board).get_children():
+			if c is LevelBar:
+				var bar: LevelBar = c
+				var r := (bar.get_global_transform() * bar.stats_rect()).grow(28.0)
+				var vp := _pv_blur.get_viewport_rect().size
+				keep = Rect2(r.position / vp, r.size / vp)
+	(_pv_blur.material as ShaderMaterial).set_shader_parameter("keep", Vector4(keep.position.x, keep.position.y, keep.end.x, keep.end.y))
+
+
+## With "Hide previews" on, only the level you're on shows on the map: the
+## others fade out, and moving fades the next one in.
+func _fade_other_previews(delta: float) -> void:
+	for i in _pv_items:
+		var it = _pv_items[i]
+		if not is_instance_valid(it):
+			continue
+		var want := 1.0 if not hide_previews or i == _pv_node else 0.0
+		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
+		it.visible = it.modulate.a > 0.001
+	if _pv_arrows == null:
+		return
+	var on := hide_previews and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
+	_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * 4.0)
+	if not on:
+		return
+	# the level you're on, on screen, and the ways its roads lead
+	var cur = _pv_items[_pv_node]
+	if cur is Board:
+		var b: Board = cur
+		_pv_arrows.level_rect = b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
+	elif cur is Control:
+		_pv_arrows.level_rect = (cur as Control).get_global_rect()
+	_pv_arrows.top_y = _minimap.row_y                                  # level with the title
+	_pv_arrows.bottom_y = _sky_button.get_global_rect().get_center().y  # and with the Background button
+	var dirs := {}
+	var here := overworld.slot_of(_pv_node)
+	for j in overworld.linked(_pv_node):
+		var dv := overworld.slot_of(j) - here
+		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
+		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
+	_pv_arrows.dirs = dirs
 
 
 func _set_blur_mix(v: float) -> void:
@@ -1784,6 +1885,7 @@ func _preview_build() -> void:
 			_pv_items[i] = l
 	_pv_open_before.clear()
 	_apply_pv_fx()
+	_fade_other_previews(1000.0)   # start already faded, no flash
 
 
 ## The white line by locked level i (board b), across the side facing the
@@ -1860,7 +1962,7 @@ func _preview_open(zoom: bool) -> void:
 	_minimap.all = Vector2i.ZERO
 	for mi in maps.size():
 		_minimap.all += _crystals(mi)
-	_minimap.counter_y = _pv_name.get_rect().get_center().y - 28.0   # about level with the title, a little higher
+	_minimap.row_y = _pv_name.get_rect().get_center().y   # level with the title
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
@@ -2003,23 +2105,6 @@ func _preview_text() -> void:
 		if done:
 			tail = ("  ·  solved, best %d moves" % int(best_moves[key])) if best_moves.has(key) else "  ·  solved"
 		_pv_sub.text = "%s  ·  %s  ·  %s level%s" % [_level_code(map_index, str(n["id"])), str(m.get("title", "")), kind.capitalize(), tail]
-	var act := ""
-	if map_editing:
-		act = "E  edit level" if kind not in ["start", "end"] else ""
-	elif kind == "end":
-		act = ("E  on to %s" % str(maps[map_index + 1].get("title", ""))) if map_index + 1 < maps.size() else ""
-	elif kind == "start":
-		act = ("E  back to %s" % str(maps[map_index - 1].get("title", ""))) if map_index > 0 else ""
-	elif _pv_board:
-		act = "E  play"
-	var parts := []
-	if act != "":
-		parts.append(act)
-	parts.append("WASD  move")
-	if map_editing:
-		parts.append("F  layout")
-	parts.append("Tab  stop editing" if map_editing else "Esc  menu")
-	_pv_hint.text = "     ".join(parts)
 
 
 func _preview_key(k: InputEventKey) -> void:

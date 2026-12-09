@@ -61,6 +61,13 @@ func _draw() -> void:
 		_text(str(items[i][1]).to_upper(), Vector2(cx, y + 112.0), 24, Color(1, 1, 1, 0.65 * stats_a))
 
 
+## Where the stats are drawn, in the bar's own space: from the numbers' tops
+## to the labels' baseline, across all five columns.
+func stats_rect() -> Rect2:
+	var y := top + float(Board.ART_PX) * GAP
+	return Rect2(width * 0.5 - COL_W * 2.5, y + 40.0, COL_W * 5.0, 74.0)
+
+
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:
 	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	draw_string(_font, Vector2(roundf(at.x - w * 0.5), roundf(at.y)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
