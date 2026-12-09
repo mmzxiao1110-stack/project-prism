@@ -14,6 +14,10 @@ uniform float pixel = 8.0;  // each sky pixel is 8x8 screen pixels
 uniform float fps = 12.0;
 uniform float seed = 7.0;
 uniform bool solid = false;  // one flat colour (ground): no bands, glow or bubbles
+// The screen transition draws a second sky over everything: `cover` (0 to 1)
+// is how much of the screen it has flooded, in wavy dithered pools (the UI
+// sinks under the sky and comes back up). 2.0 (the default) draws it all.
+uniform float cover = 2.0;
 
 const float BANDS = 9.0;
 const vec3 CREAM = vec3(0.949, 0.910, 0.824);  // #F2E8D2
@@ -66,6 +70,17 @@ void fragment() {
 	vec2 sky = floor(UV * rect_size / pixel);
 	float s = floor(TIME * fps) / fps;  // step the animation at a low frame rate
 	float th = bayer(sky);
+	if (cover < 1.5) {
+		// Slow overlapping swells: where the sea is high it floods first.
+		float t = TIME;
+		float f = 0.5
+			+ 0.22 * sin(sky.x * 0.11 + sky.y * 0.07 + t * 2.1)
+			+ 0.16 * sin(sky.y * 0.19 - sky.x * 0.05 - t * 1.7)
+			+ 0.10 * sin((sky.x + sky.y) * 0.31 + t * 3.3);
+		if (cover * 1.3 - 0.15 + (th - 0.5) * 0.18 < f) {
+			discard;
+		}
+	}
 
 	// Band edges ride a wave, with a dithered step between neighbours.
 	float wave = sin(sky.x * 0.16 + s * 1.3) * 0.32 + sin(sky.x * 0.05 - s * 0.7) * 0.28;

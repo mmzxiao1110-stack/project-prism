@@ -9,13 +9,16 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
 - **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** goes straight back to the main menu (**R** restarts, **Z** undoes).
 - **Goal:** reach the Prism and step onto it. It's always lit, a rainbow beacon; every puzzle is about moving it (with pistons) or clearing a way to it. It flares bright as you step in and bursts into bubbles, then the tide carries you back to the map.
-- Every screen change uses Tesella's **pixel wave** transition (`scripts/wave_transition.gd`, a shader port of the pack, with its whoosh), and each map has its own animated background.
+- Every screen change is a quick **tide** (`scripts/wave_transition.gd`, about 0.6 s): the background's own sky (same colours, pixels and animation) floods up over the whole screen in wavy dithered pools, as if the UI sank into the sea, then draws back as the next screen surfaces. Each map has its own animated background; the **Background** button on the map (bottom right, or **B**) turns it off everywhere for a flat dark grey, and the choice is saved.
+- **Level previews:** on a map, **F** (or the **Zoom in** button, bottom right) zooms into the level the cat is on and shows the level itself, with its name top left and the edges of the screen softly blurred. Every level of the map is laid out like the map, as a matrix: the one you're on is in the middle and its neighbours peek in around it, just as they look in play. **WASD** travels the roads and the view glides (eased in and out) to that level, **E / Space** plays it straight away, and **F** goes back to the map. Finishing a level brings you back to its preview. In map edit mode (**Tab**), **E / Space** on a preview opens that level in the editor (making it if the spot is empty), and the editor's back button returns to the same preview.
 - Progress is saved in `user://progress.cfg`.
 
 | Playing | |
 | --- | --- |
-| WASD / Arrows | Walk and push (on the map: walk the paths) |
-| E / Space | Shift every free block to its next colour (on the map: enter a level) |
+| WASD / Arrows | Walk and push (on the map: walk the paths; in a preview: go to the next level) |
+| E / Space | Shift every free block to its next colour (on the map or a preview: enter a level) |
+| F | On the map: zoom into the level previews (and back) |
+| B | On the map: background on / off |
 | Z | Undo |
 | R | Restart |
 | Esc | Main menu |
@@ -143,6 +146,6 @@ They're saved in Godot's user folder (`user://levels`). The Open dialog shows th
 - `scripts/level_state.gd`: the rules. The board is held as number matrices.
 - `scripts/level_data.gd`: creating, resizing, saving and loading levels.
 - `scripts/board.gd`: draws and animates the board.
-- `scripts/pixel_sky.gd` + `shaders/pixel_sky.gdshader`: the animated background, ported from the Tesella background pack, with its 7 colour presets.
+- `scripts/pixel_sky.gd` + `shaders/pixel_sky.gdshader`: the animated background, ported from the Tesella background pack, with its colour presets (aquarium, dream, summit, forest, mono, and flat black and dark grey; old files naming a removed preset get dark grey).
 - `scripts/ui_theme.gd`: the editor's look.
 - `assets/`: block, hold and UI sprites.
