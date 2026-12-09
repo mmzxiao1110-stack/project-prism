@@ -31,7 +31,7 @@ All three share one look (the null sign's ring and slash with white
 pixels), each in its own colour. Indicators are only ever red or green: a
 watched side's indicator is a thin light line on that edge (1 x 4 grid
 pixels), green while the power block it drives is on, red while it's off.
-(An AND Blinker's lines are taller: 1 x 6.)
+(An AND gate's lines are taller: 1 x 6.)
 Any number of observers, of any kinds, can share one power block. Each one
 FLIPS it: every null inversion, every Switch holding it and every Index
 bit of 1 flips it once (two flips cancel out), and a Blinker pulse flips
@@ -39,7 +39,7 @@ it for a round. So any one of them changing flips the power block, on to
 off or off to on, like a staircase light switch.
 
 
-BLINKER (was the sensor)  - the observer sign in dark blue (block 11; AND: 16)
+BLINKER (was the sensor)  - the observer sign in dark blue (block 11; old AND 16 loads as 11)
 ------------------------------------------------------------------------
 S1  Power blocks touching an observer are its outputs. It watches every side
     that has no power block (1 to 3 power blocks; none or 4: it's idle).
@@ -48,12 +48,17 @@ S1  Power blocks touching an observer are its outputs. It watches every side
 S2  Only opposites: a change on a watched side pulses the power block on
     the OPPOSITE side of the Blinker, if there is one, and no other. A
     watched side with no power block opposite it does nothing.
-S2b Power on two opposite sides (it watches the other two): a normal
-    Blinker pulses BOTH power blocks when either watched side changes. Q / E
-    in the editor (on the Blinker brush, or on a placed Blinker) toggles it
-    to an AND Blinker (taller indicator lines): it pulses both only when
-    both watched sides change in the same step, and nothing otherwise. Any
-    other layout works by S2, whichever kind it is.
+S2b Gates: two power blocks (it watches the other two sides) drive both
+    together, and the layout decides the gate. For every observer:
+      - side by side: an OR gate. A Blinker pulses both when either watched
+        side changes; a Switch holds both on while either side is occupied;
+        an Index flips both on an arrival on either side.
+      - opposite each other: an AND gate (taller indicator lines). A Blinker
+        pulses both only when both watched sides change in the same step; a
+        Switch holds both on only while both sides are occupied; an Index
+        flips both at the moment both sides become occupied.
+    With 1 or 3 power blocks there's no gate: S2. (There's no AND toggle in
+    the editor any more; old AND Blinkers load as Blinkers.)
 S2c Inverting: a null block on any side of an observer inverts it. Each power
     block's axis (it and the side opposite it) is inverted, except an axis
     whose far side IS the null block: that one stays normal, watching the
@@ -62,15 +67,14 @@ S2c Inverting: a null block on any side of an observer inverts it. Each power
     indicator) and a pulse turns it ON for one round.
       - Power on two opposite sides + a null on one other side: both are
         inverted, and a change on the last side sends both an off pulse.
-      - Power on two adjacent sides + a null opposite one of them: that axis
-        is normal (blocked by the null), the other is inverted. Pushing the
-        null away makes the inverted one normal (1 -> 0) and the normal one
-        sees the null leave and pulses (0 -> 1 -> 0): one input, both.
+      - A gate (two power blocks) is inverted as a whole: a null anywhere
+        on it inverts both. On an AND Blinker a watched side that is a null
+        can't change, so one change on the other side is enough.
 S3  Any power block touching an observer takes the power block look with a
     filled circle. It's OFF unless its observers flip it on (see OBSERVERS),
     and powers nothing (red/blue blobs, conveyor belts) while it's off.
 S4  A pulse turns the output power block on for exactly one piston round
-    (0.2 s in play), then it's off again. A pulse makes a piston fire and
+    (0.1 s in play), then it's off again. A pulse makes a piston fire and
     retract.
 S5  A Blinker fires a pulse when what's on the watched cell changes:
       - the player enters or leaves it
@@ -256,7 +260,7 @@ G8  Burns on a live kill block (on).
 
 PISTONS
 ------------------------------------------------------------------------
-X0  Pistons run slower in play: one round every 0.2 s (was 0.1 s).
+X0  In play, pistons run one round every 0.1 s.
 X1  Contested pieces aren't sticky: when two or more pistons act on the same
     piece in the same round (pushing or pulling, from any directions), that
     piece sticks to nothing for that round. Each piston only moves its own

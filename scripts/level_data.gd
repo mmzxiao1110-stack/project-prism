@@ -267,6 +267,8 @@ static func from_json(text: String) -> Dictionary:
 					v = -1
 				if key == "blocks" and (v == 14 or v == 15 or (v >= 20 and v <= 35)):
 					v = -1  # spikes, green toggle blocks, keys, coins and doors were removed
+				if key == "blocks" and v == 16:
+					v = 11  # the AND Blinker is now just a Blinker: power on two opposite sides makes it AND
 				level[key][y][x] = v
 	level["players"] = players_of(data)
 	var goal := []

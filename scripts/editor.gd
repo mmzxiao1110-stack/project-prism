@@ -67,7 +67,6 @@ var height_value: Label
 var roam_toggle: CheckButton
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
-var _sensor_kind := LevelState.SENSOR   # sensor brush: normal or AND (Q / E toggle it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
@@ -134,7 +133,7 @@ func _ready() -> void:
 
 ## Pistons run on their own clock in play mode: one round every PISTON_TICK
 ## seconds, whether or not you press anything, so loops keep looping.
-const PISTON_TICK := 0.2
+const PISTON_TICK := 0.1
 ## Shortest time between two E presses in play mode (4 per second).
 const INTERACT_COOLDOWN := 0.25
 var _last_interact := -1.0
@@ -313,12 +312,6 @@ func rotate_object(clockwise: bool) -> void:
 		_rebuild_tools()
 		_select_tool_by("piston", -1)
 		return
-	if kind == "block" and LevelState.is_sensor(int(tools[tool_index]["color"])):
-		_sensor_kind = LevelState.SENSOR_AND if _sensor_kind == LevelState.SENSOR else LevelState.SENSOR
-		_rebuild_tools()
-		_select_tool_by("block", _sensor_kind)
-		_toast("Sensor brush: %s" % ("AND (both watched sides at once)" if _sensor_kind == LevelState.SENSOR_AND else "normal"))
-		return
 	if kind == "floor" and int(tools[tool_index]["color"]) < 4:
 		_belt_dir = turn[_belt_dir]
 		_rebuild_tools()
@@ -330,12 +323,6 @@ func rotate_object(clockwise: bool) -> void:
 		if pistons[c.y][c.x] != -1:
 			_push_undo()
 			pistons[c.y][c.x] = turn[pistons[c.y][c.x]]
-			_level_changed()
-			return
-		var bl: int = int(level["blocks"][c.y][c.x])
-		if LevelState.is_sensor(bl):
-			_push_undo()
-			level["blocks"][c.y][c.x] = LevelState.SENSOR_AND if bl == LevelState.SENSOR else LevelState.SENSOR
 			_level_changed()
 			return
 		var floors: Array = LevelData.floor_of(level)
@@ -864,10 +851,9 @@ func _rebuild_tools() -> void:
 		"tex": Board.BLOCK_TEX[LevelState.POWER], "section": "function"})
 	tools.append({"kind": "block", "color": LevelState.NULL_BLOCK, "name": "Null block", "key": "M",
 		"tex": Board.BLOCK_TEX[LevelState.NULL_BLOCK], "section": "function"})
-	tools.append({"kind": "block", "color": _sensor_kind, "section": "function",
-		"name": ("AND Blinker (power on two opposite sides: both watched sides must change at once)" if _sensor_kind == LevelState.SENSOR_AND
-			else "Blinker (a change on a watched side, or moving up to something, pulses the power block opposite it for one round)"),
-		"key": "Q / E: AND toggle", "tex": Board.SENSOR_IDLE_TEX})
+	tools.append({"kind": "block", "color": LevelState.SENSOR, "section": "function",
+		"name": "Blinker (a change on a watched side pulses the power block opposite it for one round; 2 power blocks side by side: OR, opposite: AND)",
+		"key": "", "tex": Board.SENSOR_IDLE_TEX})
 	tools.append({"kind": "block", "color": LevelState.SWITCH, "section": "function",
 		"name": "Switch (holds the power block opposite a side on while something is on that side)", "key": "", "tex": Board.SWITCH_IDLE_TEX})
 	tools.append({"kind": "block", "color": LevelState.INDEX, "section": "function",

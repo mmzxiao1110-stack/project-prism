@@ -1,5 +1,5 @@
 {
-	"id": "farewell",
+	"id": "mono",
 	"nodes": [
 		{
 			"id": "start",
@@ -20,6 +20,6 @@
 	],
 	"order": 4,
 	"roads": [],
-	"theme": "farewell",
-	"title": "Farewell"
+	"theme": "mono",
+	"title": "Mono"
 }

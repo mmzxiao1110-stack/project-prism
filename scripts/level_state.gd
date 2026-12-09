@@ -48,7 +48,7 @@ const KILL := 10
 ##   Switch   its output is held on while a watched side is occupied
 ##   Index    a watched side going empty -> occupied flips a held bit (0 <-> 1)
 const SENSOR := 11    # the Blinker: watches its sides, pulses its power block
-const SENSOR_AND := 16  # a Blinker toggled to AND (see _sensor_triggered)
+const SENSOR_AND := 16  # old: a Blinker toggled to AND. Levels load it as a Blinker (the layout decides now)
 const SWITCH := 17    # holds its power block on while a watched side is occupied
 const INDEX := 18     # a T flip-flop: flips its power block on every rising edge
 const SLIME := 19     # green slime: glue like grey, but grey and green never stick together
@@ -135,6 +135,7 @@ var _had_players := false
 ## The character being moved right now while walking (try_move sets it).
 var player := Vector2i(-1, -1)
 var _cur := 0
+var _cur_id := 0   # the id of the character _step is moving
 var facing := Vector2i.DOWN
 var goal: Array[int] = []
 var chain_cells: Array[Vector2i] = []  # where the goal chain was found (when solved)
@@ -455,15 +456,22 @@ func try_move(dir: Vector2i) -> bool:
 	# goes first, so a line of them walks like cars following each other.
 	var order: Array = range(players.size())
 	order.sort_custom(func(x, y): return players[x].x * dir.x + players[x].y * dir.y > players[y].x * dir.x + players[y].y * dir.y)
+	# By id: a character can pop during another one's move (a kill block goes
+	# live), which shifts everyone after it in the list.
+	var ids: Array = order.map(func(x): return player_ids[x])
 	var any := false
-	for k in order:
-		if k >= players.size():
-			continue
+	for id in ids:
+		var k := player_ids.find(id)
+		if k == -1:
+			continue  # it popped earlier in this move
 		_cur = k
+		_cur_id = id
 		player = players[k]
 		if _step(dir):
 			any = true
-		players[k] = player
+		k = player_ids.find(id)
+		if k != -1:
+			players[k] = player
 	if any:
 		update_locks()  # e.g. an off belt someone just stepped off stands back up
 		_check_pops()
@@ -488,12 +496,12 @@ func _step(dir: Vector2i) -> bool:
 		return false
 	if hold_map[ti] == PRISM:
 		player = target  # step onto the prism: that's the goal
-		anim_stage["p%d" % player_ids[_cur]] = _stage
+		anim_stage["p%d" % _cur_id] = _stage
 		return true
 	if color_map[ti] == KILL:
 		# You walk over a kill block that's off; one that's on pops you.
 		player = target
-		anim_stage["p%d" % player_ids[_cur]] = _stage
+		anim_stage["p%d" % _cur_id] = _stage
 		return true
 	var pushed := occupied(ti)
 	var left_off_tile := in_bounds(player) and is_off_tile(idx(player))
@@ -505,7 +513,7 @@ func _step(dir: Vector2i) -> bool:
 			return false
 		_move_group(group, d)
 	player = target
-	anim_stage["p%d" % player_ids[_cur]] = _stage
+	anim_stage["p%d" % _cur_id] = _stage
 	if pushed or left_off_tile:
 		update_locks()  # holds only depend on where pieces are (and an off toggle waits for you to step off)
 	return true
@@ -822,19 +830,20 @@ func _update_sensors() -> void:
 				powered |= 1 << d
 			if in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK:
 				nulled = true
-		# Inverting: a null block on any side of the sensor inverts each power
-		# block's axis, except an axis whose far side IS the null block (that
-		# one stays normal, watching the null).
-		if nulled:
-			for d in 4:
-				if powered & (1 << d):
-					var far := cell(i) + DIRS[d ^ 1]
-					if not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
-						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		var count := 0
 		for d in 4:
 			if powered & (1 << d):
 				count += 1
+		# Inverting: a null block on any side of the sensor inverts it. Two
+		# power blocks (a gate) are inverted together. Otherwise each power
+		# block's axis is inverted, except an axis whose far side IS the null
+		# block (that one stays normal, watching the null).
+		if nulled:
+			for d in 4:
+				if powered & (1 << d):
+					var far := cell(i) + DIRS[d ^ 1]
+					if count == 2 or not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
+						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		if count == 1:
 			for d in 4:
 				if powered & (1 << d):
@@ -1067,6 +1076,16 @@ func _index_edges() -> bool:
 		for d in sensor_sides(i):
 			if not _sig_occupied(w[2][d]) and cell_occupied(cell(i) + DIRS[d]):
 				rising.append(d)
+		if sensor_and(i):
+			# AND gate: flips when its watched sides become all occupied.
+			var before := true
+			var now := true
+			for d in sensor_sides(i):
+				before = before and _sig_occupied(w[2][d])
+				now = now and cell_occupied(cell(i) + DIRS[d])
+			rising.clear()
+			if now and not before:
+				rising.append_array(sensor_sides(i))
 		if rising.is_empty():
 			continue
 		for p in _sensor_triggered(i, rising):
@@ -1083,18 +1102,20 @@ func _index_edges() -> bool:
 
 ## The power blocks of observer i that a change on `hits` (sides) drives. A
 ## power block's axis is it and the side opposite it: a change there drives
-## it. Power on two opposite sides: a change on either other side drives both
-## (an AND Blinker needs both other sides to change).
+## it. Two power blocks make a gate that drives both: side by side it's an
+## OR (either watched side), opposite each other an AND (both watched sides:
+## for a Blinker both change in the same step, for a Switch both are occupied).
 func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	var out: Array[int] = []
 	var pair := sensor_pair(i)
 	if not pair.is_empty():
-		var free := 0   # watched sides that aren't a null block
-		for d in sensor_sides(i):
-			var nb := cell(i) + DIRS[d]
-			if not (in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK):
-				free += 1
-		var need := 2 if color_map[i] == SENSOR_AND and free >= 2 else 1
+		var need := 2 if sensor_and(i) else 1
+		if need == 2 and is_sensor(color_map[i]):
+			# A watched side that is a null block never changes: one is enough.
+			for d in sensor_sides(i):
+				var nb := cell(i) + DIRS[d]
+				if in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK:
+					need = 1
 		if hits.size() >= need:
 			out.append_array(pair)
 		return out
@@ -1105,17 +1126,24 @@ func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	return out
 
 
-## The two power blocks of an observer that has power on two opposite sides
-## (and nothing else: it watches the other two sides), or [].
+## The two power blocks of an observer that has exactly two (it watches the
+## other two sides), or []. They form a gate: see sensor_and.
 func sensor_pair(i: int) -> Array[int]:
 	var ps := sensor_powers(i)
 	if ps.size() != 2:
 		return []
+	return ps
+
+
+## Is observer i an AND gate (power on two opposite sides)? Two power blocks
+## side by side make an OR gate instead.
+func sensor_and(i: int) -> bool:
+	var ps := sensor_powers(i)
+	if ps.size() != 2:
+		return false
 	var a := cell(ps[0])
 	var b := cell(ps[1])
-	if a.x != b.x and a.y != b.y:
-		return []   # side by side, not opposite
-	return ps
+	return a.x == b.x or a.y == b.y
 
 
 ## The power block on the side of observer i opposite side d, or EMPTY.

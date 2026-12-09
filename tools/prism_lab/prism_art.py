@@ -32,9 +32,6 @@ def frame(f, lit):
                 k = 0.25 if (x+y) < N-1 else -0.15
             else:
                 k = 0.0
-            # facet diagonals (cut lines from the corners to the centre)
-            if (x == y or x == N-1-y) and 3 <= x <= N-4 and abs(x-11.5) > 2:
-                k += 0.18
             if k > 0: r, g, b = r+(1-r)*k, g+(1-g)*k, b+(1-b)*k
             else: r, g, b = r*(1+k), g*(1+k), b*(1+k)
             im.putpixel((x, y), (int(r*255), int(g*255), int(b*255), 255))

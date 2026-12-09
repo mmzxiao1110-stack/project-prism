@@ -12,7 +12,7 @@ enum Screen { TITLE, MAP, LEVEL, COMMUNITY }
 const CAMPAIGN := "res://levels/campaign/maps.json"
 const PROGRESS := "user://progress.cfg"
 const EDITOR_SCENE := "res://scenes/main.tscn"
-const PISTON_TICK := 0.2
+const PISTON_TICK := 0.1
 const INTERACT_COOLDOWN := 0.25
 ## Holding a direction key walks one step every MOVE_REPEAT seconds (the
 ## first repeat comes after the same 0.2 s: no longer first delay).
@@ -137,6 +137,12 @@ func _show_title() -> void:
 	screen = Screen.TITLE
 	_clear_world()
 	_close_menu()
+	# Leaving a map you were editing ends edit mode (its bar and panels too).
+	if map_editing:
+		map_editing = false
+		_slot_menu.visible = false
+		_pick_panel.visible = false
+	_refresh_map_editor()
 	sky.set_preset(_map_theme())
 	title_screen.visible = true
 	community_panel.visible = false
@@ -337,7 +343,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_go(func(): _show_title())
 			get_viewport().set_input_as_handled()
 			return
-		_open_menu()
+		# Esc goes straight to the main menu (no pause menu).
+		Sfx.play("51-forfeit")
+		_go(func(): _show_title())
 		get_viewport().set_input_as_handled()
 		return
 	match screen:
