@@ -1,13 +1,14 @@
-# The goal (called "prism" in code): a small square-cut jade gem, 12 x 12 art
-# pixels, sitting in the middle of its 24 x 24 tile: a bevel stepping down to
-# a flat table face, lit from the top left. 12 frames, scaled x4 -> 96 px
-# frames. Run: python3 tools/art/jade_gem.py assets/blocks
+# The goal (called "prism" in code): a square-cut jade gem drawn on a 12 x 12
+# grid and filling its tile like a block (so its pixels are twice the size of
+# the blocks'): a bevel stepping down to a flat table face, lit from the top
+# left. 12 frames, scaled x8 -> 96 px frames. Run: python3 tools/art/jade_gem.py assets/blocks
 import sys
 from PIL import Image
 
-N = 24                     # the tile, in art pixels
-G = 12                     # the gem
-O = (N - G) // 2           # its top left corner in the tile
+N = 12                     # the tile, in the gem's own pixels
+G = 12                     # the gem fills it
+O = 0
+SCALE = 96 // N
 def hx(s): return tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (255,)
 OUT = hx("#0B3A27")
 # bright jade, darkest -> lightest
@@ -66,7 +67,7 @@ def frame(f, lit=True):
                 if a:
                     grey = (r + g + b) / 3
                     px[x, y] = tuple(int((v * 0.4 + grey * 0.6) * 0.55) for v in (r, g, b)) + (a,)
-    return im.resize((N * 4, N * 4), Image.NEAREST)
+    return im.resize((N * SCALE, N * SCALE), Image.NEAREST)
 
 
 dst = sys.argv[1]
