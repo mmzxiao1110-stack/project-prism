@@ -1571,10 +1571,7 @@ func _preview_build() -> void:
 			var locked := not overworld.is_open(i)
 			var fresh := not locked and not _pv_open_before.is_empty() and not _pv_open_before.has(i)
 			if locked or fresh:
-				var bar := PreviewBarrier.new()
-				var pad := Board.ART_PX * 4.0
-				bar.rect = Rect2(Vector2(-pad, -pad), b.pixel_size() + Vector2(pad, pad) * 2.0)
-				bar.width = Board.ART_PX * 1.5
+				var bar := _preview_barrier(i, b)
 				b.add_child(bar)
 				if fresh:
 					var tw := bar.create_tween()
@@ -1596,6 +1593,40 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
+
+
+## The white line by locked level i (board b), across the side facing the
+## level that leads to it: an open one it's joined to, else any it's joined
+## to, else the level you're looking at.
+func _preview_barrier(i: int, b: Board) -> PreviewBarrier:
+	var from := -1
+	for j in overworld.linked(i):
+		if overworld.is_open(j):
+			from = j
+			break
+	if from < 0 and not overworld.linked(i).is_empty():
+		from = overworld.linked(i)[0]
+	if from < 0:
+		from = _pv_node
+	var d := Vector2(overworld.slot_of(from) - overworld.slot_of(i))
+	if absf(d.x) >= absf(d.y):
+		d = Vector2(signf(d.x) if d.x != 0.0 else -1.0, 0)
+	else:
+		d = Vector2(0, signf(d.y))
+	var size := b.pixel_size()
+	var c := size * 0.5
+	var gap := Board.ART_PX * 6.0
+	var bar := PreviewBarrier.new()
+	if d.x != 0.0:
+		var x := c.x + d.x * (c.x + gap)
+		bar.a = Vector2(x, c.y - size.y * 0.5)
+		bar.b = Vector2(x, c.y + size.y * 0.5)
+	else:
+		var y := c.y + d.y * (c.y + gap)
+		bar.a = Vector2(c.x - size.x * 0.5, y)
+		bar.b = Vector2(c.x + size.x * 0.5, y)
+	bar.width = Board.ART_PX * 2.0
+	return bar
 
 
 ## The middle of node i's space in _pv_world.
