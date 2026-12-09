@@ -376,6 +376,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_menu_key(k)
 		get_viewport().set_input_as_handled()
 		return
+	# B: the background on / off, on every screen (not while typing in a box)
+	var typing := get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit
+	if k.keycode == KEY_B and not k.echo and not typing:
+		_toggle_sky()
+		get_viewport().set_input_as_handled()
+		return
 	if k.keycode == KEY_ESCAPE and not k.echo:
 		if screen == Screen.TITLE:
 			if settings_panel.visible:
@@ -425,9 +431,6 @@ func _dir_of(k: InputEventKey) -> Vector2i:
 
 
 func _map_key(k: InputEventKey) -> void:
-	if k.keycode == KEY_B and not k.echo and not _map_title.has_focus():
-		_toggle_sky()
-		return
 	if previewing:
 		_preview_key(k)
 		return
@@ -856,7 +859,8 @@ func _load_game_settings() -> void:
 		_apply_fullscreen(true)
 
 
-## The map's background toggle: the animated sky, or flat dark grey (everywhere).
+## The background toggle (B, or its button on every screen): the animated
+## sky, or flat dark grey (everywhere).
 func _toggle_sky() -> void:
 	PixelSky.plain = not PixelSky.plain
 	sky.set_preset(sky.preset)
@@ -1527,7 +1531,7 @@ var _pv_name: Label
 var _pv_sub: Label
 var _pv_hint: Label
 var _pv_button: Button        # on the map: "Zoom in"
-var _sky_button: Button       # on the map: background on / off
+var _sky_button: Button       # on every screen: background on / off
 var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
 var _blur_tween: Tween
@@ -1604,7 +1608,7 @@ func _preview_ui_refresh() -> void:
 	_pv_ui.visible = on_map and previewing
 	_pv_button.visible = on_map and map_editing
 	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
-	_sky_button.visible = on_map
+	_sky_button.visible = not WaveTransition.busy   # on every screen: the menu, maps and levels
 	_sky_button.text = "Background: Off  [B]" if PixelSky.plain else "Background: On  [B]"
 	if _blur_tween == null or not _blur_tween.is_running():
 		_set_blur(1.0 if screen == Screen.MAP and previewing and overworld != null else 0.0)

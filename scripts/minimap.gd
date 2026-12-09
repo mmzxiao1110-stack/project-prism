@@ -170,7 +170,7 @@ func _counter(at: Array) -> void:
 	for p in at:
 		left = minf(left, (p as Vector2).x)
 	var icon := 64.0
-	var cx := roundf(left - 40.0 - 64.0)        # the column's middle
+	var cx := roundf(left - 40.0 - 120.0)       # the column's middle
 	var top := roundf(counter_y - icon * 0.5)
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
 	var num := "%d/%d" % [all.x, all.y]
