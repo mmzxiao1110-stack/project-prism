@@ -9,13 +9,15 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
 - **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** goes straight back to the main menu (**R** restarts, **Z** undoes).
 - **Goal:** reach the Prism and step onto it. It's always lit, a rainbow beacon; every puzzle is about moving it (with pistons) or clearing a way to it. It flares bright as you step in and bursts into bubbles, then the tide carries you back to the map.
-- Every screen change uses Tesella's **pixel wave** transition (`scripts/wave_transition.gd`, a shader port of the pack, with its whoosh), and each map has its own animated background.
+- Every screen change uses a quick **pixel wave** (`scripts/wave_transition.gd`, a shader port of Tesella's pack, about half a second), drawn in the current background's colours and pixel size. Each map has its own animated background.
+- **Level previews:** on a map, **F** (or the **Zoom in** button, bottom right) zooms into the level the cat is on and shows the level itself, full screen, with its name. **WASD** travels the roads to the next level's preview (its neighbours are named at the screen edges), **E / Space** plays it straight away, and **F** goes back to the map. Finishing a level brings you back to its preview. In map edit mode (**Tab**), **E / Space** on a preview opens that level in the editor (making it if the spot is empty), and the editor's back button returns to the same preview.
 - Progress is saved in `user://progress.cfg`.
 
 | Playing | |
 | --- | --- |
-| WASD / Arrows | Walk and push (on the map: walk the paths) |
-| E / Space | Shift every free block to its next colour (on the map: enter a level) |
+| WASD / Arrows | Walk and push (on the map: walk the paths; in a preview: go to the next level) |
+| E / Space | Shift every free block to its next colour (on the map or a preview: enter a level) |
+| F | On the map: zoom into the level previews (and back) |
 | Z | Undo |
 | R | Restart |
 | Esc | Main menu |

@@ -80,6 +80,7 @@ func _ready() -> void:
 	_load_progress()
 	_load_game_settings()
 	_build_map_editor()
+	_build_preview_ui()
 	get_viewport().size_changed.connect(_layout)
 	if not Campaign.edit_return.is_empty():
 		# Back from making a map's level in the editor: that map, in edit mode.
@@ -87,7 +88,13 @@ func _ready() -> void:
 		Campaign.edit_return = {}
 		map_editing = true
 		title_screen.visible = false
-		_show_map(int(back.get("map", 0)))
+		map_index = clampi(int(back.get("map", 0)), 0, maps.size() - 1)
+		var bm: Dictionary = maps[map_index]
+		var bi := Campaign.node_index(bm, str(back.get("node", "")))
+		if bi >= 0:
+			map_spots[bm["id"]] = bm["nodes"][bi]["slot"]
+		previewing = bool(back.get("preview", false))
+		_show_map(map_index)
 		return
 	_show_title()
 
@@ -125,6 +132,14 @@ func _map_index_of(id: String) -> int:
 
 # --------------------------------------------------------------- screens
 
+## A level's name fading in doesn't follow you to the next screen.
+func _hide_level_title() -> void:
+	if _title_tween:
+		_title_tween.kill()
+	title_label.modulate.a = 0.0
+	subtitle_label.modulate.a = 0.0
+
+
 func _clear_world() -> void:
 	for c in world.get_children():
 		c.queue_free()
@@ -136,6 +151,7 @@ func _clear_world() -> void:
 func _show_title() -> void:
 	screen = Screen.TITLE
 	_clear_world()
+	_hide_level_title()
 	_close_menu()
 	# Leaving a map you were editing ends edit mode (its bar and panels too).
 	if map_editing:
@@ -189,6 +205,10 @@ func _show_map(i: int) -> void:
 	overworld.setup(m, completed, spot)
 	_layout()
 	_save_progress()
+	_pv_board = null
+	_hide_level_title()
+	if previewing:
+		_preview_open(false)   # back from a level (or the editor): its preview again
 	_refresh_map_editor()
 
 
@@ -224,6 +244,9 @@ func _layout() -> void:
 		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
 	if overworld:
 		overworld.center_on(vp)
+	if previewing and screen == Screen.MAP and overworld and is_instance_valid(_pv_board) and (_pv_tween == null or not _pv_tween.is_running()):
+		_pv_board.fit_level(_preview_rect())
+		_preview_text()
 
 
 # ------------------------------------------------------------ transitions
@@ -252,8 +275,10 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	if _pv_ui:
+		_preview_ui_refresh()
 	if map_name_label:
-		map_name_label.visible = screen == Screen.MAP and not maps.is_empty()
+		map_name_label.visible = screen == Screen.MAP and not maps.is_empty() and not previewing
 		if map_name_label.visible:
 			map_name_label.text = str(maps[map_index].get("title", "")).to_upper()
 			map_name_label.offset_top = 156 if map_editing else 128
@@ -369,6 +394,12 @@ func _dir_of(k: InputEventKey) -> Vector2i:
 
 
 func _map_key(k: InputEventKey) -> void:
+	if previewing:
+		_preview_key(k)
+		return
+	if k.keycode == KEY_F and not k.echo and not _map_title.has_focus():
+		_preview_open(true)
+		return
 	if k.keycode == KEY_TAB and not k.echo:
 		_set_map_editing(not map_editing)
 		return
@@ -861,6 +892,7 @@ func _show_community() -> void:
 	screen = Screen.COMMUNITY
 	_close_menu()
 	_clear_world()
+	_hide_level_title()
 	_community_level = {}
 	sky.set_preset(_map_theme())
 	title_screen.visible = false
@@ -1249,7 +1281,7 @@ func _set_map_editing(on: bool) -> void:
 
 
 func _refresh_map_editor() -> void:
-	var show := map_editing and screen == Screen.MAP
+	var show := map_editing and screen == Screen.MAP and not previewing
 	_map_bar.visible = show
 	if show:
 		if not _map_title.has_focus():
@@ -1261,7 +1293,7 @@ func _refresh_map_editor() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not map_editing or screen != Screen.MAP or overworld == null or _pick_panel.visible:
+	if not map_editing or screen != Screen.MAP or overworld == null or _pick_panel.visible or previewing:
 		return
 	var k := event as InputEventKey
 	if k and k.pressed and not k.echo and (k.ctrl_pressed or k.meta_pressed) and not _map_title.has_focus():
@@ -1449,3 +1481,330 @@ func _pick_level(src: String) -> void:
 	n["file"] = path
 	Campaign.save_map(m)
 	overworld.queue_redraw()
+
+
+# --------------------------------------------------------- level preview
+# Zoom into a level's box on the map and see the level itself, full screen.
+# WASD travels the roads to the next level's preview, E / Space plays it
+# (or, in map edit mode, opens it in the editor), F goes back to the map.
+
+const PREVIEW_ZOOM := 0.2     # seconds: the box opening into the level (and back)
+const PREVIEW_SLIDE := 0.16   # seconds: sliding to the next level
+var previewing := false
+var _pv_board: Board          # the level shown (null for start, end, an empty spot)
+var _pv_old: Board            # the one sliding away
+var _pv_node := -1
+var _pv_tween: Tween
+var _pv_ui: Control
+var _pv_name: Label
+var _pv_sub: Label
+var _pv_hint: Label
+var _pv_card: Label           # big word for spots with no level (Start, End...)
+var _pv_arrows := {}          # direction -> Label with the neighbour's name
+var _pv_button: Button        # on the map: "Zoom in"
+
+
+func _build_preview_ui() -> void:
+	var font := UITheme.font()
+	_pv_ui = Control.new()
+	_pv_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pv_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pv_ui.visible = false
+	fx.add_child(_pv_ui)
+	_pv_name = title_label.duplicate()
+	_pv_name.modulate.a = 1.0
+	_pv_name.offset_top = 28
+	_pv_ui.add_child(_pv_name)
+	_pv_sub = subtitle_label.duplicate()
+	_pv_sub.modulate.a = 0.85
+	_pv_sub.offset_top = 92
+	_pv_ui.add_child(_pv_sub)
+	_pv_hint = subtitle_label.duplicate()
+	_pv_hint.modulate.a = 0.6
+	_pv_hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_pv_hint.offset_top = -44
+	_pv_hint.offset_bottom = -18
+	_pv_ui.add_child(_pv_hint)
+	_pv_card = title_label.duplicate()
+	_pv_card.modulate.a = 1.0
+	_pv_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pv_card.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pv_card.add_theme_font_size_override("font_size", 64)
+	_pv_ui.add_child(_pv_card)
+	for d in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var l := Label.new()
+		l.add_theme_font_override("font", font)
+		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 0.75))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pv_ui.add_child(l)
+		_pv_arrows[d] = l
+	_pv_button = Button.new()
+	_pv_button.theme = UITheme.build()
+	_pv_button.text = "Zoom in  [F]"
+	_pv_button.focus_mode = Control.FOCUS_NONE
+	_pv_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_pv_button.offset_left = -190
+	_pv_button.offset_top = -64
+	_pv_button.offset_right = -24
+	_pv_button.offset_bottom = -24
+	_pv_button.pressed.connect(func():
+		if previewing:
+			_preview_close()
+		else:
+			_preview_open(true))
+	fx.add_child(_pv_button)
+
+
+func _preview_ui_refresh() -> void:
+	var on_map := screen == Screen.MAP and overworld != null and not WaveTransition.busy
+	_pv_ui.visible = on_map and previewing
+	_pv_button.visible = on_map
+	_pv_button.text = "Map  [F]" if previewing else "Zoom in  [F]"
+
+
+## Opens the preview on the level the cat stands on (zoom: grow out of its box).
+func _preview_open(zoom: bool) -> void:
+	if screen != Screen.MAP or overworld == null:
+		return
+	overworld.snap()
+	previewing = true
+	_slot_menu.visible = false
+	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
+	var b := _preview_board(_pv_node)
+	_pv_board = b
+	_preview_text()
+	_refresh_map_editor()
+	if not zoom:
+		overworld.visible = false
+		return
+	Sfx.play("50-menu-pick")
+	var box_c := overworld.to_global(overworld.slot_center(overworld.player))
+	var box := float(Overworld.CELL) * overworld.scale.x
+	if _pv_tween:
+		_pv_tween.kill()
+	_pv_tween = create_tween().set_parallel(true)
+	_pv_tween.tween_property(overworld, "modulate:a", 0.0, PREVIEW_ZOOM)
+	if b:
+		var to := _board_view(b)
+		var from_s := box / maxf(b.pixel_size().x, b.pixel_size().y)
+		_board_at(b, box_c, from_s)
+		_pv_tween.tween_method(func(t: float): _board_at(b, box_c.lerp(to[0], t), lerpf(from_s, to[1], t)),
+			0.0, 1.0, PREVIEW_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_pv_tween.chain().tween_callback(func():
+		overworld.visible = false
+		overworld.modulate.a = 1.0)
+
+
+## Back to the map (the level shrinks into its box).
+func _preview_close() -> void:
+	if not previewing or overworld == null:
+		return
+	previewing = false
+	_preview_ui_refresh()
+	overworld.visible = true
+	overworld.modulate.a = 0.0
+	map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
+	var b := _pv_board
+	_pv_board = null
+	if _pv_tween:
+		_pv_tween.kill()
+	_pv_tween = create_tween().set_parallel(true)
+	_pv_tween.tween_property(overworld, "modulate:a", 1.0, PREVIEW_ZOOM)
+	if b:
+		var box_c := overworld.to_global(overworld.slot_center(overworld.player))
+		var box := float(Overworld.CELL) * overworld.scale.x
+		var from := _board_view(b)
+		var to_s := box / maxf(b.pixel_size().x, b.pixel_size().y)
+		_pv_tween.tween_method(func(t: float): _board_at(b, from[0].lerp(box_c, t), lerpf(from[1], to_s, t)),
+			0.0, 1.0, PREVIEW_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_pv_tween.chain().tween_callback(b.queue_free)
+	_refresh_map_editor()
+
+
+## A board showing node i's level (null when it has no level file).
+func _preview_board(i: int) -> Board:
+	if i < 0:
+		return null
+	var n: Dictionary = maps[map_index]["nodes"][i]
+	var f := str(n.get("file", ""))
+	if f == "" or not FileAccess.file_exists(f):
+		return null
+	var data := LevelData.for_play(LevelData.load_file(f))
+	if data.is_empty():
+		return null
+	var s := LevelState.from_level(data, false)
+	s.auto_settle = false
+	var b := Board.new()
+	b.show_grid = true
+	world.add_child(b)
+	b.set_state(s, true)
+	b.fit_level(_preview_rect())
+	return b
+
+
+func _preview_rect() -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(0, 120), vp - Vector2(0, 190))
+
+
+## Where a board sits when fitted: [screen centre of the level, scale].
+func _board_view(b: Board) -> Array:
+	b.fit_level(_preview_rect())
+	var c := b.position + (Vector2(b.state.origin * Board.CELL) + b.pixel_size() * 0.5) * b.scale.x
+	return [c, b.scale.x]
+
+
+## Puts the level's centre at screen point c, at scale s.
+func _board_at(b: Board, c: Vector2, s: float) -> void:
+	if not is_instance_valid(b):
+		return
+	b.scale = Vector2(s, s)
+	b.position = (c - (Vector2(b.state.origin * Board.CELL) + b.pixel_size() * 0.5) * s).round()
+
+
+## WASD: travel the road that way and slide the next level in.
+func _preview_step(d: Vector2i) -> void:
+	if not overworld.try_step(d):
+		Sfx.play("04-rotate-180")
+		return
+	overworld.snap()
+	Sfx.play("01-move")
+	map_spots[maps[map_index]["id"]] = [overworld.player.x, overworld.player.y]
+	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
+	if is_instance_valid(_pv_old):
+		_pv_old.queue_free()
+	_pv_old = _pv_board
+	_pv_board = _preview_board(_pv_node)
+	_preview_text()
+	var vp := get_viewport_rect().size
+	var shift := Vector2(d) * Vector2(vp.x, vp.y)
+	var old := _pv_old
+	var nb := _pv_board
+	var old_v := _board_view(old) if old else []
+	var new_v := _board_view(nb) if nb else []
+	if _pv_tween:
+		_pv_tween.kill()
+	_pv_tween = create_tween()
+	_pv_tween.tween_method(func(t: float):
+		if old:
+			_board_at(old, old_v[0] - shift * t, old_v[1])
+		if nb:
+			_board_at(nb, new_v[0] + shift * (1.0 - t), new_v[1]),
+		0.0, 1.0, PREVIEW_SLIDE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if old:
+		_pv_tween.tween_callback(old.queue_free)
+
+
+func _preview_text() -> void:
+	var m: Dictionary = maps[map_index]
+	var n: Dictionary = m["nodes"][_pv_node] if _pv_node >= 0 else {}
+	var kind := str(n.get("kind", ""))
+	_pv_card.text = ""
+	_pv_name.text = ""
+	if kind == "start":
+		_pv_card.text = "START"
+		_pv_sub.text = str(m.get("title", ""))
+	elif kind == "end":
+		_pv_card.text = "END"
+		_pv_sub.text = ("on to %s" % str(maps[map_index + 1].get("title", ""))) if map_index + 1 < maps.size() else "the last map"
+	elif _pv_board == null:
+		_pv_card.text = "EMPTY"
+		_pv_sub.text = "%s level" % kind.capitalize()
+	else:
+		_pv_name.text = str(LevelData.load_file(str(n.get("file", ""))).get("name", ""))
+		var done := completed.has("%s/%s" % [m["id"], n["id"]])
+		_pv_sub.text = "%s  ·  %s level%s" % [str(m.get("title", "")), kind.capitalize(), "  ·  done" if done else ""]
+	var act := ""
+	if map_editing:
+		act = "E  edit level" if kind not in ["start", "end"] else ""
+	elif kind == "end":
+		act = "E  next map" if map_index + 1 < maps.size() else ""
+	elif _pv_board:
+		act = "E  play"
+	var parts := []
+	if act != "":
+		parts.append(act)
+	parts.append("WASD  move")
+	parts.append("F  map")
+	parts.append("Tab  stop editing" if map_editing else "Esc  menu")
+	_pv_hint.text = "     ".join(parts)
+	# Arrows: the neighbour each way.
+	var vp := get_viewport_rect().size
+	for d in _pv_arrows:
+		var l: Label = _pv_arrows[d]
+		var j := overworld.step_target(d)
+		l.visible = j >= 0
+		if j < 0:
+			continue
+		var nn: Dictionary = m["nodes"][j]
+		var nm := str(nn.get("kind", "")).capitalize()
+		if str(nn.get("file", "")) != "":
+			nm = str(LevelData.load_file(str(nn["file"])).get("name", nm))
+		var arrow: String = {Vector2i.LEFT: "◂ ", Vector2i.RIGHT: "", Vector2i.UP: "▴ ", Vector2i.DOWN: "▾ "}[d]
+		l.text = arrow + nm + (" ▸" if d == Vector2i.RIGHT else "")
+		l.reset_size()
+		match d:
+			Vector2i.LEFT:
+				l.position = Vector2(24, vp.y * 0.5 - 10)
+			Vector2i.RIGHT:
+				l.position = Vector2(vp.x - 24 - l.size.x, vp.y * 0.5 - 10)
+			Vector2i.UP:
+				l.position = Vector2((vp.x - l.size.x) * 0.5, 124)
+			Vector2i.DOWN:
+				l.position = Vector2((vp.x - l.size.x) * 0.5, vp.y - 74)
+
+
+func _preview_key(k: InputEventKey) -> void:
+	if k.keycode == KEY_F and not k.echo:
+		_preview_close()
+		return
+	if k.keycode == KEY_TAB and not k.echo:
+		_set_map_editing(not map_editing)
+		# Leaving edit mode can send the cat back to an open level: show that one.
+		if is_instance_valid(_pv_board):
+			_pv_board.queue_free()
+		_preview_open(false)
+		return
+	var d := _dir_of(k)
+	if d != Vector2i.ZERO:
+		_preview_step(d)
+		return
+	if k.keycode not in [KEY_E, KEY_SPACE, KEY_ENTER] or k.echo or _pv_node < 0:
+		return
+	var m: Dictionary = maps[map_index]
+	var n: Dictionary = m["nodes"][_pv_node]
+	var kind := str(n.get("kind", "main"))
+	if map_editing:
+		if kind not in ["start", "end"]:
+			_open_in_editor(_pv_node)
+		return
+	if kind == "end":
+		if map_index + 1 < maps.size():
+			Sfx.play("50-menu-pick")
+			_go(func(): _show_map(map_index + 1))
+		return
+	if _pv_board == null:
+		return
+	Sfx.play("50-menu-pick")
+	var node: Dictionary = n.duplicate()
+	node["key"] = "%s/%s" % [m["id"], n["id"]]
+	_show_level(node)   # the level is already on screen: no transition
+
+
+## Opens map node i's level in the editor (making the file if it has none);
+## the editor's Back to map comes back to this level's preview.
+func _open_in_editor(i: int) -> void:
+	var m: Dictionary = maps[map_index]
+	var n: Dictionary = m["nodes"][i]
+	var path := str(n.get("file", ""))
+	if path == "":
+		path = Campaign.level_path(m, str(n["id"]))
+	if not FileAccess.file_exists(path):
+		var l := LevelData.create(12, 8)
+		l["name"] = "%s %s" % [str(m.get("title", "")), str(n["id"]).trim_prefix("n")]
+		Campaign.write_level(path, l)
+	n["file"] = path
+	Campaign.save_map(m)
+	Campaign.edit_return = {"map": map_index, "node": str(n["id"]), "path": path, "preview": previewing}
+	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))

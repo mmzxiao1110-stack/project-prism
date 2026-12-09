@@ -168,9 +168,22 @@ func try_step(d: Vector2i) -> bool:
 	if moving():
 		return false
 	_face = d
+	var best := step_target(d)
+	if best < 0:
+		return false
+	_from = slot_center(player)
+	player = slot_of(best)
+	_to = slot_center(player)
+	_dur = clampf(_from.distance_to(_to) / TRAVEL_SPEED, 0.12, 0.6)
+	_t = 0.0
+	return true
+
+
+## The open level a step in direction d would travel to (-1: none).
+func step_target(d: Vector2i) -> int:
 	var here := Campaign.node_at(map, player)
 	if here < 0:
-		return false
+		return -1
 	var best := -1
 	var best_dot := 0.35
 	for j in linked(here):
@@ -181,14 +194,14 @@ func try_step(d: Vector2i) -> bool:
 		if dot > best_dot:
 			best_dot = dot
 			best = j
-	if best < 0:
-		return false
-	_from = slot_center(player)
-	player = slot_of(best)
-	_to = slot_center(player)
-	_dur = clampf(_from.distance_to(_to) / TRAVEL_SPEED, 0.12, 0.6)
-	_t = 0.0
-	return true
+	return best
+
+
+## Ends the current trip at once (the level preview hides the map).
+func snap() -> void:
+	_t = 1.0
+	_from = _to
+	queue_redraw()
 
 
 func node_here() -> Dictionary:

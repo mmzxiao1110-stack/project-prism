@@ -41,6 +41,7 @@ func set_preset(name: String) -> void:
 	for key in ["ground", "panel", "you", "special"]:
 		mat.set_shader_parameter(key, Color(p[key]))
 	mat.set_shader_parameter("solid", bool(p.get("solid", false)))
+	WaveTransition.palette = p   # screen changes ripple in the same colours
 
 
 ## Always cover the whole screen.
