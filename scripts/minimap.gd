@@ -120,10 +120,15 @@ func _gap(i: int) -> float:
 ## A road from p to q: straight, or across then down around a corner, like
 ## the map's roads; solid or dotted.
 func _road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: float, trim_b: float) -> void:
+	draw_road(self, p, q, dotted, col, trim_a, trim_b, LINE)
+
+
+## Draws that road on any canvas item (the map gates draw them too).
+static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: float, trim_b: float, line: float) -> void:
 	if p.x != q.x and p.y != q.y:
 		var corner := Vector2(q.x, p.y)
-		_road(p, corner, dotted, col, trim_a, -LINE * 0.5)
-		_road(corner, q, dotted, col, -LINE * 0.5, trim_b)
+		draw_road(ci, p, corner, dotted, col, trim_a, -line * 0.5, line)
+		draw_road(ci, corner, q, dotted, col, -line * 0.5, trim_b, line)
 		return
 	var length := p.distance_to(q)
 	if length <= 0.0:
@@ -135,11 +140,11 @@ func _road(p: Vector2, q: Vector2, dotted: bool, col: Color, trim_a: float, trim
 	if span <= 0.0:
 		return
 	if not dotted:
-		draw_line(a, b, col, LINE)
+		ci.draw_line(a, b, col, line)
 		return
-	var step := 6.0
+	var step := line * 3.0
 	var s := fmod(span, step) * 0.5
 	while s <= span + 0.01:
 		var c := a + dir * s
-		draw_rect(Rect2(c - Vector2(LINE, LINE) * 0.5, Vector2(LINE, LINE)), col)
+		ci.draw_rect(Rect2(c - Vector2(line, line) * 0.5, Vector2(line, line)), col)
 		s += step
