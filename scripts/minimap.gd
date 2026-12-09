@@ -10,7 +10,7 @@ extends Control
 const SPACING := 22.0       # between neighbouring map squares
 const DOT := 4.0            # a level's radius
 const END := 6.0            # the start ring's and the end dot's radius
-const RING := 11.0          # the "you are here" ring
+const RING := 8.5          # the "you are here" ring
 const LINE := 2.0
 const FAINT := 0.32
 const MARGIN := Vector2(56, 52)   # from the top right corner
