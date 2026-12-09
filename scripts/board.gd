@@ -565,7 +565,7 @@ func _draw_selection() -> void:
 	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
 
 
-## The goal (still "prism" in code): an ice-blue diamond filling its
+## The goal (still "prism" in code): a square ice-blue crystal block, with a shadow, in its
 ## tile (tools/art/goal_crystal.py draws the frames).
 func _draw_prism(i: int, pos: Vector2) -> void:
 	if nova >= NOVA_RISE:

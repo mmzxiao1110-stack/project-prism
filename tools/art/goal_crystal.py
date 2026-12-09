@@ -1,7 +1,7 @@
-# The goal (called "prism" in code): an ice-blue diamond (a tall rhombus,
-# pointed at the top, bottom and sides) as tall as its tile, with a glint and
-# a star sparkle. Lit from the top left. 24 x 24 art pixels (the blocks' pixel
-# size), 12 frames, scaled x4 -> 96 px frames.
+# The goal (called "prism" in code): a square ice-blue crystal block with a
+# drop shadow: bevelled sides lit from the top left around a flat face, with
+# a glint and a star sparkle. 24 x 24 art pixels (the blocks' pixel size),
+# 12 frames, scaled x4 -> 96 px frames.
 # Run: python3 tools/art/goal_crystal.py assets/blocks
 import sys
 from PIL import Image
@@ -11,80 +11,62 @@ def hx(s, a=255): return tuple(int(s[i:i+2], 16) for i in (1, 3, 5)) + (a,)
 # ice blue, darkest -> lightest
 J = [hx(c) for c in ("#17357A", "#1F4C9E", "#2766C2", "#3484E0", "#4AA2F5",
                      "#6BBDFF", "#93D3FF", "#BDE6FF", "#E2F5FF", "#FFFFFF")]
-RIM_DARK = hx("#122A63")
-BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-
-CX, CY = 12.0, 12.0
-TOP, BOT = 0.0, 24.0          # the points
-HALF_W = 8.0                  # half its width
-SHOULDER = 12.0               # the sides slant all the way: a diamond
-SC = 1.5                      # the inner facets' scale (they were drawn for a smaller crystal)
-BOB = [0] * 12                # it sits still, like a block
+SHADOW = (4, 8, 24, 120)
+S0, S1 = 1, 20             # the crystal's square: columns/rows S0..S1 (20 wide)
+DROP = 3                   # the shadow falls this far down and right
+BEVEL = 4                  # the sloping sides
+SIDE = {"t": 7, "l": 6, "r": 3, "b": 2}
 
 
-def inside(x, y, grow=0.0):
-    """Is (x, y) in the hexagon (grown by `grow` pixels)?"""
-    dy_top = y - (TOP - grow)
-    dy_bot = (BOT + grow) - y
-    if dy_top < 0 or dy_bot < 0:
+def in_square(x, y, off=0):
+    a, b = S0 + off, S1 + off
+    if not (a <= x <= b and a <= y <= b):
         return False
-    w = HALF_W + grow
-    lim = w * min(1.0, dy_top / SHOULDER, dy_bot / SHOULDER)
-    return abs(x - CX) <= lim
-
-
-def face(x, y):
-    """The facet: four around a smaller diamond (the table)."""
-    dx, dy = x - CX, y - CY
-    if abs(dx) / 3.6 + abs(dy) / 6.0 < 1.0:
-        return "table"
-    if dy < 0:
-        return "tl" if dx < 0 else "tr"
-    return "bl" if dx < 0 else "br"
-
-
-SHADE = {"tl": 7, "tr": 5, "bl": 4, "br": 2, "table": 5}
+    return not (x in (a, b) and y in (a, b))      # rounded corners
 
 
 def frame(f, lit=True):
     im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     px = im.load()
-    bob = BOB[f]
     for y in range(N):
         for x in range(N):
-            p = (x + 0.5, y + 0.5 - bob)
-            if not inside(*p):
+            if in_square(x, y, DROP) and not in_square(x, y):
+                px[x, y] = SHADOW
+    c0 = (S0 + S1) / 2.0
+    for y in range(N):
+        for x in range(N):
+            if not in_square(x, y):
                 continue
-            edge = not all(inside(p[0] + ax, p[1] + ay) for ax, ay in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            fc = face(*p)
-            k = SHADE[fc]
-            if fc == "table":
-                k = 6 if (p[0] - CX) + (p[1] - CY) < -1.0 else 4
-            if edge:
-                # a bright rim where the light hits, a deep one in the shade
-                c = J[9] if (p[0] - CX) * 0.6 + (p[1] - CY) < -1 else (J[1] if (p[0] - CX) + (p[1] - CY) > 2 else J[6])
-                px[x, y] = c
-                continue
+            dx, dy = x - c0, y - c0
+            depth = min(x - S0, S1 - x, y - S0, S1 - y)    # 0 on the rim
+            if abs(dy) >= abs(dx):
+                s = "t" if dy < 0 else "b"
+            else:
+                s = "l" if dx < 0 else "r"
+            if depth == 0:
+                # the rim: bright where the light hits, deep in the shade
+                k = 9 if s in ("t", "l") else 1
+            elif depth < BEVEL:
+                k = SIDE[s]
+            else:
+                k = 6 if dx + dy < -1 else 5               # the face, lit from the top left
             px[x, y] = J[k]
-    # the highlight: a bright streak on the upper left facet
-    for (hxp, hyp) in ((9, 5), (8, 6), (8, 7), (7, 8)):
-        if px[hxp, hyp + bob][3] == 255:
-            px[hxp, hyp + bob] = J[9]
+    # a highlight on the face's top left corner
+    for (hx_, hy_) in ((S0 + BEVEL, S0 + BEVEL), (S0 + BEVEL + 1, S0 + BEVEL), (S0 + BEVEL, S0 + BEVEL + 1)):
+        px[hx_, hy_] = J[8]
     # the glint: a band sweeping down across it
     if f < 6:
-        s0 = -8 + f * 7.0
+        s0 = -10 + f * 7.0
         for y in range(N):
             for x in range(N):
-                c = px[x, y]
-                if c[3] != 255:
+                if not in_square(x, y) or min(x - S0, S1 - x, y - S0, S1 - y) == 0:
                     continue
                 d = (x + y) - s0 - 10
                 if abs(d) < 0.7:
                     px[x, y] = J[9]
                 elif abs(d) < 1.7:
                     px[x, y] = J[8]
-    # a four-point star sparkle beside it
-    stars = {7: [(14, 8, 1)], 8: [(14, 8, 2)], 9: [(14, 8, 1), (10, 16, 1)], 10: [(10, 16, 1)]}
+    stars = {7: [(15, 6, 1)], 8: [(15, 6, 2)], 9: [(15, 6, 1), (7, 15, 1)], 10: [(7, 15, 1)]}
     for (sx, sy, arms) in stars.get(f, []):
         px[sx, sy] = J[9]
         for k in range(1, arms + 1):
@@ -94,7 +76,7 @@ def frame(f, lit=True):
         for y in range(N):
             for x in range(N):
                 r, g, b, a = px[x, y]
-                if a:
+                if a == 255:
                     grey = (r + g + b) / 3
                     px[x, y] = tuple(int((v * 0.4 + grey * 0.6) * 0.55) for v in (r, g, b)) + (a,)
     return im.resize((N * 4, N * 4), Image.NEAREST)
