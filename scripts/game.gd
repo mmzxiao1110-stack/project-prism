@@ -1821,7 +1821,8 @@ func _preview_build() -> void:
 	var holes: Array[Rect2] = []
 	for i in _pv_items:
 		if _pv_items[i] is Board:
-			holes.append(_pv_item_rect(i).grow_individual(0, PV_LIFT * (_pv_items[i] as Board).scale.y, 0, 0))
+			var sc := (_pv_items[i] as Board).scale.y
+			holes.append(_pv_item_rect(i).grow_individual(0, PV_LIFT * sc, 0, PV_STATS_ROOM * sc))   # and its bar and stats
 	_bg_lines.holes = holes
 	_apply_pv_fx()
 
