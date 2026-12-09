@@ -18,6 +18,9 @@ var top := 0.0                # the board's bottom edge
 var solved := false
 var best := -1                # fewest moves, -1 if none recorded
 var stats := {}               # attempts, resets, undos, inputs
+## The stats' size in the board's space: set against the board's scale so
+## they're the same size on screen whatever the level's size.
+var stats_scale := 1.0
 ## How much the stats show (0..1): only the level you're on shows them, and
 ## they fade in and out as you travel (LevelBar.fade).
 var stats_a := 0.0:
@@ -54,18 +57,22 @@ func _draw() -> void:
 		[str(int(stats.get("undos", 0))), "undos"],
 		[str(int(stats.get("inputs", 0))), "inputs"],
 	]
-	var x0 := width * 0.5 - COL_W * items.size() * 0.5
+	# drawn from the bar's middle at stats_scale
+	draw_set_transform(Vector2(width * 0.5, y), 0.0, Vector2(stats_scale, stats_scale))
+	var x0 := -COL_W * items.size() * 0.5
 	for i in items.size():
 		var cx := x0 + COL_W * (i + 0.5)
-		_text(str(items[i][0]), Vector2(cx, y + 76.0), 48, Color(1, 1, 1, stats_a))
-		_text(str(items[i][1]).to_upper(), Vector2(cx, y + 112.0), 24, Color(1, 1, 1, 0.65 * stats_a))
+		_text(str(items[i][0]), Vector2(cx, 76.0), 48, Color(1, 1, 1, stats_a))
+		_text(str(items[i][1]).to_upper(), Vector2(cx, 112.0), 24, Color(1, 1, 1, 0.65 * stats_a))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Where the stats are drawn, in the bar's own space: from the numbers' tops
 ## to the labels' baseline, across all five columns.
 func stats_rect() -> Rect2:
 	var y := top + float(Board.ART_PX) * GAP
-	return Rect2(width * 0.5 - COL_W * 2.5, y + 40.0, COL_W * 5.0, 74.0)
+	var k := stats_scale
+	return Rect2(width * 0.5 - COL_W * 2.5 * k, y + 40.0 * k, COL_W * 5.0 * k, 74.0 * k)
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:

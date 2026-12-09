@@ -2,7 +2,7 @@ class_name PreviewArrows
 extends Node2D
 ## With "Hide previews" on, the map shows only the level you're on; these
 ## pixel double chevrons (>> << and up and down) stand in for the hidden
-## levels beside it, one on each side a road leads to, nudging that way.
+## levels beside it, one on each side a road leads to.
 ## Dim when the level that way is still locked.
 
 const PX := 12.0             # one pixel of the chevrons, in screen pixels
@@ -24,11 +24,9 @@ var strength := 0.0:
 	set(v):
 		strength = v
 		visible = v > 0.001
-var _t := 0.0
 
 
-func _process(delta: float) -> void:
-	_t += delta
+func _process(_delta: float) -> void:
 	if visible:
 		queue_redraw()
 
@@ -40,8 +38,6 @@ func _draw() -> void:
 	for d: Vector2i in dirs:
 		var open: bool = dirs[d]
 		var a := strength * (0.85 if open else 0.3)
-		# nudging that way and back, centred on its place over a whole nudge
-		var nudge := Vector2(d) * (sin(_t * 3.0) * 0.5) * PX * 1.5
 		var c: Vector2
 		match d:
 			Vector2i.RIGHT:
@@ -52,7 +48,7 @@ func _draw() -> void:
 				c = Vector2(r.get_center().x, top_y)
 			_:
 				c = Vector2(r.get_center().x, bottom_y)
-		_chevrons(c + nudge, d, Color(1, 1, 1, a))
+		_chevrons(c, d, Color(1, 1, 1, a))
 
 
 ## Two chevrons side by side, centred on c, pointing along d: one after the
