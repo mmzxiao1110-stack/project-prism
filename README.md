@@ -7,7 +7,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 - **Main menu:** Play; Editor, Online; Quit, Settings (buttons in the black block's tile style). The editor's **◂ Menu** button (top left) comes back here.
 - **Online levels:** levels players made, beat and published. Beat your level in the editor's Play mode, then press **Publish Online** on the *Solved!* screen (like Geometry Dash, you can only publish a level you've beaten; your moves are saved with it as its solution). For now they're stored on this computer (`user://community`, plus any shipped in `levels/community`); **Paste level** adds a level someone shared as JSON text. An online server comes later (`scripts/community.gd`).
 - **Title screen → map → levels.** Each map is a little world you walk around, like Baba Is You: levels are small prisms joined by paths, and a level opens once a level linked to it is solved. Solved levels glow. A gate leads on to the next map once enough of this one is solved.
-- **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** opens the menu (resume, restart, back to the map, title).
+- **No on-screen UI.** A level shows only its name for its first few seconds. **Esc** goes straight back to the main menu (**R** restarts, **Z** undoes).
 - **Goal:** reach the Prism and step onto it. It's always lit, a rainbow beacon; every puzzle is about moving it (with pistons) or clearing a way to it. It flares bright as you step in and bursts into bubbles, then the tide carries you back to the map.
 - Every screen change uses Tesella's **pixel wave** transition (`scripts/wave_transition.gd`, a shader port of the pack, with its whoosh), and each map has its own animated background.
 - Progress is saved in `user://progress.cfg`.
@@ -18,7 +18,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | E / Space | Shift every free block to its next colour (on the map: enter a level) |
 | Z | Undo |
 | R | Restart |
-| Esc | Menu |
+| Esc | Main menu |
 
 ### The campaign
 Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.

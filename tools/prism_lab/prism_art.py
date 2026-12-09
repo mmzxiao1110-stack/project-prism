@@ -1,4 +1,4 @@
-# Prism block art: a square glass gem whose whole face is a bright rainbow.
+# Prism block art: a square gem whose whole face is a flush rainbow (no bevel, no facets).
 # 24x24 logical pixels, scaled x4 -> 96px tiles, 12-frame sheets.
 import colorsys, math
 from PIL import Image
@@ -25,15 +25,7 @@ def frame(f, lit):
             if not lit:
                 sat *= 0.35; val *= 0.45
             r, g, b = colorsys.hsv_to_rgb(hue, sat, val)
-            # glass bevel: light from the top left
-            if rim(x, y):
-                k = 0.55 if (x+y) < N-1 else -0.35
-            elif x in (1, N-2) or y in (1, N-2):
-                k = 0.25 if (x+y) < N-1 else -0.15
-            else:
-                k = 0.0
-            if k > 0: r, g, b = r+(1-r)*k, g+(1-g)*k, b+(1-b)*k
-            else: r, g, b = r*(1+k), g*(1+k), b*(1+k)
+            # flush: no bevel or facet lines, just the rainbow edge to edge
             im.putpixel((x, y), (int(r*255), int(g*255), int(b*255), 255))
     return im.resize((N*SC, N*SC), Image.NEAREST)
 for name, lit in (('prism_lit', True), ('prism_dark', False)):
