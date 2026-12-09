@@ -1531,6 +1531,14 @@ func _build_preview_ui() -> void:
 	_pv_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pv_ui.visible = false
 	fx.add_child(_pv_ui)
+	# Blur fading in towards the 4 corners, under the titles.
+	var blur := ColorRect.new()
+	blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bm := ShaderMaterial.new()
+	bm.shader = preload("res://shaders/corner_blur.gdshader")
+	blur.material = bm
+	_pv_ui.add_child(blur)
 	# Name and subtitle top left, out of the way of the level.
 	_pv_name = title_label.duplicate()
 	_pv_name.modulate.a = 1.0
