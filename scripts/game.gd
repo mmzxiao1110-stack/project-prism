@@ -648,7 +648,7 @@ func _build_fx() -> void:
 	subtitle_label.modulate.a = 0.0
 	fx.add_child(subtitle_label)
 
-	# Title screen: the name, floating gently (the buttons: _build_main_menu).
+	# Title screen: the name, standing still (the buttons: _build_main_menu).
 	title_screen = Control.new()
 	title_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -665,9 +665,6 @@ func _build_fx() -> void:
 	name_l.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	name_l.offset_top = 260
 	title_screen.add_child(name_l)
-	var tw := create_tween().set_loops()
-	tw.tween_property(name_l, "offset_top", 272.0, 2.6).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(name_l, "offset_top", 260.0, 2.6).set_trans(Tween.TRANS_SINE)
 
 	# Menu: a column of soft words, used by the title screen and by Esc.
 	menu_root = Control.new()
@@ -700,14 +697,14 @@ func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, acc
 	b.custom_minimum_size = size
 	b.add_theme_font_override("font", UITheme.font())
 	b.add_theme_font_size_override("font_size", font_size)
-	# Grey buttons in the blocks' tile pattern (like the power block); accent
-	# ones (Play) in green.
-	var tile := UITheme.green_tile if accent else UITheme.grey_tile
-	b.add_theme_stylebox_override("normal", tile.call("normal"))
-	b.add_theme_stylebox_override("hover", tile.call("hover"))
-	b.add_theme_stylebox_override("focus", tile.call("hover"))
-	b.add_theme_stylebox_override("pressed", tile.call("pressed"))
-	b.add_theme_color_override("font_shadow_color", Color(0.06, 0.2, 0.1, 0.9) if accent else Color(0.2, 0.2, 0.24, 0.8))
+	# Grey buttons in the blocks' tile pattern (like the power block).
+	b.add_theme_stylebox_override("normal", UITheme.grey_tile("normal"))
+	b.add_theme_stylebox_override("hover", UITheme.grey_tile("hover"))
+	b.add_theme_stylebox_override("focus", UITheme.grey_tile("hover"))
+	b.add_theme_stylebox_override("pressed", UITheme.grey_tile("pressed"))
+	b.add_theme_stylebox_override("disabled", UITheme.grey_tile("pressed"))
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.35))
+	b.add_theme_color_override("font_shadow_color", Color(0.2, 0.2, 0.24, 0.8))
 	b.add_theme_constant_override("shadow_offset_x", 0)
 	b.add_theme_constant_override("shadow_offset_y", 2)
 	b.add_theme_color_override("font_color", Color.WHITE)
@@ -741,7 +738,11 @@ func _build_main_menu() -> void:
 	row.add_theme_constant_override("separation", 18)
 	title_buttons.add_child(row)
 	row.add_child(_menu_button("Editor", _open_editor, half, 22))
-	row.add_child(_menu_button("Online", func(): _go(func(): _show_community()), half, 22))
+	# Online levels aren't ready: a dead button saying so.
+	var online := _menu_button("Online\ncoming soon", func(): pass, half, 16)
+	online.disabled = true
+	online.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN
+	row.add_child(online)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 18)
 	title_buttons.add_child(bottom)
@@ -1584,9 +1585,9 @@ func _build_preview_ui() -> void:
 	_pv_button.focus_mode = Control.FOCUS_NONE
 	_pv_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_pv_button.offset_left = -270
-	_pv_button.offset_top = -64
+	_pv_button.offset_top = -112
 	_pv_button.offset_right = -24
-	_pv_button.offset_bottom = -24
+	_pv_button.offset_bottom = -72
 	_pv_button.pressed.connect(func():
 		if previewing:
 			_preview_close()
@@ -1598,9 +1599,9 @@ func _build_preview_ui() -> void:
 	_sky_button.focus_mode = Control.FOCUS_NONE
 	_sky_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_sky_button.offset_left = -270
-	_sky_button.offset_top = -112
+	_sky_button.offset_top = -64
 	_sky_button.offset_right = -24
-	_sky_button.offset_bottom = -72
+	_sky_button.offset_bottom = -24
 	_sky_button.pressed.connect(_toggle_sky)
 	fx.add_child(_sky_button)
 

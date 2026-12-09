@@ -249,16 +249,6 @@ static func tile_box(outline: Color, frame: Color, inner: Color, light: Color, l
 
 ## The menu button styles, coloured like the black block: normal, hover /
 ## focus, pressed.
-## The same tile in green: Play buttons.
-static func green_tile(state: String, pad := Vector4(18, 10, 18, 10)) -> StyleBoxTexture:
-	match state:
-		"hover":
-			return tile_box(Color8(14, 40, 22), Color8(78, 178, 104), Color8(52, 136, 76), Color8(112, 212, 136), Color8(150, 236, 170), 4, pad)
-		"pressed":
-			return tile_box(Color8(8, 24, 13), Color8(40, 112, 62), Color8(28, 84, 46), Color8(60, 140, 84), Color8(82, 164, 104), 4, pad)
-	return tile_box(Color8(10, 32, 17), Color8(60, 152, 86), Color8(40, 114, 62), Color8(92, 188, 116), Color8(126, 214, 148), 4, pad)
-
-
 static func grey_tile(state: String, pad := Vector4(18, 10, 18, 10)) -> StyleBoxTexture:
 	match state:
 		"hover":
