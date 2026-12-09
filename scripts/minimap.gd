@@ -7,13 +7,13 @@ extends Control
 ## are: as you travel it shrinks away at the level you left and grows at the
 ## one you're going to.
 
-const SPACING := 22.0       # between neighbouring map squares
-const DOT := 4.0            # a level's radius
-const END := 6.0            # the start ring's and the end dot's radius
-const RING := 8.5          # the "you are here" ring
-const LINE := 2.0
+const SPACING := 30.0       # between neighbouring map squares
+const DOT := 5.0            # a level's radius
+const END := 8.0            # the start ring's and the end dot's radius
+const RING := 11.5          # the "you are here" ring
+const LINE := 3.0
 const FAINT := 0.32
-const MARGIN := Vector2(56, 52)   # from the top right corner
+const MARGIN_X := 110.0     # from the screen's right edge
 
 var map: Dictionary = {}
 var world: Overworld
@@ -25,6 +25,7 @@ var _travel_time := 0.34
 ## map (one per level; solving collects it).
 var all := Vector2i.ZERO
 var counter_y := 145.0        # the prism's middle: level with the title
+var row_y := 145.0            # the map's top row: level with the title too
 var _font: Font
 
 
@@ -74,7 +75,7 @@ func _layout() -> Array:
 		lo = lo.min(s)
 		hi = hi.max(s)
 	var size_px := (hi - lo) * SPACING
-	var origin := Vector2(size.x - MARGIN.x - size_px.x, MARGIN.y)
+	var origin := Vector2(size.x - MARGIN_X - size_px.x, row_y)
 	var out := []
 	for n in _nodes():
 		var s := Vector2(float(n["slot"][0]), float(n["slot"][1]))
@@ -112,7 +113,7 @@ func _draw() -> void:
 				if world.is_done(i):
 					draw_circle(at[i], DOT, col, true, -1.0, true)          # solved: filled
 				else:
-					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.0, true)  # not yet: a hollow ring
+					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.5, true)  # not yet: a hollow ring
 	_counter(at)
 	# where you are: shrinking away behind you, growing where you're going
 	var e := _t * _t * (3.0 - 2.0 * _t)

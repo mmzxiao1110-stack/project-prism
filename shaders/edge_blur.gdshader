@@ -8,12 +8,18 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disabl
 uniform float reach = 36.0;    // blur radius in screen pixels, right in a corner
 uniform float band = 0.34;     // how far in from each edge it fades out, in screen heights
 uniform float strength = 1.0;  // 0..1, for fading it in and out
+uniform vec4 keep = vec4(0.0); // a rect (x0, y0, x1, y1 in screen UV) left sharp: the stats
 
 void fragment() {
 	// distance to the nearest edge, in screen heights (the same band on every side)
 	vec2 px = min(SCREEN_UV, 1.0 - SCREEN_UV) / SCREEN_PIXEL_SIZE;
 	float e = min(px.x, px.y) * SCREEN_PIXEL_SIZE.y;
 	float m = (1.0 - smoothstep(0.0, band, e)) * strength;
+	// fade the blur out over a few pixels into the kept rect
+	if (keep.z > keep.x) {
+		vec2 out_k = max(keep.xy - SCREEN_UV, SCREEN_UV - keep.zw) / SCREEN_PIXEL_SIZE;
+		m *= smoothstep(0.0, 24.0, max(out_k.x, out_k.y));
+	}
 	if (m < 0.01) {
 		discard;
 	}

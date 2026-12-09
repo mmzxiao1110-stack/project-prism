@@ -7,7 +7,6 @@ extends Node2D
 
 const PX := 12.0             # one pixel of the chevrons, in screen pixels
 const PAD := 150.0           # from the screen's edge to the chevrons (left and right)
-const PAD_V := 107.0         # top and bottom, between the stats and the key hints
 # One chevron pointing right, as rows of pixels (2 thick).
 const SHAPE := [
 	"XX...",
@@ -40,7 +39,8 @@ func _draw() -> void:
 	for d: Vector2i in dirs:
 		var open: bool = dirs[d]
 		var a := strength * (0.85 if open else 0.3)
-		var nudge := Vector2(d) * (sin(_t * 3.0) * 0.5 + 0.5) * PX * 1.5
+		# nudging that way and back, centred on its place over a whole nudge
+		var nudge := Vector2(d) * (sin(_t * 3.0) * 0.5) * PX * 1.5
 		var c: Vector2
 		match d:
 			Vector2i.RIGHT:
@@ -48,10 +48,11 @@ func _draw() -> void:
 			Vector2i.LEFT:
 				c = Vector2(vp.position.x + PAD + half, r.get_center().y)
 			Vector2i.UP:
-				c = Vector2(r.get_center().x, vp.position.y + PAD_V)
+				# halfway between the screen's top and the level
+				c = Vector2(r.get_center().x, (vp.position.y + r.position.y) * 0.5)
 			_:
-				# between the stats and the key hints along the bottom
-				c = Vector2(r.get_center().x, vp.end.y - PAD_V)
+				# halfway between the stats and the screen's bottom
+				c = Vector2(r.get_center().x, (r.end.y + below + vp.end.y) * 0.5)
 		_chevrons(c + nudge, d, Color(1, 1, 1, a))
 
 
