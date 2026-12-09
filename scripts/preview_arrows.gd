@@ -17,7 +17,8 @@ const SHAPE := [
 ]
 
 var level_rect := Rect2()    # the level you're on, on screen
-var below := 0.0             # room under it (its bar and stats), on screen
+var top_y := 0.0             # the up arrows' middle: level with the title
+var bottom_y := 0.0          # the down arrows' middle: level with the Background button
 var dirs := {}               # Vector2i direction -> true if open, false if locked
 var strength := 0.0:
 	set(v):
@@ -48,11 +49,9 @@ func _draw() -> void:
 			Vector2i.LEFT:
 				c = Vector2(vp.position.x + PAD + half, r.get_center().y)
 			Vector2i.UP:
-				# halfway between the screen's top and the level
-				c = Vector2(r.get_center().x, (vp.position.y + r.position.y) * 0.5)
+				c = Vector2(r.get_center().x, top_y)
 			_:
-				# halfway between the stats and the screen's bottom
-				c = Vector2(r.get_center().x, (r.end.y + below + vp.end.y) * 0.5)
+				c = Vector2(r.get_center().x, bottom_y)
 		_chevrons(c + nudge, d, Color(1, 1, 1, a))
 
 

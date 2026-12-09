@@ -21,10 +21,17 @@ var cur := -1
 var _from := -1
 var _t := 1.0
 var _travel_time := 0.34
-## The prism counter, bottom right over the Background button: collected and
+## The prism counter, bottom right over the Background button and level with
+## the stats: collected and
 ## total across every map (one per level; solving collects it).
 var all := Vector2i.ZERO
-var counter_at := Vector2.ZERO   # the counter's bottom middle, on screen
+## The counter's middle, on screen: over the Background button, level with
+## the stats.
+var counter_at := Vector2.ZERO:
+	set(v):
+		if v != counter_at:
+			counter_at = v
+			queue_redraw()
 var row_y := 145.0            # the map's top row: level with the title too
 var _font: Font
 
@@ -162,13 +169,13 @@ static func draw_road(ci: CanvasItem, p: Vector2, q: Vector2, dotted: bool, col:
 
 
 ## The crystal count: a big prism with "x collected/total" (across every
-## map) centred under it, standing on counter_at.
+## map) under it, the two centred on counter_at.
 func _counter() -> void:
 	if all.y <= 0:
 		return
 	var icon := 64.0
 	var cx := roundf(counter_at.x)              # the column's middle
-	var top := roundf(counter_at.y - 40.0 - icon)
+	var top := roundf(counter_at.y - (icon + 40.0) * 0.5)   # icon to the text's baseline
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
 	var num := "%d/%d" % [all.x, all.y]
 	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x

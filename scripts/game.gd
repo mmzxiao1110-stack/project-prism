@@ -291,6 +291,7 @@ func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
 	_keep_stats_sharp()
+	_place_counter()
 	if _pv_ui:
 		_preview_ui_refresh()
 	if map_name_label:
@@ -1658,9 +1659,9 @@ func _build_preview_ui() -> void:
 	_pv_button.focus_mode = Control.FOCUS_NONE
 	_pv_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_pv_button.offset_left = -294
-	_pv_button.offset_top = -136
+	_pv_button.offset_top = -154
 	_pv_button.offset_right = -48
-	_pv_button.offset_bottom = -96
+	_pv_button.offset_bottom = -114
 	_pv_button.pressed.connect(func():
 		if previewing:
 			_preview_close()
@@ -1672,9 +1673,9 @@ func _build_preview_ui() -> void:
 	_sky_button.focus_mode = Control.FOCUS_NONE
 	_sky_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_sky_button.offset_left = -294
-	_sky_button.offset_top = -88
+	_sky_button.offset_top = -106   # level with the map's down arrows
 	_sky_button.offset_right = -48
-	_sky_button.offset_bottom = -48
+	_sky_button.offset_bottom = -66
 	_sky_button.pressed.connect(_toggle_sky)
 	fx.add_child(_sky_button)
 
@@ -1723,6 +1724,21 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
+## The prism counter: over the Background button, level with the stats of
+## the level you're on.
+func _place_counter() -> void:
+	if _minimap == null or not _pv_ui.visible:
+		return
+	var cur = _pv_items.get(_pv_node)
+	if not (cur is Board and is_instance_valid(cur)):
+		return
+	for c in (cur as Board).get_children():
+		if c is LevelBar:
+			var bar: LevelBar = c
+			var r := bar.get_global_transform() * bar.stats_rect()
+			_minimap.counter_at = Vector2(_sky_button.get_global_rect().get_center().x, r.get_center().y)
+
+
 ## Keeps the map's edge blur off the stats under the level you're on (it
 ## lays a blurred copy over them, a soft white glow), unless "Stats glow" is on.
 func _keep_stats_sharp() -> void:
@@ -1761,14 +1777,10 @@ func _fade_other_previews(delta: float) -> void:
 	if cur is Board:
 		var b: Board = cur
 		_pv_arrows.level_rect = b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
-		_pv_arrows.below = 0.0
-		for c in b.get_children():
-			if c is LevelBar:   # down to the stats' bottom
-				var bar: LevelBar = c
-				_pv_arrows.below = (bar.get_global_transform() * bar.stats_rect()).end.y - _pv_arrows.level_rect.end.y
 	elif cur is Control:
 		_pv_arrows.level_rect = (cur as Control).get_global_rect()
-		_pv_arrows.below = 0.0
+	_pv_arrows.top_y = _minimap.row_y                                  # level with the title
+	_pv_arrows.bottom_y = _sky_button.get_global_rect().get_center().y  # and with the Background button
 	var dirs := {}
 	var here := overworld.slot_of(_pv_node)
 	for j in overworld.linked(_pv_node):
@@ -1951,8 +1963,6 @@ func _preview_open(zoom: bool) -> void:
 	for mi in maps.size():
 		_minimap.all += _crystals(mi)
 	_minimap.row_y = _pv_name.get_rect().get_center().y   # level with the title
-	var sky := _sky_button.get_global_rect()                 # the prisms stand on the Background button
-	_minimap.counter_at = Vector2(sky.get_center().x, sky.position.y - 28.0)
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
