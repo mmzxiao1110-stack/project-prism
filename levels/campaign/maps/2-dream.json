@@ -6,95 +6,74 @@
 			"kind": "start",
 			"slot": [
 				0,
-				7
+				0
 			]
 		},
 		{
 			"id": "end",
 			"kind": "end",
 			"slot": [
-				7,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/n1.json",
-			"id": "n1",
-			"kind": "main",
-			"slot": [
-				1,
+				5,
 				7
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/n2.json",
-			"id": "n2",
+			"file": "res://levels/campaign/dream/d1.json",
+			"id": "d1",
 			"kind": "main",
 			"slot": [
 				1,
-				6
+				0
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/n3.json",
-			"id": "n3",
-			"kind": "main",
-			"slot": [
-				1,
-				5
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/n4.json",
-			"id": "n4",
+			"file": "res://levels/campaign/dream/d2.json",
+			"id": "d2",
 			"kind": "main",
 			"slot": [
 				2,
-				5
+				0
 			]
 		},
 		{
-			"id": "n5",
-			"kind": "main",
-			"slot": [
-				2,
-				4
-			]
-		},
-		{
-			"id": "n6",
+			"file": "res://levels/campaign/dream/d3.json",
+			"id": "d3",
 			"kind": "main",
 			"slot": [
 				3,
-				4
+				0
 			]
 		},
 		{
-			"id": "n7",
+			"file": "res://levels/campaign/dream/d4.json",
+			"id": "d4",
 			"kind": "main",
 			"slot": [
 				4,
-				4
+				0
 			]
 		},
 		{
-			"id": "n8",
-			"kind": "main",
-			"slot": [
-				4,
-				3
-			]
-		},
-		{
-			"id": "n9",
+			"file": "res://levels/campaign/dream/d5.json",
+			"id": "d5",
 			"kind": "main",
 			"slot": [
 				5,
-				3
+				0
 			]
 		},
 		{
-			"id": "n10",
+			"file": "res://levels/campaign/dream/d6.json",
+			"id": "d6",
+			"kind": "main",
+			"slot": [
+				5,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/d7.json",
+			"id": "d7",
 			"kind": "main",
 			"slot": [
 				5,
@@ -102,27 +81,156 @@
 			]
 		},
 		{
-			"id": "n11",
+			"file": "res://levels/campaign/dream/d8.json",
+			"id": "d8",
 			"kind": "main",
 			"slot": [
 				5,
-				1
+				3
 			]
 		},
 		{
-			"id": "n12",
+			"file": "res://levels/campaign/dream/d9.json",
+			"id": "d9",
 			"kind": "main",
 			"slot": [
-				6,
+				5,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/d10.json",
+			"id": "d10",
+			"kind": "main",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/d11.json",
+			"id": "d11",
+			"kind": "main",
+			"slot": [
+				5,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/e1.json",
+			"id": "e1",
+			"kind": "side",
+			"slot": [
+				2,
 				1
 			]
 		},
 		{
-			"id": "n13",
-			"kind": "main",
+			"file": "res://levels/campaign/dream/e2.json",
+			"id": "e2",
+			"kind": "side",
+			"slot": [
+				2,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/e3.json",
+			"id": "e3",
+			"kind": "side",
+			"slot": [
+				2,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/e4.json",
+			"id": "e4",
+			"kind": "side",
+			"slot": [
+				2,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/w1.json",
+			"id": "w1",
+			"kind": "side",
+			"slot": [
+				6,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/w2.json",
+			"id": "w2",
+			"kind": "side",
+			"slot": [
+				7,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/w3.json",
+			"id": "w3",
+			"kind": "side",
 			"slot": [
 				7,
 				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/w4.json",
+			"id": "w4",
+			"kind": "side",
+			"slot": [
+				7,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/g1.json",
+			"id": "g1",
+			"kind": "side",
+			"slot": [
+				4,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/g2.json",
+			"id": "g2",
+			"kind": "side",
+			"slot": [
+				4,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/g3.json",
+			"id": "g3",
+			"kind": "side",
+			"slot": [
+				4,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/g4.json",
+			"id": "g4",
+			"kind": "side",
+			"slot": [
+				3,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x1.json",
+			"id": "x1",
+			"kind": "hard",
+			"slot": [
+				1,
+				6
 			]
 		}
 	],
@@ -130,74 +238,139 @@
 	"panels": [],
 	"roads": [
 		{
-			"a": "n1",
-			"b": "n2",
+			"a": "start",
+			"b": "d1",
 			"style": "solid"
 		},
 		{
-			"a": "n2",
-			"b": "n3",
+			"a": "d1",
+			"b": "d2",
 			"style": "solid"
 		},
 		{
-			"a": "n3",
-			"b": "n4",
+			"a": "d2",
+			"b": "d3",
 			"style": "solid"
 		},
 		{
-			"a": "n4",
-			"b": "n5",
+			"a": "d3",
+			"b": "d4",
 			"style": "solid"
 		},
 		{
-			"a": "n5",
-			"b": "n6",
+			"a": "d4",
+			"b": "d5",
 			"style": "solid"
 		},
 		{
-			"a": "n6",
-			"b": "n7",
+			"a": "d5",
+			"b": "d6",
 			"style": "solid"
 		},
 		{
-			"a": "n7",
-			"b": "n8",
+			"a": "d6",
+			"b": "d7",
 			"style": "solid"
 		},
 		{
-			"a": "n8",
-			"b": "n9",
+			"a": "d7",
+			"b": "d8",
 			"style": "solid"
 		},
 		{
-			"a": "n9",
-			"b": "n10",
+			"a": "d8",
+			"b": "d9",
 			"style": "solid"
 		},
 		{
-			"a": "n10",
-			"b": "n11",
+			"a": "d9",
+			"b": "d10",
 			"style": "solid"
 		},
 		{
-			"a": "n11",
-			"b": "n12",
+			"a": "d10",
+			"b": "d11",
 			"style": "solid"
 		},
 		{
-			"a": "n12",
-			"b": "n13",
-			"style": "solid"
-		},
-		{
-			"a": "n13",
+			"a": "d11",
 			"b": "end",
 			"style": "solid"
 		},
 		{
-			"a": "n1",
-			"b": "start",
-			"style": "solid"
+			"a": "d2",
+			"b": "e1",
+			"style": "dotted"
+		},
+		{
+			"a": "e1",
+			"b": "e2",
+			"style": "dotted"
+		},
+		{
+			"a": "e2",
+			"b": "e3",
+			"style": "dotted"
+		},
+		{
+			"a": "e3",
+			"b": "e4",
+			"style": "dotted"
+		},
+		{
+			"a": "e4",
+			"b": "x1",
+			"style": "dotted"
+		},
+		{
+			"a": "d5",
+			"b": "w1",
+			"style": "dotted"
+		},
+		{
+			"a": "w1",
+			"b": "w2",
+			"style": "dotted"
+		},
+		{
+			"a": "w2",
+			"b": "w3",
+			"style": "dotted"
+		},
+		{
+			"a": "w3",
+			"b": "w4",
+			"style": "dotted"
+		},
+		{
+			"a": "w4",
+			"b": "x1",
+			"style": "dotted"
+		},
+		{
+			"a": "d6",
+			"b": "g1",
+			"style": "dotted"
+		},
+		{
+			"a": "g1",
+			"b": "g2",
+			"style": "dotted"
+		},
+		{
+			"a": "g2",
+			"b": "g3",
+			"style": "dotted"
+		},
+		{
+			"a": "g3",
+			"b": "g4",
+			"style": "dotted"
+		},
+		{
+			"a": "g4",
+			"b": "x1",
+			"style": "dotted"
 		}
 	],
 	"theme": "dream",
