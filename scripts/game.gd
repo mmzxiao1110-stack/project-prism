@@ -359,7 +359,7 @@ func _build_menu_board() -> void:
 	_menu_state = LevelState.from_level(lvl, false)
 	_menu_state.auto_settle = false
 	_menu_board = Board.new()
-	_menu_board.show_grid = true
+	_menu_board.show_grid = false
 	world.add_child(_menu_board)
 	_menu_board.set_state(_menu_state, true)
 	var sc := MENU_CELL_PX / Board.CELL
@@ -490,7 +490,7 @@ func _build_map_bg() -> void:
 	_map_bg_state = LevelState.from_level(lvl, false)
 	_map_bg_state.auto_settle = false
 	_map_bg_board = Board.new()
-	_map_bg_board.show_grid = true
+	_map_bg_board.show_grid = false
 	_pv_world.add_child(_map_bg_board)
 	_pv_world.move_child(_map_bg_board, 0)   # under the levels
 	_map_bg_board.set_state(_map_bg_state, true)
