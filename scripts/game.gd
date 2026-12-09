@@ -1480,7 +1480,8 @@ func _pick_level(src: String) -> void:
 # editor), F goes back to the map.
 
 const PREVIEW_ZOOM := 0.26    # seconds: the box opening into the level (and back)
-const PREVIEW_GLIDE := 0.34   # seconds: gliding to the next level (eased in and out)
+const PREVIEW_GLIDE := 0.26   # seconds: gliding to the next level (eased in and out)
+const PREVIEW_STEP_GAP := 0.2 # seconds: the least time between two steps, however fast WASD is pressed or held
 const LEVEL_ZOOM := 0.45      # seconds: zooming from a preview into its level (and back out)
 const PV_CELL := Vector2(0.5, 0.56)      # a level's space, in screens
 const PV_SPACING := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
@@ -1492,6 +1493,7 @@ var _pv_node := -1
 var _pv_cam := Vector2.ZERO   # the point of _pv_world in the middle of the screen
 var _pv_zoom := 1.0
 var _pv_tween: Tween
+var _pv_last_step := -100000   # msec: the last WASD step on the previews
 var _pv_ui: Control
 var _pv_name: Label
 var _pv_sub: Label
@@ -1793,6 +1795,10 @@ func _preview_board(i: int) -> Board:
 
 ## WASD: travel the road that way; the view glides over to that level.
 func _preview_step(d: Vector2i) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _pv_last_step < int(PREVIEW_STEP_GAP * 1000.0):
+		return   # spamming: wait for the gap
+	_pv_last_step = now
 	if not overworld.try_step(d):
 		Sfx.play("04-rotate-180")
 		return
@@ -1803,15 +1809,19 @@ func _preview_step(d: Vector2i) -> void:
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_minimap.travel(_pv_node, PREVIEW_GLIDE)
 	_preview_text()
+	var mid := _pv_screen_mid()
 	var from := _pv_cam
+	var gliding := _pv_tween != null and _pv_tween.is_running()
+	if gliding and is_instance_valid(_pv_world) and is_equal_approx(_pv_world.scale.x, 1.0):
+		from = mid - _pv_world.position   # where the view is now, mid-glide
 	var to := _pv_center(_pv_node)
 	_pv_cam = to
-	var mid := _pv_screen_mid()
 	if _pv_tween:
 		_pv_tween.kill()
 	_pv_tween = create_tween()
+	# From a standstill ease in and out; mid-glide it's already moving, so only ease out.
 	_pv_tween.tween_method(func(t: float): _pv_apply(from.lerp(to, t), mid, 1.0),
-		0.0, 1.0, PREVIEW_GLIDE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		0.0, 1.0, PREVIEW_GLIDE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if gliding else Tween.EASE_IN_OUT)
 
 
 func _preview_text() -> void:
