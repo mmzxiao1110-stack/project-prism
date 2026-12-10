@@ -378,6 +378,13 @@ func _init():
 	check("Index: and to 1 again", s.power_working(1), s)
 	s.restore(snap)
 	check("undo restores the Index's bit", not s.power_working(1), s)
+	# ---- Index: a block on the watched side changing colour (red <-> blue on E) flips it
+	s = mk(["rPIr.", "....."], [], Vector2i(4, 1), false)
+	check("Index: a red block in front, starts at 0", not s.power_working(1), s)
+	s.interact()
+	check("Index: E turns it blue, the colour change flips it to 1", at(s, 3, 0) == 2 and s.power_working(1), s)
+	s.interact()
+	check("Index: E turns it red again, it flips back to 0", at(s, 3, 0) == 1 and not s.power_working(1), s)
 	# ---- Blinker sharing a power block with a Switch: its sides shift green
 	s = mk([".....", "rPO..", ".S...", ".k..."], [], Vector2i(4, 3), false)
 	var sp := s.idx(Vector2i(1, 1))
