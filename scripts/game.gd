@@ -1064,6 +1064,8 @@ var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _hide_previews_check: CheckButton
 var _bg_keys_check: CheckButton
+var _no_blur_check: CheckButton
+var no_blur := false   # setting: no edge blur on the map
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -1155,6 +1157,20 @@ func _build_settings() -> void:
 		bg_on_keys = on
 		_save_game_settings())
 	krow.add_child(_bg_keys_check)
+	var nrow := HBoxContainer.new()
+	nrow.add_theme_constant_override("separation", 16)
+	box.add_child(nrow)
+	var nl := _text("No blur", 18, UITheme.MUTED)
+	nl.custom_minimum_size.x = 150
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nrow.add_child(nl)
+	_no_blur_check = CheckButton.new()
+	_no_blur_check.tooltip_text = "Turn off the blur around the edges of the map"
+	_no_blur_check.toggled.connect(func(on: bool):
+		no_blur = on
+		_apply_pv_fx()
+		_save_game_settings())
+	nrow.add_child(_no_blur_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1196,6 +1212,9 @@ func _load_game_settings() -> void:
 	_hide_previews_check.set_pressed_no_signal(hide_previews)
 	bg_on_keys = bool(cfg.get_value("game", "bg_on_keys", false))
 	_bg_keys_check.set_pressed_no_signal(bg_on_keys)
+	no_blur = bool(cfg.get_value("game", "no_blur", false))
+	_no_blur_check.set_pressed_no_signal(no_blur)
+	_apply_pv_fx()
 	map_bg = bool(cfg.get_value("game", "map_bg", true))
 	_apply_volume(v)
 	if full:
@@ -1239,6 +1258,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "hide_previews", hide_previews)
 	cfg.set_value("game", "bg_on_keys", bg_on_keys)
+	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2000,10 +2020,10 @@ func _set_blur(v: float) -> void:
 func _apply_pv_fx() -> void:
 	if _pv_blur == null:
 		return   # still starting up: the settings load before the map UI
-	var b := _blur_v * _blur_mix
+	var b := 0.0 if no_blur else _blur_v * _blur_mix
 	(_pv_blur.material as ShaderMaterial).set_shader_parameter("strength", b)
 	_pv_blur.visible = b > 0.001
-	var lift := _blur_v * (1.0 - _blur_mix)
+	var lift := 0.0 if no_blur else _blur_v * (1.0 - _blur_mix)
 	for i in _pv_items:
 		var board = _pv_items[i]
 		if is_instance_valid(board) and board is Board:
