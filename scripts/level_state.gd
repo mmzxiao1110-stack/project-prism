@@ -838,14 +838,15 @@ func _update_sensors() -> void:
 			if powered & (1 << d):
 				count += 1
 		# Inverting: a null block on any side of the sensor inverts it. Two
-		# power blocks (a gate) are inverted together. Otherwise each power
-		# block's axis is inverted, except an axis whose far side IS the null
-		# block (that one stays normal, watching the null).
+		# opposite power blocks (an AND gate) are inverted together. Otherwise
+		# each power block's axis is inverted, except an axis whose far side IS
+		# the null block (that one stays normal, watching the null).
+		var gate := powered == 3 or powered == 12
 		if nulled:
 			for d in 4:
 				if powered & (1 << d):
 					var far := cell(i) + DIRS[d ^ 1]
-					if count == 2 or not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
+					if gate or not (in_bounds(far) and color_map[idx(far)] == NULL_BLOCK):
 						_inverted[idx(cell(i) + DIRS[d])] ^= 1
 		if count == 1:
 			for d in 4:
@@ -1120,9 +1121,10 @@ func _index_edges() -> bool:
 
 ## The power blocks of observer i that a change on `hits` (sides) drives. A
 ## power block's axis is it and the side opposite it: a change there drives
-## it. Two power blocks make a gate that drives both: side by side it's an
-## OR (either watched side), opposite each other an AND (both watched sides:
-## for a Blinker both change in the same step, for a Switch both are occupied).
+## it, and only it. Two power blocks opposite each other make an AND gate
+## that drives both (both watched sides: for a Blinker both change in the
+## same step, for a Switch both are occupied). Two side by side are no gate:
+## each is driven only by the side opposite it.
 func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	var out: Array[int] = []
 	var pair := sensor_pair(i)
@@ -1144,17 +1146,16 @@ func _sensor_triggered(i: int, hits: Array[int]) -> Array[int]:
 	return out
 
 
-## The two power blocks of an observer that has exactly two (it watches the
-## other two sides), or []. They form a gate: see sensor_and.
+## The two power blocks of an observer whose two power blocks are opposite
+## each other (an AND gate: it watches the other two sides), or [].
 func sensor_pair(i: int) -> Array[int]:
-	var ps := sensor_powers(i)
-	if ps.size() != 2:
+	if not sensor_and(i):
 		return []
-	return ps
+	return sensor_powers(i)
 
 
-## Is observer i an AND gate (power on two opposite sides)? Two power blocks
-## side by side make an OR gate instead.
+## Is observer i an AND gate (power on exactly two opposite sides)? Two power
+## blocks side by side are no gate: each follows its own opposite side.
 func sensor_and(i: int) -> bool:
 	var ps := sensor_powers(i)
 	if ps.size() != 2:
