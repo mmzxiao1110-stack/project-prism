@@ -49,11 +49,10 @@ S1  Power blocks touching an observer are its outputs. It watches every side
 S2  Only opposites: a change on a watched side pulses the power block on
     the OPPOSITE side of the Blinker, if there is one, and no other. A
     watched side with no power block opposite it does nothing.
-S2b Gates: two power blocks (it watches the other two sides) drive both
-    together, and the layout decides the gate. For every observer:
-      - side by side: an OR gate. A Blinker pulses both when either watched
-        side changes; a Switch holds both on while either side is occupied;
-        an Index flips both on an arrival on either side.
+S2b Gates: two power blocks (it watches the other two sides). The layout
+    decides. For every observer:
+      - side by side: no gate. Each power block is driven only by the
+        watched side opposite it (S2), so one change drives one of them.
       - opposite each other: an AND gate (taller indicator lines). A Blinker
         pulses both only when both watched sides change in the same step; a
         Switch holds both on only while both sides are occupied; an Index
@@ -68,8 +67,8 @@ S2c Inverting: a null block on any side of an observer inverts it. Each power
     indicator) and a pulse turns it ON for one round.
       - Power on two opposite sides + a null on one other side: both are
         inverted, and a change on the last side sends both an off pulse.
-      - A gate (two power blocks) is inverted as a whole: a null anywhere
-        on it inverts both. On an AND Blinker a watched side that is a null
+      - An AND gate (two opposite power blocks) is inverted as a whole: a
+        null on either watched side inverts both. On an AND Blinker a watched side that is a null
         can't change, so one change on the other side is enough.
 S3  Any power block touching an observer takes the power block look with a
     filled circle. It's OFF unless its observers flip it on (see OBSERVERS),
