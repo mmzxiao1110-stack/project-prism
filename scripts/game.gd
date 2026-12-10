@@ -426,11 +426,14 @@ const MAP_BG_CHUNK := Vector2i(16, 10)   # cells per backdrop chunk
 var _map_bg_chunks: Array[Board] = []    # the backdrop, in chunks: only the ones on screen run
 var _map_bg_tick := 0.0
 var _map_bg_press := 0.0
+var bg_on_keys := false      # setting: the map's blocks press E with your WASD / E presses, not every 2 s
+var _map_bg_key := false     # a key was pressed: press the blocks this frame
 
 
 ## A map's backdrop: one big board behind its levels, scattered with the
 ## blocks that map introduces (see _map_bg_cells), kept clear of every
-## level. It presses E on its own every MENU_PRESS seconds. It's cut into
+## level. It presses E every MENU_PRESS seconds, or with your key presses
+## ("Blocks on keys" in Settings). It's cut into
 ## chunks, each its own small board, and only those on screen are run and drawn.
 func _build_map_bg() -> void:
 	for c in _map_bg_chunks:
@@ -604,11 +607,17 @@ func _map_bg_process(delta: float) -> void:
 		if on:
 			live.append(b)
 	if live.is_empty():
+		_map_bg_key = false
 		return
-	_map_bg_press += delta
-	var press := _map_bg_press >= MENU_PRESS
-	if press:
-		_map_bg_press -= MENU_PRESS
+	var press := false
+	if bg_on_keys:
+		press = _map_bg_key
+	else:
+		_map_bg_press += delta
+		press = _map_bg_press >= MENU_PRESS
+		if press:
+			_map_bg_press -= MENU_PRESS
+	_map_bg_key = false
 	_map_bg_tick += delta
 	var ticks := 0
 	while _map_bg_tick >= PISTON_TICK:
@@ -1072,6 +1081,7 @@ func _build_main_menu() -> void:
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _hide_previews_check: CheckButton
+var _bg_keys_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -1150,6 +1160,19 @@ func _build_settings() -> void:
 		hide_previews = on
 		_save_game_settings())
 	hrow.add_child(_hide_previews_check)
+	var krow := HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 16)
+	box.add_child(krow)
+	var kl := _text("Blocks on keys", 18, UITheme.MUTED)
+	kl.custom_minimum_size.x = 150
+	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	krow.add_child(kl)
+	_bg_keys_check = CheckButton.new()
+	_bg_keys_check.tooltip_text = "On: the map's blocks press E with your key presses. Off: every 2 seconds"
+	_bg_keys_check.toggled.connect(func(on: bool):
+		bg_on_keys = on
+		_save_game_settings())
+	krow.add_child(_bg_keys_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1189,6 +1212,8 @@ func _load_game_settings() -> void:
 	_apply_map_blur(true, false)
 	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
 	_hide_previews_check.set_pressed_no_signal(hide_previews)
+	bg_on_keys = bool(cfg.get_value("game", "bg_on_keys", false))
+	_bg_keys_check.set_pressed_no_signal(bg_on_keys)
 	map_bg = bool(cfg.get_value("game", "map_bg", true))
 	_apply_volume(v)
 	if full:
@@ -1231,6 +1256,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "volume", _volume_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "hide_previews", hide_previews)
+	cfg.set_value("game", "bg_on_keys", bg_on_keys)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2401,6 +2427,8 @@ func _preview_key(k: InputEventKey) -> void:
 		_preview_open(false)
 		return
 	var d := _dir_of(k)
+	if bg_on_keys and not k.echo and (d != Vector2i.ZERO or k.keycode == KEY_E):
+		_map_bg_key = true   # the blocks press E too (see _map_bg_process)
 	if d != Vector2i.ZERO:
 		_preview_step(d)
 		return
