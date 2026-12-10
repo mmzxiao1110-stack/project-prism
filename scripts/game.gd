@@ -153,6 +153,8 @@ func _clear_world() -> void:
 	overworld = null
 	state = null
 	_menu_board = null
+	_map_bg_board = null
+	_map_bg_state = null
 	_menu_state = null
 
 
@@ -168,7 +170,8 @@ func _show_title() -> void:
 		_pick_panel.visible = false
 	_refresh_map_editor()
 	sky.set_preset(_map_theme())
-	_build_menu_board()
+	if map_bg:
+		_build_menu_board()
 	title_screen.visible = true
 	community_panel.visible = false
 	settings_panel.visible = false
@@ -294,6 +297,7 @@ func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
 	_menu_process(delta)
+	_map_bg_process(delta)
 	_fade_sky(delta)
 	_keep_stats_sharp()
 	_place_counter()
@@ -341,7 +345,7 @@ var _menu_board: Board
 var _menu_state: LevelState
 var _menu_press := 0.0
 var _menu_tick := 0.0
-var _menu_cells: Array = []    # every [block, hold, piston, floor] in the campaign
+var _menu_cells: Array = []    # the cells the menu draws from (levels you have cleared)
 
 
 ## The main menu's backdrop: a board filling the screen, scattered with
@@ -355,7 +359,7 @@ func _build_menu_board() -> void:
 	_menu_state = LevelState.from_level(lvl, false)
 	_menu_state.auto_settle = false
 	_menu_board = Board.new()
-	_menu_board.show_grid = true
+	_menu_board.show_grid = false
 	world.add_child(_menu_board)
 	_menu_board.set_state(_menu_state, true)
 	var sc := MENU_CELL_PX / Board.CELL
@@ -366,40 +370,31 @@ func _build_menu_board() -> void:
 	_menu_tick = 0.0
 
 
-## A w x h level of random cells from the campaign's levels: the cat left
-## of the menu, where it shows, and only a couple of prisms.
+## A w x h level of random cells from the levels you've cleared (the very
+## first level's before that), no prisms: the cat left of the menu, where it shows.
 func _menu_level(w: int, h: int) -> Dictionary:
-	if _menu_cells.is_empty():
-		for m in maps:
-			for n in m.get("nodes", []):
-				var f := str(n.get("file", ""))
-				if f == "":
-					continue
-				var l := LevelData.load_file(f)
-				for y in int(l.get("height", 0)):
-					for x in int(l.get("width", 0)):
-						var c := []
-						for layer in ["blocks", "holds", "pistons", "floor"]:
-							var mat: Array = l.get(layer, [])
-							c.append(int(mat[y][x]) if y < mat.size() and x < (mat[y] as Array).size() else -1)
-						if c[0] != -1 or c[1] != -1:
-							_menu_cells.append(c)
+	_menu_cells = []
+	var files := []
+	for m in maps:
+		for n in m.get("nodes", []):
+			if str(n.get("file", "")) != "" and completed.has("%s/%s" % [m["id"], n["id"]]):
+				files.append(str(n["file"]))
+	if files.is_empty():
+		files = _first_level_files(0)
+	for c in _level_cells(files):
+		if c[1] != LevelState.PRISM:
+			_menu_cells.append(c)
 	var lvl := LevelData.create(w, h, 2)
 	lvl["name"] = "Menu"
 	var cat := Vector2i(w / 5, h / 2 + 1)
 	lvl["players"] = [[cat.x, cat.y]]
 	if _menu_cells.is_empty():
 		return lvl
-	var prisms := 2
 	for y in h:
 		for x in w:
 			if Vector2i(x, y) == cat or randf() > MENU_FILL:
 				continue
 			var c: Array = _menu_cells.pick_random()
-			while c[1] == 300 and prisms <= 0:
-				c = _menu_cells.pick_random()
-			if c[1] == 300:
-				prisms -= 1
 			for k in 4:
 				lvl[["blocks", "holds", "pistons", "floor"][k]][y][x] = c[k]
 	return lvl
@@ -418,6 +413,175 @@ func _menu_process(delta: float) -> void:
 		_menu_tick -= PISTON_TICK
 		if _menu_state.step_round():
 			_menu_board.on_state_changed(false)
+
+
+# ---------------------------------------------------------- map backdrop
+
+const MAP_BG_PX := 80.0      # a cell of the map's block backdrop, in _pv_world
+const MAP_BG_GAP := 2        # empty cells kept around every level
+const MAP_BG_CALM := 5       # no pistons, belts or teleports this close to a level
+var map_bg := true           # the B toggle: generated blocks behind the menu and the maps
+var _map_bg_board: Board
+var _map_bg_state: LevelState
+var _map_bg_tick := 0.0
+
+
+## A map's backdrop: one big board behind its levels, scattered with the
+## blocks that map introduces (see _map_bg_cells), kept clear of every
+## level. It presses E whenever you press WASD or E.
+func _build_map_bg() -> void:
+	if is_instance_valid(_map_bg_board):
+		_map_bg_board.queue_free()
+	_map_bg_board = null
+	_map_bg_state = null
+	if not map_bg or not is_instance_valid(_pv_world):
+		return
+	var cells := _map_bg_cells()
+	var nanos := _map_brings_nanos()
+	if cells.is_empty() and not nanos:
+		return
+	# where the levels (and their stats) are, in _pv_world
+	var keep: Array[Rect2] = []
+	var span := Rect2()
+	for i in _pv_items:
+		var it = _pv_items[i]
+		if not is_instance_valid(it):
+			continue
+		var r := Rect2()
+		if it is Board:
+			var b := it as Board
+			r = Rect2(b.position, b.pixel_size() * b.scale.x)
+			r.size.y += 150.0   # its bar and stats
+		elif it is MapGate:
+			r = Rect2((it as MapGate).position, (it as MapGate).size)
+		elif it is Control:
+			r = Rect2((it as Control).position, (it as Control).size)
+		keep.append(r)
+		span = r if span.size == Vector2.ZERO else span.merge(r)
+	var vp := get_viewport_rect().size
+	span = span.grow_individual(vp.x * 0.5, vp.y * 0.5, vp.x * 0.5, vp.y * 0.5)
+	var w := mini(int(ceil(span.size.x / MAP_BG_PX)), 160)
+	var h := mini(int(ceil(span.size.y / MAP_BG_PX)), 100)
+	var lvl := LevelData.create(w, h, 2)
+	lvl["name"] = "Map backdrop"
+	lvl["players"] = []
+	for y in h:
+		for x in w:
+			if randf() > MENU_FILL:
+				continue
+			var at := span.position + Vector2(x + 0.5, y + 0.5) * MAP_BG_PX
+			var near := INF
+			for r in keep:
+				var dx := maxf(maxf(r.position.x - at.x, at.x - r.end.x), 0.0)
+				var dy := maxf(maxf(r.position.y - at.y, at.y - r.end.y), 0.0)
+				near = minf(near, maxf(dx, dy) / MAP_BG_PX)
+			if near < MAP_BG_GAP + 0.5:
+				continue
+			# Nanos (the little extra cats) where this map brings them in
+			if nanos and (cells.is_empty() or randf() < 0.3):
+				if randf() < 0.45:
+					lvl["players"].append([x, y])
+				continue
+			var c: Array = cells.pick_random()
+			if near < MAP_BG_CALM and (c[2] != -1 or c[3] != -1 or c[0] == LevelState.TELEPORT):
+				continue
+			for k in 4:
+				lvl[LevelData.LAYERS[k]][y][x] = c[k]
+	_map_bg_state = LevelState.from_level(lvl, false)
+	_map_bg_state.auto_settle = false
+	_map_bg_board = Board.new()
+	_map_bg_board.show_grid = false
+	_pv_world.add_child(_map_bg_board)
+	_pv_world.move_child(_map_bg_board, 0)   # under the levels
+	_map_bg_board.set_state(_map_bg_state, true)
+	var sc := MAP_BG_PX / Board.CELL
+	_map_bg_board.scale = Vector2(sc, sc)
+	_map_bg_board.position = span.position
+	_map_bg_board.modulate = Color(1, 1, 1, 0.55)
+	_map_bg_tick = 0.0
+
+
+## The cells for map map_index's backdrop: only what that map introduces
+## (what no earlier map has), taken from its levels you've cleared and its
+## first level, no prisms. The map that brings in Nanos (more than one cat)
+## scatters those too (see _map_brings_nanos): Summit's first levels are only Nanos.
+func _map_bg_cells() -> Array:
+	var old := {}
+	var earlier := []
+	for mi in map_index:
+		for n in maps[mi].get("nodes", []):
+			if str(n.get("file", "")) != "":
+				earlier.append(str(n["file"]))
+	for c in _level_cells(earlier):
+		for k in 4:
+			old["%d:%d" % [k, c[k]]] = true
+	var m: Dictionary = maps[map_index]
+	var files := _first_level_files(map_index)
+	for n in m.get("nodes", []):
+		var f := str(n.get("file", ""))
+		if f != "" and not files.has(f) and completed.has("%s/%s" % [m["id"], n["id"]]):
+			files.append(f)
+	var out := []
+	for c in _level_cells(files):
+		var keep := false
+		for k in 4:
+			if c[k] == -1 or (k == 1 and c[k] == LevelState.PRISM) or old.has("%d:%d" % [k, c[k]]):
+				c[k] = -1
+			else:
+				keep = true
+		if keep:
+			out.append(c)
+	return out
+
+
+## Whether map map_index is the first with levels of more than one cat (Nanos).
+func _map_brings_nanos() -> bool:
+	for mi in map_index + 1:
+		for n in maps[mi].get("nodes", []):
+			if str(n.get("file", "")) != "" and LevelData.players_of(LevelData.load_file(str(n["file"]))).size() > 1:
+				return mi == map_index
+	return false
+
+
+## Map mi's first level's file (as a list).
+func _first_level_files(mi: int) -> Array:
+	for n in maps[mi].get("nodes", []):
+		if str(n.get("file", "")) != "" and str(n.get("kind", "")) not in ["start", "end"]:
+			return [str(n["file"])]
+	return []
+
+
+## Every [block, hold, piston, floor] cell with something in it, of these level files.
+func _level_cells(files: Array) -> Array:
+	var out := []
+	for f in files:
+		var l := LevelData.load_file(f)
+		for y in int(l.get("height", 0)):
+			for x in int(l.get("width", 0)):
+				var c := []
+				for layer in LevelData.LAYERS:
+					var mat: Array = l.get(layer, [])
+					c.append(int(mat[y][x]) if y < mat.size() and x < (mat[y] as Array).size() else -1)
+				if c[0] != -1 or c[1] != -1 or c[2] != -1 or c[3] != -1:
+					out.append(c)
+	return out
+
+
+func _map_bg_press() -> void:
+	if _map_bg_state == null or not is_instance_valid(_map_bg_board):
+		return
+	_map_bg_state.interact()
+	_map_bg_board.on_state_changed(true)
+
+
+func _map_bg_process(delta: float) -> void:
+	if screen != Screen.MAP or _map_bg_state == null or not is_instance_valid(_map_bg_board):
+		return
+	_map_bg_tick += delta
+	while _map_bg_tick >= PISTON_TICK:
+		_map_bg_tick -= PISTON_TICK
+		if _map_bg_state.step_round():
+			_map_bg_board.on_state_changed(false)
 
 
 func _check_win() -> void:
@@ -472,7 +636,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_menu_key(k)
 		get_viewport().set_input_as_handled()
 		return
-	# B: the background on / off, on every screen (not while typing in a box)
+	# B: the generated blocks on / off, on every screen (not while typing in a box)
 	var typing := get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit
 	if k.keycode == KEY_B and not k.echo and not typing:
 		_toggle_sky()
@@ -752,14 +916,14 @@ func _build_fx() -> void:
 	var name_l := Label.new()
 	name_l.text = "TESERRA"
 	name_l.add_theme_font_override("font", font)
-	name_l.add_theme_font_size_override("font_size", 96)
+	name_l.add_theme_font_size_override("font_size", 150)
 	name_l.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0))
 	name_l.add_theme_color_override("font_shadow_color", Color(0.42, 0.42, 0.46, 0.75))
 	name_l.add_theme_constant_override("shadow_offset_y", 8)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	name_l.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	name_l.offset_top = 260
+	name_l.offset_top = 190
 	title_screen.add_child(name_l)
 
 	# Menu: a column of soft words, used by the title screen and by Esc.
@@ -841,7 +1005,7 @@ func _build_main_menu() -> void:
 	title_buttons.add_theme_constant_override("separation", 18)
 	title_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(title_buttons)
-	play_button = _menu_button("PLAY", _play, Vector2(680, 170), 76, true)
+	play_button = _menu_button("PLAY", _play, Vector2(680, 112), 64, true)
 	_style_as_lit_power(play_button)
 	title_buttons.add_child(play_button)
 	# Editor and Online share the next row; Quit and Settings the bottom one.
@@ -868,9 +1032,7 @@ func _build_main_menu() -> void:
 
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
-var _map_blur_check: CheckButton
 var _hide_previews_check: CheckButton
-var _stats_glow_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -936,19 +1098,6 @@ func _build_settings() -> void:
 		_apply_fullscreen(on)
 		_save_game_settings())
 	frow.add_child(_fullscreen_check)
-	var brow := HBoxContainer.new()
-	brow.add_theme_constant_override("separation", 16)
-	box.add_child(brow)
-	var bl := _text("Map blur", 18, UITheme.MUTED)
-	bl.custom_minimum_size.x = 150
-	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brow.add_child(bl)
-	_map_blur_check = CheckButton.new()
-	_map_blur_check.button_pressed = true
-	_map_blur_check.toggled.connect(func(on: bool):
-		_apply_map_blur(on)
-		_save_game_settings())
-	brow.add_child(_map_blur_check)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 16)
 	box.add_child(hrow)
@@ -962,19 +1111,6 @@ func _build_settings() -> void:
 		hide_previews = on
 		_save_game_settings())
 	hrow.add_child(_hide_previews_check)
-	var grow := HBoxContainer.new()
-	grow.add_theme_constant_override("separation", 16)
-	box.add_child(grow)
-	var gl := _text("Stats glow", 18, UITheme.MUTED)
-	gl.custom_minimum_size.x = 150
-	gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grow.add_child(gl)
-	_stats_glow_check = CheckButton.new()
-	_stats_glow_check.tooltip_text = "Let the map's edge blur glow over a level's stats"
-	_stats_glow_check.toggled.connect(func(on: bool):
-		stats_glow = on
-		_save_game_settings())
-	grow.add_child(_stats_glow_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1007,31 +1143,37 @@ func _load_game_settings() -> void:
 	cfg.load(SETTINGS)
 	var v := float(cfg.get_value("game", "volume", 80.0))
 	var full := bool(cfg.get_value("game", "fullscreen", false))
-	PixelSky.plain = bool(cfg.get_value("game", "plain_background", false))
-	sky.flat = 1.0 if PixelSky.plain else 0.0   # no fade on starting up
+	PixelSky.plain = true   # the colourful sky shows only on a map's start and end pages
+	sky.flat = 1.0   # no fade on starting up
 	_volume_slider.set_value_no_signal(v)
 	_fullscreen_check.set_pressed_no_signal(full)
-	var mb := bool(cfg.get_value("game", "map_blur", true))
-	_map_blur_check.set_pressed_no_signal(mb)
-	_apply_map_blur(mb, false)
+	_apply_map_blur(true, false)
 	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
 	_hide_previews_check.set_pressed_no_signal(hide_previews)
-	stats_glow = bool(cfg.get_value("game", "stats_glow", false))
-	_stats_glow_check.set_pressed_no_signal(stats_glow)
+	map_bg = bool(cfg.get_value("game", "map_bg", true))
 	_apply_volume(v)
 	if full:
 		_apply_fullscreen(true)
 
 
-## The background toggle (B, or its button on every screen): the animated
-## sky, or flat dark grey (but for a map's start and end pages, see _fade_sky).
+## The blocks toggle (B, or its button on every screen): the generated
+## blocks behind the menu and the maps, on or off.
 func _toggle_sky() -> void:
-	PixelSky.plain = not PixelSky.plain
+	map_bg = not map_bg
 	_save_game_settings()
+	if screen == Screen.TITLE:
+		if is_instance_valid(_menu_board):
+			_menu_board.queue_free()
+		_menu_board = null
+		_menu_state = null
+		if map_bg:
+			_build_menu_board()
+	elif screen == Screen.MAP and previewing and is_instance_valid(_pv_world):
+		_build_map_bg()
 
 
-## With the background off, the sky still fades in on a map's start and end
-## pages, and back out to flat grey on its levels (and everywhere else).
+## The sky fades in on a map's start and end pages, and back out to flat
+## dark grey on its levels (and everywhere else).
 func _fade_sky(delta: float) -> void:
 	var want := 0.0
 	if PixelSky.plain:
@@ -1049,10 +1191,8 @@ func _save_game_settings() -> void:
 	cfg.load(SETTINGS)
 	cfg.set_value("game", "volume", _volume_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
-	cfg.set_value("game", "plain_background", PixelSky.plain)
-	cfg.set_value("game", "map_blur", map_blur)
 	cfg.set_value("game", "hide_previews", hide_previews)
-	cfg.set_value("game", "stats_glow", stats_glow)
+	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
 
@@ -1797,7 +1937,7 @@ func _preview_ui_refresh() -> void:
 	_pv_button.visible = on_map and map_editing
 	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
 	_sky_button.visible = not WaveTransition.busy   # on every screen: the menu, maps and levels
-	_sky_button.text = "Background: Off  [B]" if PixelSky.plain else "Background: On  [B]"
+	_sky_button.text = "Blocks: On  [B]" if map_bg else "Blocks: Off  [B]"
 	if _blur_tween == null or not _blur_tween.is_running():
 		_set_blur(1.0 if screen == Screen.MAP and previewing and overworld != null else 0.0)
 
@@ -1991,6 +2131,7 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
+	_build_map_bg()
 	_apply_pv_fx()
 	_fade_other_previews(1000.0)   # start already faded, no flash
 
@@ -2221,6 +2362,8 @@ func _preview_key(k: InputEventKey) -> void:
 		_preview_open(false)
 		return
 	var d := _dir_of(k)
+	if not k.echo and (d != Vector2i.ZERO or k.keycode == KEY_E):
+		_map_bg_press()
 	if d != Vector2i.ZERO:
 		_preview_step(d)
 		return
