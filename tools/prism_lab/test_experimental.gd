@@ -185,7 +185,7 @@ func _init():
 	check("a change there pulses only the opposite power block", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(2, 2))), s)
 	s = mk([".....", ".PO..", "..P..", "....."], [], Vector2i(4, 1), false)
 	s.try_move(L)
-	check("side by side (an OR gate): a change on the right pulses both power blocks", s._pulsing.size() == 2 and s.power_pulsing(s.idx(Vector2i(1, 1))) and s.power_pulsing(s.idx(Vector2i(2, 2))), s)
+	check("side by side (no gate): a change on the right pulses only the left power block", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(1, 1))) and not s.power_pulsing(s.idx(Vector2i(2, 2))), s)
 	s = mk(["..P..", ".POP.", "..P..", "....."], [], Vector2i(4, 3), false)
 	check("4: it watches nothing", s.sensor_sides(s.idx(Vector2i(2, 1))).is_empty(), s)
 	# ---- a small block carried into a kill block, a Blinker
@@ -203,7 +203,7 @@ func _init():
 	s.id_map[s.idx(Vector2i(3, 1))] = 999
 	s.update_locks()
 	s.interact()
-	check("small block carried against a sensor it can't push triggers it (an OR gate: both power blocks)", s._pulsing.size() == 2 and s.power_pulsing(s.idx(Vector2i(3, 1))), s)
+	check("small block carried against a sensor it can't push triggers it (only the opposite power block)", s._pulsing.size() == 1 and s.power_pulsing(s.idx(Vector2i(3, 1))), s)
 	s.step_round()
 	s.interact()
 	check("only on first contact", s._pulsing.is_empty(), s)
@@ -302,12 +302,12 @@ func _init():
 	s.step_round()
 	check("...and are back on after it", s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(3, 2))), s)
 	s = mk([".....", "..P..", ".PO..", "..N..", "....."], [], Vector2i(1, 3), false)
-	check("side by side (OR gate) + a null: both power blocks inverted together (on)", s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(2, 1))), s)
+	check("side by side + a null: only the axis not ending in the null is inverted (on)", s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(2, 1))), s)
 	s.try_move(R)
-	check("pushing the null off: normal again, and the null leaving the watched side pulses both", at(s, 3, 3) == LevelState.NULL_BLOCK and s.power_pulsing(s.idx(Vector2i(1, 2))) and s.power_pulsing(s.idx(Vector2i(2, 1))), s)
+	check("pushing the null off: normal again, and the null leaving the watched side pulses only the power block opposite it", at(s, 3, 3) == LevelState.NULL_BLOCK and s.power_pulsing(s.idx(Vector2i(2, 1))) and not s.power_pulsing(s.idx(Vector2i(1, 2))), s)
 	s.step_round()
 	check("...then both are off", not s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(2, 1))), s)
-	# ---- Switch and Index gates: side by side OR, opposite AND
+	# ---- Switch and Index: opposite power blocks are an AND gate, side by side is no gate
 	var SW := LevelState.SWITCH
 	var LS := lvl([".....", ".....", ".POP.", ".....", "....."], [], Vector2i(0, 1))
 	LS["blocks"][2][2] = SW
@@ -320,7 +320,7 @@ func _init():
 	var LO := lvl([".....", "..P..", ".PO..", ".....", "....."], [], Vector2i(3, 2))
 	LO["blocks"][2][2] = SW
 	s = LevelState.from_level(LO)
-	check("OR Switch: one watched side occupied, both power blocks on", s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(2, 1))), s)
+	check("side by side Switch: one watched side occupied, only the power block opposite it is on", s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(2, 1))), s)
 	s = mk([".....", ".....", ".PIP.", "...k.", "....."], [], Vector2i(4, 3), false)
 	s.try_move(L)
 	check("AND Index: only one side filled, no flip", at(s, 2, 3) == 8 and not s.power_working(s.idx(Vector2i(1, 2))), s)
