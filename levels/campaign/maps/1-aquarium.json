@@ -223,6 +223,15 @@
 				6,
 				4
 			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n1.json",
+			"id": "n1",
+			"kind": "main",
+			"slot": [
+				3,
+				1
+			]
 		}
 	],
 	"order": 1,
@@ -356,6 +365,11 @@
 		{
 			"a": "g4",
 			"b": "x1",
+			"style": "dotted"
+		},
+		{
+			"a": "g1",
+			"b": "n1",
 			"style": "dotted"
 		}
 	],
