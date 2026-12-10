@@ -431,7 +431,7 @@ var _map_bg_key := false     # a key was pressed: press the blocks this frame
 
 
 ## A map's backdrop: one big board behind its levels, scattered with the
-## blocks that map introduces (see _map_bg_cells), kept clear of every
+## blocks of that map's levels (see _map_bg_cells), kept clear of every
 ## level. It presses E every MENU_PRESS seconds, or with your key presses
 ## ("Blocks on keys" in Settings). It's cut into
 ## chunks, each its own small board, and only those on screen are run and drawn.
@@ -483,8 +483,8 @@ func _build_map_bg() -> void:
 				near = minf(near, maxf(dx, dy) / MAP_BG_PX)
 			if near < MAP_BG_GAP + 0.5:
 				continue
-			# Nanos (the little extra cats) where this map brings them in
-			if nanos and (cells.is_empty() or randf() < 0.3):
+			# Nanos (the little extra cats) where this map's levels have them
+			if nanos and (cells.is_empty() or randf() < 0.12):
 				if randf() < 0.45:
 					lvl["players"].append([x, y])
 				continue
@@ -519,45 +519,27 @@ func _build_map_bg() -> void:
 	_map_bg_press = 0.0
 
 
-## The cells for map map_index's backdrop: only what that map introduces
-## (what no earlier map has), taken from its levels you've cleared and its
-## first level, no prisms. The map that brings in Nanos (more than one cat)
-## scatters those too (see _map_brings_nanos): Summit's first levels are only Nanos.
+## The cells for map map_index's backdrop: every block, hold, piston and
+## belt in that map's levels (no prisms).
 func _map_bg_cells() -> Array:
-	var old := {}
-	var earlier := []
-	for mi in map_index:
-		for n in maps[mi].get("nodes", []):
-			if str(n.get("file", "")) != "":
-				earlier.append(str(n["file"]))
-	for c in _level_cells(earlier):
-		for k in 4:
-			old["%d:%d" % [k, c[k]]] = true
-	var m: Dictionary = maps[map_index]
-	var files := _first_level_files(map_index)
-	for n in m.get("nodes", []):
-		var f := str(n.get("file", ""))
-		if f != "" and not files.has(f) and completed.has("%s/%s" % [m["id"], n["id"]]):
-			files.append(f)
+	var files := []
+	for n in maps[map_index].get("nodes", []):
+		if str(n.get("file", "")) != "":
+			files.append(str(n["file"]))
 	var out := []
 	for c in _level_cells(files):
-		var keep := false
-		for k in 4:
-			if c[k] == -1 or (k == 1 and c[k] == LevelState.PRISM) or old.has("%d:%d" % [k, c[k]]):
-				c[k] = -1
-			else:
-				keep = true
-		if keep:
+		if c[1] == LevelState.PRISM:
+			c[1] = -1
+		if c[0] != -1 or c[1] != -1 or c[2] != -1 or c[3] != -1:
 			out.append(c)
 	return out
 
 
-## Whether map map_index is the first with levels of more than one cat (Nanos).
+## Whether any of map map_index's levels has more than one cat (Nanos).
 func _map_brings_nanos() -> bool:
-	for mi in map_index + 1:
-		for n in maps[mi].get("nodes", []):
-			if str(n.get("file", "")) != "" and LevelData.players_of(LevelData.load_file(str(n["file"]))).size() > 1:
-				return mi == map_index
+	for n in maps[map_index].get("nodes", []):
+		if str(n.get("file", "")) != "" and LevelData.players_of(LevelData.load_file(str(n["file"]))).size() > 1:
+			return true
 	return false
 
 
