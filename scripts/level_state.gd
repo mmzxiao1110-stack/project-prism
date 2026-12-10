@@ -590,8 +590,11 @@ func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 			if not _floor_lets(a, nxt):
 				return []  # only items and the player go onto conveyor belts
 			var ck := char_at(nxt)
-			if not push_player and ck != -1:
-				return []  # a character in the way (or the pusher itself)
+			if not push_player and ck != -1 and not (ck == _cur and nxt == player and d == DIRS.find(facing)):
+				# A character in the way. The pusher's own cell is fine: it
+				# steps forward in this same move, so a piece pushed up behind
+				# it (e.g. from the bottom of a sticky group) takes its place.
+				return []
 			if push_player and ck != -1:
 				if not is_ptok(a) and _passes_player(a):
 					pass  # a kill block never shoves a character: it slides under them
