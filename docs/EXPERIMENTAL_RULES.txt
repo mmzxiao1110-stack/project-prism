@@ -26,7 +26,8 @@ power block, and a null block next to it inverts it. They differ in what
 they do to their power block:
   Blinker  (dark blue)   pulses it for one round when a watched side changes.
   Switch   (dark red)    holds it on while a watched side is occupied.
-  Index    (lavender)    flips it each time a watched side becomes occupied.
+  Index    (lavender)    flips it each time a watched side becomes occupied
+                         or its block changes colour.
 All three share one look (the null sign's ring and slash with white
 pixels), each in its own colour. Indicators are only ever red or green: a
 watched side's indicator is a thin light line on that edge (1 x 4 grid
@@ -114,8 +115,11 @@ INDEX  - the observer sign in lavender (block 18)
 I1  A T flip-flop: a 1-bit memory. Laid out like the Blinker (S1, S2,
     S2b, S2c). Each time a watched side goes from empty to occupied
     (a rising edge), it flips the power block opposite that side: 0 -> 1
-    or 1 -> 0. It holds that value until the next rising edge. Leaving the
-    side does nothing.
+    or 1 -> 0. A block on a watched side changing colour (red <-> blue on
+    E) is an edge too, just as a Blinker sees it: it's the change that
+    flips it, not the colour. It holds that value until the next edge.
+    Leaving the side does nothing. (An AND Index also flips when both sides
+    are occupied and one of them changes colour.)
 I2  Each Index remembers its own bit for each of its power blocks; undo and
     restart bring the bits back with everything else.
 I3  Inverted by a null (S2c): the power block is on while the bit is 0.

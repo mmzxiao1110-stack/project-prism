@@ -1008,6 +1008,14 @@ static func _front(sig: Array) -> Array:
 	return [sig[0], sig[1], sig[2], sig[3], sig[5], sig[6], sig[7]]
 
 
+## Did the same piece stay on a cell (signatures `before` and `now`) but
+## change colour, like a red block turning blue on E?
+static func _recoloured(before: Array, now: Array) -> bool:
+	if before.is_empty() or now.is_empty():
+		return false
+	return before[5] != EMPTY and before[5] == now[5] and before[0] != now[0]
+
+
 ## Was anything (a piece or a character) on the cell that `sig` describes?
 static func _sig_occupied(sig: Array) -> bool:
 	if sig.is_empty():
@@ -1064,9 +1072,10 @@ func _sensor_pulses() -> Dictionary:
 
 
 ## Index blocks: a watched side that went from empty to occupied since
-## _begin_step (a rising edge) flips the Index's bit for the power block(s)
-## that side drives (the same ones a Blinker would pulse). Its bit stays put
-## until the next rising edge. Returns true if any bit flipped.
+## _begin_step (a rising edge), or whose block changed colour (red <-> blue on
+## E, like a Blinker sees), flips the Index's bit for the power block(s) that
+## side drives (the same ones a Blinker would pulse). Something leaving is no
+## edge. Its bit stays put until the next edge. Returns true if any bit flipped.
 func _index_edges() -> bool:
 	var flipped := false
 	for i in color_map.size():
@@ -1076,18 +1085,24 @@ func _index_edges() -> bool:
 		if _sensor_sides[i] != w[1]:
 			continue
 		var rising: Array[int] = []
+		var recoloured := false
 		for d in sensor_sides(i):
-			if not _sig_occupied(w[2][d]) and cell_occupied(cell(i) + DIRS[d]):
+			var c := cell(i) + DIRS[d]
+			if not _sig_occupied(w[2][d]) and cell_occupied(c):
 				rising.append(d)
+			elif _recoloured(w[2][d], _sig(c)):
+				rising.append(d)
+				recoloured = true
 		if sensor_and(i):
-			# AND gate: flips when its watched sides become all occupied.
+			# AND gate: flips when its watched sides become all occupied, or
+			# when they're all occupied and one of them changes colour.
 			var before := true
 			var now := true
 			for d in sensor_sides(i):
 				before = before and _sig_occupied(w[2][d])
 				now = now and cell_occupied(cell(i) + DIRS[d])
 			rising.clear()
-			if now and not before:
+			if now and (not before or recoloured):
 				rising.append_array(sensor_sides(i))
 		if rising.is_empty():
 			continue
