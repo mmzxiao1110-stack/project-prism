@@ -144,6 +144,7 @@ var show_grid := true
 ## Frosted glass: a translucent white panel under the board that blurs the
 ## background. Always there on fixed-size boards with the grid off.
 var glass := true
+var outline := true   # the faint edge line drawn when there is no grid or glass
 var _glass_rect: ColorRect
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -412,7 +413,7 @@ func _draw() -> void:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
-	if not show_grid and not glass and not state.infinite:
+	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
 		draw_rect(r, Color(0.95, 0.91, 0.82, 0.28), false, ART_PX / scale.x)

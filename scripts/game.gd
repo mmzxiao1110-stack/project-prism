@@ -153,8 +153,7 @@ func _clear_world() -> void:
 	overworld = null
 	state = null
 	_menu_board = null
-	_map_bg_board = null
-	_map_bg_state = null
+	_map_bg_chunks.clear()
 	_menu_state = null
 
 
@@ -360,6 +359,8 @@ func _build_menu_board() -> void:
 	_menu_state.auto_settle = false
 	_menu_board = Board.new()
 	_menu_board.show_grid = false
+	_menu_board.glass = false
+	_menu_board.outline = false
 	world.add_child(_menu_board)
 	_menu_board.set_state(_menu_state, true)
 	var sc := MENU_CELL_PX / Board.CELL
@@ -421,19 +422,24 @@ const MAP_BG_PX := 80.0      # a cell of the map's block backdrop, in _pv_world
 const MAP_BG_GAP := 2        # empty cells kept around every level
 const MAP_BG_CALM := 5       # no pistons, belts or teleports this close to a level
 var map_bg := true           # the B toggle: generated blocks behind the menu and the maps
-var _map_bg_board: Board
-var _map_bg_state: LevelState
+const MAP_BG_CHUNK := Vector2i(16, 10)   # cells per backdrop chunk
+var _map_bg_chunks: Array[Board] = []    # the backdrop, in chunks: only the ones on screen run
 var _map_bg_tick := 0.0
+var _map_bg_press := 0.0
+var bg_on_keys := false      # setting: the map's blocks press E with your WASD / E presses, not every 2 s
+var _map_bg_key := false     # a key was pressed: press the blocks this frame
 
 
 ## A map's backdrop: one big board behind its levels, scattered with the
 ## blocks that map introduces (see _map_bg_cells), kept clear of every
-## level. It presses E whenever you press WASD or E.
+## level. It presses E every MENU_PRESS seconds, or with your key presses
+## ("Blocks on keys" in Settings). It's cut into
+## chunks, each its own small board, and only those on screen are run and drawn.
 func _build_map_bg() -> void:
-	if is_instance_valid(_map_bg_board):
-		_map_bg_board.queue_free()
-	_map_bg_board = null
-	_map_bg_state = null
+	for c in _map_bg_chunks:
+		if is_instance_valid(c):
+			c.queue_free()
+	_map_bg_chunks.clear()
 	if not map_bg or not is_instance_valid(_pv_world):
 		return
 	var cells := _map_bg_cells()
@@ -487,18 +493,30 @@ func _build_map_bg() -> void:
 				continue
 			for k in 4:
 				lvl[LevelData.LAYERS[k]][y][x] = c[k]
-	_map_bg_state = LevelState.from_level(lvl, false)
-	_map_bg_state.auto_settle = false
-	_map_bg_board = Board.new()
-	_map_bg_board.show_grid = false
-	_pv_world.add_child(_map_bg_board)
-	_pv_world.move_child(_map_bg_board, 0)   # under the levels
-	_map_bg_board.set_state(_map_bg_state, true)
 	var sc := MAP_BG_PX / Board.CELL
-	_map_bg_board.scale = Vector2(sc, sc)
-	_map_bg_board.position = span.position
-	_map_bg_board.modulate = Color(1, 1, 1, 0.55)
+	for cy in range(0, h, MAP_BG_CHUNK.y):
+		for cx in range(0, w, MAP_BG_CHUNK.x):
+			var part := LevelData.cropped(lvl, cx, cy, mini(MAP_BG_CHUNK.x, w - cx), mini(MAP_BG_CHUNK.y, h - cy))
+			part["origin"] = [0, 0]
+			if LevelData.content_rect(part).is_empty() and LevelData.players_of(part).is_empty():
+				continue   # nothing in it
+			var st := LevelState.from_level(part, false)
+			st.auto_settle = false
+			var b := Board.new()
+			b.show_grid = false
+			b.glass = false
+			b.outline = false
+			_pv_world.add_child(b)
+			_pv_world.move_child(b, 0)   # under the levels
+			b.set_state(st, true)
+			b.scale = Vector2(sc, sc)
+			b.position = span.position + Vector2(cx, cy) * MAP_BG_PX
+			b.modulate = Color(1, 1, 1, 0.55)
+			b.visible = false
+			b.set_process(false)
+			_map_bg_chunks.append(b)
 	_map_bg_tick = 0.0
+	_map_bg_press = 0.0
 
 
 ## The cells for map map_index's backdrop: only what that map introduces
@@ -567,21 +585,51 @@ func _level_cells(files: Array) -> Array:
 	return out
 
 
-func _map_bg_press() -> void:
-	if _map_bg_state == null or not is_instance_valid(_map_bg_board):
-		return
-	_map_bg_state.interact()
-	_map_bg_board.on_state_changed(true)
-
-
 func _map_bg_process(delta: float) -> void:
-	if screen != Screen.MAP or _map_bg_state == null or not is_instance_valid(_map_bg_board):
+	if _map_bg_chunks.is_empty():
 		return
+	var on_map := screen == Screen.MAP and is_instance_valid(_pv_world)
+	# what of _pv_world is on screen (and a chunk around it)
+	var view := Rect2()
+	if on_map:
+		var inv := _pv_world.get_global_transform().affine_inverse()
+		view = inv * get_viewport_rect()
+		view = view.grow(MAP_BG_PX * 4.0)
+	var chunk_px := Vector2(MAP_BG_CHUNK) * MAP_BG_PX
+	var live: Array[Board] = []
+	for b in _map_bg_chunks:
+		if not is_instance_valid(b):
+			continue
+		var on := on_map and view.intersects(Rect2(b.position, chunk_px))
+		if b.visible != on:
+			b.visible = on
+			b.set_process(on)
+		if on:
+			live.append(b)
+	if live.is_empty():
+		_map_bg_key = false
+		return
+	var press := false
+	if bg_on_keys:
+		press = _map_bg_key
+	else:
+		_map_bg_press += delta
+		press = _map_bg_press >= MENU_PRESS
+		if press:
+			_map_bg_press -= MENU_PRESS
+	_map_bg_key = false
 	_map_bg_tick += delta
+	var ticks := 0
 	while _map_bg_tick >= PISTON_TICK:
 		_map_bg_tick -= PISTON_TICK
-		if _map_bg_state.step_round():
-			_map_bg_board.on_state_changed(false)
+		ticks += 1
+	for b in live:
+		if press:
+			b.state.interact()
+			b.on_state_changed(true)
+		for t in mini(ticks, 2):
+			if b.state.step_round():
+				b.on_state_changed(false)
 
 
 func _check_win() -> void:
@@ -1033,6 +1081,7 @@ func _build_main_menu() -> void:
 var _volume_slider: HSlider
 var _fullscreen_check: CheckButton
 var _hide_previews_check: CheckButton
+var _bg_keys_check: CheckButton
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -1111,6 +1160,19 @@ func _build_settings() -> void:
 		hide_previews = on
 		_save_game_settings())
 	hrow.add_child(_hide_previews_check)
+	var krow := HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 16)
+	box.add_child(krow)
+	var kl := _text("Blocks on keys", 18, UITheme.MUTED)
+	kl.custom_minimum_size.x = 150
+	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	krow.add_child(kl)
+	_bg_keys_check = CheckButton.new()
+	_bg_keys_check.tooltip_text = "On: the map's blocks press E with your key presses. Off: every 2 seconds"
+	_bg_keys_check.toggled.connect(func(on: bool):
+		bg_on_keys = on
+		_save_game_settings())
+	krow.add_child(_bg_keys_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1150,6 +1212,8 @@ func _load_game_settings() -> void:
 	_apply_map_blur(true, false)
 	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
 	_hide_previews_check.set_pressed_no_signal(hide_previews)
+	bg_on_keys = bool(cfg.get_value("game", "bg_on_keys", false))
+	_bg_keys_check.set_pressed_no_signal(bg_on_keys)
 	map_bg = bool(cfg.get_value("game", "map_bg", true))
 	_apply_volume(v)
 	if full:
@@ -1192,6 +1256,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "volume", _volume_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "hide_previews", hide_previews)
+	cfg.set_value("game", "bg_on_keys", bg_on_keys)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2362,8 +2427,8 @@ func _preview_key(k: InputEventKey) -> void:
 		_preview_open(false)
 		return
 	var d := _dir_of(k)
-	if not k.echo and (d != Vector2i.ZERO or k.keycode == KEY_E):
-		_map_bg_press()
+	if bg_on_keys and not k.echo and (d != Vector2i.ZERO or k.keycode == KEY_E):
+		_map_bg_key = true   # the blocks press E too (see _map_bg_process)
 	if d != Vector2i.ZERO:
 		_preview_step(d)
 		return
