@@ -10,7 +10,7 @@ uniform float band = 0.34;     // how far in from each edge it fades out, in scr
 uniform float strength = 1.0;  // 0..1, for fading it in and out
 uniform vec4 keep = vec4(0.0); // a rect (x0, y0, x1, y1 in screen UV) left sharp: the stats
 uniform vec4 tint = vec4(0.0); // the top left glow: colour (rgb) and its peak opacity (a)
-uniform float glow_reach = 0.95; // how far the glow spreads from the top left corner, in screen heights
+uniform float glow_reach = 1.6;  // how far the glow spreads from the top left corner, in screen heights
 
 // Value noise and a few octaves of it: the mist the glow drifts through.
 float hash(vec2 p) {

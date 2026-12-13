@@ -249,8 +249,6 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.add_to_group("level_board")
-	board.box = true    # its block shows only while zooming in and out
-	board.box_a = 0.0
 	_apply_grid(board)
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	_stat("attempts")   # every start from the beginning (restarts too)
@@ -2221,9 +2219,6 @@ func _fade_other_previews(delta: float) -> void:
 		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
-		# only the level you're on stands on its block (it fades as you travel)
-		if it is Board:
-			(it as Board).box_a = move_toward((it as Board).box_a, 1.0 if i == _pv_node else 0.0, delta * 4.0)
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
 		return
@@ -2298,7 +2293,6 @@ func _preview_build() -> void:
 			_pv_world.add_child(b)
 			b.fit_level(Rect2(c - cell * 0.5, cell), 1.0)
 			_pv_items[i] = b
-			b.box_a = 1.0 if i == _pv_node else 0.0
 			var key := "%s/%s" % [m["id"], n["id"]]
 			b.collected = completed.has(key)
 			var lb := LevelBar.new()
@@ -2550,7 +2544,6 @@ func _preview_board(i: int) -> Board:
 	b.add_to_group("level_board")
 	_apply_grid(b)
 	b.set_state(s, true)
-	b.box = true   # a card on its grey block
 	return b
 
 
@@ -2760,8 +2753,6 @@ func _zoom_into_level(node: Dictionary) -> void:
 	_pv_zooming = pvb
 	var to_pos := board.position
 	var to_sc := board.scale.x
-	board.box_a = 1.0   # the preview's block fades as it zooms in
-	create_tween().tween_property(board, "box_a", 0.0, LEVEL_ZOOM).set_ease(Tween.EASE_IN)
 	var from_pos := w.position + w.scale.x * pvb.position
 	var from_sc := w.scale.x * pvb.scale.x
 	var b := board
@@ -2804,8 +2795,6 @@ func _zoom_out_of_level() -> void:
 	var w := _pv_world
 	var pvb := _pv_board
 	pvb.self_modulate.a = 0.0   # the old board stands in for its tiles until it lands (its bar shows)
-	pvb.box_a = 0.0             # and for its block, fading in as it shrinks back
-	create_tween().tween_property(old, "box_a", 1.0, LEVEL_ZOOM).set_ease(Tween.EASE_OUT)
 	_pv_zooming = pvb
 	var to_pos := w.position + w.scale.x * pvb.position
 	var to_sc := w.scale.x * pvb.scale.x
@@ -2847,7 +2836,6 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 		if is_instance_valid(old):
 			old.queue_free()
 		pvb.self_modulate.a = 1.0
-		pvb.box_a = 1.0
 		return
 	var delay := {}
 	for i in moved:
@@ -2872,7 +2860,6 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 			for i in moved:
 				pvb.cell_scale[i] = 0.0
 			pvb.self_modulate.a = 1.0
-			pvb.box_a = 1.0
 			pvb.queue_redraw()
 		Sfx.play("63-pop"))
 	tw.tween_method(func(t: float):
@@ -2925,8 +2912,8 @@ func _open_in_editor(i: int) -> void:
 	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
 
 
-const CORNER_GLOW := Color("d4fcd2")   # a solved level's glow: very light, rich green
-const CORNER_GLOW_A := 0.18            # its opacity right in the corner
+const CORNER_GLOW := Color("4fe03a")   # a solved level's glow: vibrant leaf green
+const CORNER_GLOW_A := 0.32            # its opacity right in the corner
 var _corner_glow := 0.0
 
 

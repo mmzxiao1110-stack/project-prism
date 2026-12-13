@@ -146,21 +146,6 @@ var show_grid := true
 var glass := true
 var outline := true   # the faint edge line drawn when there is no grid or glass
 var _glass_rect: ColorRect
-## The map's level cards stand on a grey block: its two sides show to the
-## bottom right, like a little tower under the level. `box_a` fades it (a level
-## you're playing has none; it fades as you zoom in and out).
-var box := false:
-	set(v):
-		box = v
-		_update_box()
-var box_a := 1.0:
-	set(v):
-		box_a = v
-		if _box:
-			_box.redraw()
-const BOX_OFF := Vector2(110, 110)            # the shadow's displacement, in the board's units
-const BOX_COL := Color(0, 0, 0, 0.85)        # the shadow grid: near black
-var _box: Node2D
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
 var hover_tex: Texture2D = null      # brush preview drawn on the hovered cell
@@ -402,7 +387,6 @@ func _process(delta: float) -> void:
 	else:
 		_dead_t = -1.0
 	_update_glass()
-	_update_box()
 	queue_redraw()
 
 
@@ -1088,56 +1072,3 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 					img.set_pixel(x, y, Color(1, 1, 1, 1))
 		_white_cache[tex] = ImageTexture.create_from_image(img)
 	return _white_cache[tex]
-
-
-func _update_box() -> void:
-	var on := box and state != null and not state.infinite
-	if on and _box == null:
-		_box = BoxSides.new()
-		_box.show_behind_parent = true
-		add_child(_box)
-		move_child(_box, 0)
-	if _box:
-		_box.visible = on and box_a > 0.01
-
-
-## The shadow: the board's own grid, displaced down and to the right, near
-## black. It's masked to outside the card (the card's tiles are see-through,
-## and the shadow showing through them doubles the grid lines).
-class BoxSides extends Node2D:
-	var _shade: Node2D
-
-	func _ready() -> void:
-		clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-		_shade = Shade.new()
-		add_child(_shade)
-
-	func redraw() -> void:
-		queue_redraw()
-		if _shade:
-			_shade.queue_redraw()
-
-	## The mask: the shadow's area less the card's.
-	func _draw() -> void:
-		var b := get_parent() as Board
-		if b == null or b.state == null:
-			return
-		var r := Rect2(Vector2(b.state.origin) * Board.CELL, b.pixel_size())
-		var sh := Rect2(r.position + Board.BOX_OFF, r.size)
-		for part in Geometry2D.clip_polygons(_quad(sh), _quad(r)):
-			if not Geometry2D.is_polygon_clockwise(part):
-				draw_colored_polygon(part, Color.WHITE)
-
-	func _quad(q: Rect2) -> PackedVector2Array:
-		return PackedVector2Array([q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)])
-
-
-class Shade extends Node2D:
-	func _draw() -> void:
-		var b := get_parent().get_parent() as Board
-		if b == null or b.state == null:
-			return
-		var col := Color(Board.BOX_COL, Board.BOX_COL.a * b.box_a)
-		for y in b.state.height:
-			for x in b.state.width:
-				draw_texture(Board.TEX_GRID, b._cell_px(Vector2i(x, y)) + Board.BOX_OFF, col)
