@@ -56,6 +56,11 @@ func _draw() -> void:
 	# drawn from the bar's middle at stats_scale
 	draw_set_transform(Vector2(width * 0.5, y), 0.0, Vector2(stats_scale, stats_scale))
 	var x0 := -COL_W * items.size() * 0.5
+	# centre the row by what's actually drawn (the first and last columns'
+	# words are different widths), not just by the columns
+	var wl := _width(items[0])
+	var wr := _width(items[-1])
+	x0 -= ((x0 + COL_W * 0.5 - wl * 0.5) + (x0 + COL_W * (items.size() - 0.5) + wr * 0.5)) * 0.5
 	for i in items.size():
 		var cx := x0 + COL_W * (i + 0.5)
 		_text(str(items[i][0]), Vector2(cx, 76.0), 48, Color(1, 1, 1, stats_a))
@@ -75,6 +80,13 @@ func stats_rect() -> Rect2:
 func _gap() -> float:
 	var b := get_parent() as Board
 	return GAP
+
+
+## How wide a stat's column is drawn: its number or its label, the wider.
+func _width(item: Array) -> float:
+	var a := _font.get_string_size(str(item[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
+	var b := _font.get_string_size(str(item[1]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	return maxf(a, b)
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:
