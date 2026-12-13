@@ -9,6 +9,7 @@ uniform float reach = 36.0;    // blur radius in screen pixels, right in a corne
 uniform float band = 0.34;     // how far in from each edge it fades out, in screen heights
 uniform float strength = 1.0;  // 0..1, for fading it in and out
 uniform vec4 keep = vec4(0.0); // a rect (x0, y0, x1, y1 in screen UV) left sharp: the stats
+uniform vec4 tint = vec4(0.0); // a colour (rgb) the edges glow with, and how much (a): the level's status
 
 void fragment() {
 	// distance to the nearest edge, in screen heights (the same band on every side)
@@ -34,5 +35,5 @@ void fragment() {
 		sum += texture(screen_tex, clamp(SCREEN_UV + off, vec2(0.0), vec2(1.0))).rgb;
 		n += 1.0;
 	}
-	COLOR = vec4(sum / n, m);
+	COLOR = vec4(sum / n + tint.rgb * tint.a * m, m);
 }
