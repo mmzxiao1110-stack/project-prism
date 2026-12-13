@@ -6,7 +6,7 @@ extends Node
 ## random order, before any plays again, and a new bag never opens with the
 ## song that just ended.
 ##
-## Each plays at half speed, pitched an octave down, in a big reverb.
+## Each plays 1.5 times slower (and so a little lower), in a big reverb.
 ##
 ## Everything fades: a new song fades in slowly, the old one fades out under
 ## it, a song fades out over its last seconds, and the very first song of a
@@ -23,8 +23,8 @@ const FADE_IN := 3.0        # seconds: a new song coming in
 const FIRST_FADE_IN := 5.0  # the session's first song, up from silence
 const FADE_OUT := 2.0       # the old song, when you enter or leave a level
 const END_FADE := 4.0       # a song fades out over its last 4 s (of the song) as the next comes in
-## Every song plays at half speed, an octave down, in a big reverb.
-const PITCH := 0.5
+## Every song plays 1.5 times slower (and so a little lower), in a big reverb.
+const PITCH := 1.0 / 1.5
 const BUS := "Music"
 
 static var _node: Music

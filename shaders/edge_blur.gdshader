@@ -59,7 +59,7 @@ void fragment() {
 		float light = max(0.0, exp(-max(inside, 0.0) / glow_fall) - 0.03) / 0.97;   // reaches 0 inside
 		vec2 mp = p * 2.6;
 		float mist = fbm(mp + vec2(TIME * 0.035, -TIME * 0.02)) * 0.7 + fbm(mp * 1.7 - vec2(TIME * 0.025, TIME * 0.03)) * 0.6;
-		ga = tint.a * light * (0.45 + mist) * strength;
+		ga = tint.a * light * clamp(0.45 + 0.55 * mist, 0.0, 1.0) * strength;   // never above tint.a
 	}
 	if (m < 0.01 && ga < 0.01) {
 		discard;
@@ -77,9 +77,9 @@ void fragment() {
 	}
 	vec3 sharp = texture(screen_tex, SCREEN_UV).rgb;
 	vec3 base = mix(sharp, sum / n, m);
-	vec3 lit = 1.0 - (1.0 - base) * (1.0 - tint.rgb * ga);   // screen: light added, never past white
+	vec3 lit = mix(base, tint.rgb, ga);   // the light, at most tint.a opaque
 	// drawn over the screen with an opacity that goes to 0 where the effect
 	// ends, so there's no seam
-	float A = clamp(max(m, ga * 2.0), 0.001, 1.0);
+	float A = clamp(max(m, ga), 0.001, 1.0);
 	COLOR = vec4(clamp((lit - sharp * (1.0 - A)) / A, 0.0, 1.0), A);
 }
