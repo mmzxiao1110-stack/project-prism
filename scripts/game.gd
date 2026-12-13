@@ -305,6 +305,7 @@ func _show_title_text(text: String, sub: String) -> void:
 func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
+	_update_status_bar(delta)
 	_menu_process(delta)
 	_map_bg_process(delta)
 	_fade_sky(delta)
@@ -2142,7 +2143,7 @@ func _preview_ui_refresh() -> void:
 	_pv_ui.visible = on_map and previewing
 	_pv_button.visible = on_map and map_editing
 	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
-	_sky_button.visible = not WaveTransition.busy   # on every screen: the menu, maps and levels
+	_sky_button.visible = false   # no button now (B still toggles the blocks); it stays as a place marker for the counter and arrows
 	_sky_button.text = "Blocks: On  [B]" if map_bg else "Blocks: Off  [B]"
 	if _blur_tween == null or not _blur_tween.is_running():
 		_set_blur(1.0 if screen == Screen.MAP and previewing and overworld != null else 0.0)
@@ -2181,11 +2182,11 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
-## The prism counter stands just over the Background button.
+## The prism counter stands where the Blocks button was.
 func _place_counter() -> void:
 	if _minimap == null or not _pv_ui.visible:
 		return
-	_minimap.counter_at = Vector2(0.0, _sky_button.get_global_rect().position.y - 28.0)
+	_minimap.counter_at = Vector2(0.0, _sky_button.get_global_rect().end.y)   # down where the Blocks button was
 
 
 ## Keeps the map's edge blur off the stats under the level you're on (it
@@ -2219,12 +2220,11 @@ func _fade_other_previews(delta: float) -> void:
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
 		it.visible = it.modulate.a > 0.001
-	_tint_edges(delta)
 	if _pv_arrows == null:
 		return
 	# only on the map: in a level the map (overworld) is gone, though its
 	# previews can linger a moment
-	var on := hide_previews and screen == Screen.MAP and is_instance_valid(overworld) \
+	var on := screen == Screen.MAP and is_instance_valid(overworld) \
 		and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
 	_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * 4.0)
 	if not on:
@@ -2239,42 +2239,31 @@ func _fade_other_previews(delta: float) -> void:
 	_pv_arrows.top_y = _minimap.row_y                                  # level with the title
 	_pv_arrows.bottom_y = _sky_button.get_global_rect().get_center().y  # and with the Background button
 	var dirs := {}
+	var at := {}
 	var here := overworld.slot_of(_pv_node)
 	for j in overworld.linked(_pv_node):
 		var dv := overworld.slot_of(j) - here
 		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
 		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
+		# with the neighbours showing, left and right arrows sit in the gap
+		# between this level and that one
+		if not hide_previews and d.y == 0 and _pv_items.has(j) and is_instance_valid(_pv_items[j]):
+			var nr := _pv_global_rect(_pv_items[j])
+			var r := _pv_arrows.level_rect
+			var x := (r.end.x + nr.position.x) * 0.5 if d.x > 0 else (r.position.x + nr.end.x) * 0.5
+			at[d] = Vector2(x, r.get_center().y)
 	_pv_arrows.dirs = dirs
+	_pv_arrows.at = at
 
 
-const EDGE_TINT := 0.1                 # how strongly the edge blur glows with the level's status
-const HARD_COL := Color("ff8f9a")       # a hard level's (unsolved) edge glow
-const SOLVED_GLOW := Color("d4fcd2")    # a solved level's: very light, rich green
-var _edge_tint := Color(0, 0, 0, 0)
-
-
-## The edge blur takes on the colour of the level you're on: green once
-## solved, red for a hard level not yet solved, nothing otherwise. Fades as
-## you travel.
-func _tint_edges(delta: float) -> void:
-	if _pv_blur == null:
-		return
-	var want := Color(_edge_tint, 0.0)
-	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
-		var m: Dictionary = maps[map_index]
-		var n: Dictionary = m["nodes"][_pv_node]
-		if completed.has("%s/%s" % [m["id"], n["id"]]):
-			want = Color(SOLVED_GLOW, EDGE_TINT)
-		elif str(n.get("kind", "")) == "hard":
-			want = Color(HARD_COL, EDGE_TINT)
-	var k := 1.0 - exp(-delta * 5.0)
-	if _edge_tint.a < 0.01:
-		_edge_tint = Color(want, _edge_tint.a)   # from nothing: straight to the new colour
-	if want.a < 0.01:
-		_edge_tint.a = lerpf(_edge_tint.a, 0.0, k)
-	else:
-		_edge_tint = _edge_tint.lerp(want, k)
-	(_pv_blur.material as ShaderMaterial).set_shader_parameter("tint", Vector4(_edge_tint.r, _edge_tint.g, _edge_tint.b, _edge_tint.a))
+## A preview's rect on screen.
+func _pv_global_rect(it) -> Rect2:
+	if it is Board and (it as Board).state != null:
+		var b: Board = it
+		return b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
+	if it is Control:
+		return (it as Control).get_global_rect()
+	return Rect2((it as Node2D).global_position, Vector2.ZERO)
 
 
 func _set_blur_mix(v: float) -> void:
@@ -2940,3 +2929,115 @@ func _open_in_editor(i: int) -> void:
 	Campaign.save_map(m)
 	Campaign.edit_return = {"map": map_index, "node": str(n["id"]), "path": path, "preview": previewing}
 	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
+
+
+# ---------------------------------------------------------- status bar
+## Line corners in the map screen's top left and bottom right: green once the
+## level you're on is solved, grey while it isn't, tapering off along the
+## edges. Their colour follows you as you travel.
+var _status_bar: StatusBar
+const UNFINISHED_COL := Color("8c8c99")   # the corners on a level not yet finished: grey
+var _status_col := Color(UNFINISHED_COL, 0.0)
+
+
+func _update_status_bar(delta: float) -> void:
+	if _pv_ui == null:
+		return
+	if _status_bar == null:
+		_status_bar = StatusBar.new()
+		_pv_ui.add_child(_status_bar)
+	var want := Color(_status_col, 0.0)
+	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
+		var m: Dictionary = maps[map_index]
+		var n: Dictionary = m["nodes"][_pv_node]
+		want = LevelBar.SOLVED if completed.has("%s/%s" % [m["id"], n["id"]]) else UNFINISHED_COL
+	var k := 1.0 - exp(-delta * 6.0)
+	_status_col = _status_col.lerp(want, k)
+	# the small corners on the level you're on: where its board is on screen
+	var cur = _pv_items.get(_pv_node)
+	var on := is_instance_valid(cur) and cur is Board and (cur as Board).state != null \
+		and not is_instance_valid(_pv_zooming) and _pv_ui.visible
+	var rect := _status_bar.board_rect
+	if on:
+		var bd: Board = cur
+		var to_ui := _status_bar.get_global_transform_with_canvas().affine_inverse() * bd.get_global_transform_with_canvas()
+		rect = to_ui * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
+	var ba := move_toward(_status_bar.board_a, (cur as CanvasItem).modulate.a if on else 0.0, delta * 5.0)
+	if not _status_col.is_equal_approx(_status_bar.col) or rect != _status_bar.board_rect or ba != _status_bar.board_a:
+		_status_bar.col = _status_col
+		_status_bar.board_rect = rect
+		_status_bar.board_a = ba
+		_status_bar.queue_redraw()
+
+
+class StatusBar extends Control:
+	## Every corner is pixel art: art pixels PX screen pixels across, rounded
+	## to whole pixels of the real window (so every one is the same size) and
+	## snapped to them. Each arm is thickest at the corner and steps down a
+	## pixel at a time, ending in dots.
+	const PX := 3.0
+	const INSET := 24.0      # the screen corners' distance in from the edges
+	const BIG_THICK := 3     # the screen corners: pixels thick at the corner
+	const BIG_X := 560.0     # how far they run along the top or bottom edge
+	const BIG_Y := 340.0     # and down or up the side
+	const SMALL_THICK := 2   # the board's corners
+	const SMALL_LEN := 44    # pixels along each side
+	const GAP := 3           # pixels between the board and its corners
+	var col := Color(0, 0, 0, 0)
+	## The level you're on, on screen (this control's space), and how much its
+	## corners show.
+	var board_rect := Rect2()
+	var board_a := 0.0
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		if col.a <= 0.002:
+			return
+		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+		var sc := ft.get_scale().x
+		var p := maxf(1.0, roundf(PX * sc)) / sc    # one art pixel, in this control's space
+		var c := Color(col, col.a * 0.95)
+		# the screen's top left and bottom right
+		var tl := _snap(ft, Vector2(INSET, INSET))
+		var br := _snap(ft, size - Vector2(INSET, INSET))
+		_corner(tl, 1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+		_corner(br, -1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+		# the board's
+		if board_a > 0.002 and board_rect.size.x > 0.0:
+			var bc := Color(col, col.a * board_a)
+			var off := Vector2(p, p) * (GAP + SMALL_THICK)
+			_corner(_snap(ft, board_rect.position - off), 1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
+			_corner(_snap(ft, board_rect.end + off), -1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
+
+	## A point moved onto the real window's pixel grid.
+	func _snap(ft: Transform2D, at: Vector2) -> Vector2:
+		return ft.affine_inverse() * (ft * at).round()
+
+	## A corner from its outer point: `d` 1 runs right and down (a top left
+	## corner), -1 left and up (a bottom right one). nx and ny pixels long.
+	func _corner(at: Vector2, d: float, nx: int, ny: int, thick: int, p: float, c: Color) -> void:
+		for i in nx:
+			var t := _thick(i, nx, thick)
+			if t > 0:
+				_block(at, d, Vector2(i, 0), Vector2(1, t), p, c)
+		for i in range(thick, ny):   # (the first rows are the other arm's)
+			var t := _thick(i, ny, thick)
+			if t > 0:
+				_block(at, d, Vector2(0, i), Vector2(t, 1), p, c)
+
+	## A block of w by h pixels, `at` pixels in from the corner.
+	func _block(corner: Vector2, d: float, at: Vector2, wh: Vector2, p: float, c: Color) -> void:
+		var r := Rect2(corner + at * p * d, wh * p * d).abs()
+		draw_rect(r, c)
+
+	## An arm's thickness i pixels along: full at the corner, a pixel less at
+	## a time, then a dashed end.
+	func _thick(i: int, n: int, thick: int) -> int:
+		var f := 1.0 - float(i) / n
+		if f < maxf(0.12, 10.0 / n):   # the last stretch (at least ten pixels): dashed
+			return 1 if (n - 1 - i) % 4 < 2 else 0   # dashes two pixels long, two apart
+		return clampi(ceili(thick * pow(f, 0.8) - 0.001), 1, thick)

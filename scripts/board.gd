@@ -390,7 +390,41 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## The grid's own layer, under the board, filtered smoothly (with mipmaps): at
+## the map's small scales, nearest filtering made its pixel lines uneven, some
+## one screen pixel wide and some two.
+var _grid_layer: Node2D
+var _grid_key := ""
+
+
+func _update_grid() -> void:
+	var on := show_grid and not state.infinite
+	if on and _grid_layer == null:
+		_grid_layer = GridLayer.new()
+		_grid_layer.show_behind_parent = true
+		_grid_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(_grid_layer)
+		move_child(_grid_layer, 0)
+	if _grid_layer:
+		_grid_layer.visible = on
+		var key := "%s %s %d %d" % [state.origin.x, state.origin.y, state.width, state.height]
+		if on and key != _grid_key:
+			_grid_key = key
+			_grid_layer.queue_redraw()
+
+
+class GridLayer extends Node2D:
+	func _draw() -> void:
+		var b := get_parent() as Board
+		if b == null or b.state == null:
+			return
+		for y in b.state.height:
+			for x in b.state.width:
+				draw_texture(Board.TEX_GRID, b._cell_px(Vector2i(x, y)))
+
+
 func _update_glass() -> void:
+	_update_grid()
 	var on := glass and not show_grid and not state.infinite  # the grid replaces the glass
 	if on and _glass_rect == null:
 		_glass_rect = ColorRect.new()
@@ -412,10 +446,7 @@ func _draw() -> void:
 		return
 	if show_grid and state.infinite:
 		_draw_infinite_grid()
-	elif show_grid:
-		for y in state.height:
-			for x in state.width:
-				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
+	# (a finite grid is drawn by _grid_layer, smoothly filtered)
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
