@@ -2951,85 +2951,73 @@ func _update_status_bar(delta: float) -> void:
 
 
 class StatusBar extends Control:
-	const INSET := 24.0     # the corners' distance in from the screen's edges (1920 wide screen pixels)
-	const THICK := 10.0     # how thick right at the corner
-	const ARM_X := 560.0    # how far each corner runs along the top or bottom edge
-	const ARM_Y := 340.0    # and down or up the side
-	const STEPS := 64
+	## Every corner is pixel art: art pixels PX screen pixels across, rounded
+	## to whole pixels of the real window (so every one is the same size) and
+	## snapped to them. Each arm is thickest at the corner and steps down a
+	## pixel at a time, ending in dots.
+	const PX := 3.0
+	const INSET := 24.0      # the screen corners' distance in from the edges
+	const BIG_THICK := 3     # the screen corners: pixels thick at the corner
+	const BIG_X := 560.0     # how far they run along the top or bottom edge
+	const BIG_Y := 340.0     # and down or up the side
+	const SMALL_THICK := 2   # the board's corners
+	const SMALL_LEN := 44    # pixels along each side
+	const GAP := 3           # pixels between the board and its corners
 	var col := Color(0, 0, 0, 0)
 	## The level you're on, on screen (this control's space), and how much its
-	## small corners show.
+	## corners show.
 	var board_rect := Rect2()
 	var board_a := 0.0
-	## The small corners: art pixels this many screen pixels across (rounded to
-	## whole pixels of the real window, so every one is the same size), a gap
-	## of GAP of them off the board, and each arm's thickness pixel by pixel:
-	## two thick, then one, then a few dots.
-	const PX := 3.0
-	const GAP := 3
-	const ARM := [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1]
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 
-	## Line corners in the top left and bottom right, thickest in the corner
-	## and tapering off to points along each edge.
 	func _draw() -> void:
 		if col.a <= 0.002:
 			return
-		var c := Color(col, col.a * 0.95)
-		var tl := Vector2(INSET, INSET)
-		var br := size - Vector2(INSET, INSET)
-		_arm(tl, Vector2.RIGHT, ARM_X, c)
-		_arm(tl, Vector2.DOWN, ARM_Y, c)
-		_arm(br, Vector2.LEFT, ARM_X, c)
-		_arm(br, Vector2.UP, ARM_Y, c)
-		if board_a > 0.002 and board_rect.size.x > 0.0:
-			_pixel_corners(Color(col, col.a * board_a))
-
-	## Pixel corners round the board, top left and bottom right, snapped to the
-	## real window's pixels.
-	func _pixel_corners(c: Color) -> void:
 		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
-		var s := ft.get_scale().x
-		var real := maxf(1.0, roundf(PX * s))       # one art pixel, in real pixels
-		var p := real / s                           # and in this control's space
-		var inv := ft.affine_inverse()
-		var tl := inv * (ft * (board_rect.position - Vector2(p, p) * (GAP + 2))).round()
-		var br := inv * (ft * (board_rect.end + Vector2(p, p) * (GAP + 2))).round()
-		for i in ARM.size():
-			for j in int(ARM[i]):
-				_px(tl, Vector2.RIGHT * i + Vector2.DOWN * j, p, c)
-				_px(tl, Vector2.DOWN * i + Vector2.RIGHT * j, p, c)
-				_px(br, Vector2.LEFT * i + Vector2.UP * j, p, c, true)
-				_px(br, Vector2.UP * i + Vector2.LEFT * j, p, c, true)
+		var sc := ft.get_scale().x
+		var p := maxf(1.0, roundf(PX * sc)) / sc    # one art pixel, in this control's space
+		var c := Color(col, col.a * 0.95)
+		# the screen's top left and bottom right
+		var tl := _snap(ft, Vector2(INSET, INSET))
+		var br := _snap(ft, size - Vector2(INSET, INSET))
+		_corner(tl, 1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+		_corner(br, -1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+		# the board's
+		if board_a > 0.002 and board_rect.size.x > 0.0:
+			var bc := Color(col, col.a * board_a)
+			var off := Vector2(p, p) * (GAP + SMALL_THICK)
+			_corner(_snap(ft, board_rect.position - off), 1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
+			_corner(_snap(ft, board_rect.end + off), -1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
 
-	## One art pixel, `at` art pixels from a corner (from the bottom right
-	## one, counted up and left).
-	func _px(corner: Vector2, at: Vector2, p: float, c: Color, back := false) -> void:
-		var pos := corner + at * p
-		if back:
-			pos -= Vector2(p, p)
-		draw_rect(Rect2(pos, Vector2(p, p)), c)
+	## A point moved onto the real window's pixel grid.
+	func _snap(ft: Transform2D, at: Vector2) -> Vector2:
+		return ft.affine_inverse() * (ft * at).round()
 
-	## One arm from the corner: a shape tapering from THICK to a point, its
-	## start pushed back half a thickness so the two arms meet in a square.
-	func _arm(from: Vector2, dir: Vector2, length: float, c: Color) -> void:
-		var side := Vector2(-dir.y, dir.x)
-		var start := from - dir * THICK * 0.5
-		var total := length + THICK * 0.5
-		var a := PackedVector2Array()
-		var b := PackedVector2Array()
-		for k in STEPS + 1:
-			var t := float(k) / STEPS
-			var h := THICK * 0.5 * pow(1.0 - t, 0.8)
-			var p := start + dir * total * t
-			a.append(p + side * h)
-			b.append(p - side * h)
-		b.reverse()
-		var poly := a + b
-		draw_colored_polygon(poly, c)
-		poly.append(poly[0])
-		draw_polyline(poly, c, 1.0, true)
+	## A corner from its outer point: `d` 1 runs right and down (a top left
+	## corner), -1 left and up (a bottom right one). nx and ny pixels long.
+	func _corner(at: Vector2, d: float, nx: int, ny: int, thick: int, p: float, c: Color) -> void:
+		for i in nx:
+			var t := _thick(i, nx, thick)
+			if t > 0:
+				_block(at, d, Vector2(i, 0), Vector2(1, t), p, c)
+		for i in range(thick, ny):   # (the first rows are the other arm's)
+			var t := _thick(i, ny, thick)
+			if t > 0:
+				_block(at, d, Vector2(0, i), Vector2(t, 1), p, c)
+
+	## A block of w by h pixels, `at` pixels in from the corner.
+	func _block(corner: Vector2, d: float, at: Vector2, wh: Vector2, p: float, c: Color) -> void:
+		var r := Rect2(corner + at * p * d, wh * p * d).abs()
+		draw_rect(r, c)
+
+	## An arm's thickness i pixels along: full at the corner, a pixel less at
+	## a time, then a dotted end.
+	func _thick(i: int, n: int, thick: int) -> int:
+		var f := 1.0 - float(i) / n
+		if f < 0.12:
+			return 1 if i % 2 == 0 else 0
+		return clampi(ceili(thick * pow(f, 0.8) - 0.001), 1, thick)
