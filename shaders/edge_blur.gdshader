@@ -35,5 +35,5 @@ void fragment() {
 		sum += texture(screen_tex, clamp(SCREEN_UV + off, vec2(0.0), vec2(1.0))).rgb;
 		n += 1.0;
 	}
-	COLOR = vec4(sum / n + tint.rgb * tint.a * m, m);
+	COLOR = vec4(sum / n + tint.rgb * tint.a * m * m, m);
 }

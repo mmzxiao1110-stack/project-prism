@@ -2238,7 +2238,7 @@ func _fade_other_previews(delta: float) -> void:
 	_pv_arrows.dirs = dirs
 
 
-const EDGE_TINT := 0.22                 # how strongly the edge blur glows with the level's status
+const EDGE_TINT := 0.1                 # how strongly the edge blur glows with the level's status
 const HARD_COL := Color("e0707a")       # a hard level's (unsolved) edge glow
 var _edge_tint := Color(0, 0, 0, 0)
 
