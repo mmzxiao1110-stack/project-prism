@@ -5,8 +5,9 @@ extends Node
 ## pitch); in a level the same song plays at full speed (twice as fast), from
 ## the same point in it, so entering a level speeds the music up and leaving
 ## slows it back down without a seam. The two speeds are separate files
-## (<song>.ogg slow, <song>-fast.ogg fast) of exactly the same music, so the
-## switch is a short crossfade between them at matching positions.
+## (<song>.ogg slow, <song>-fast.ogg fast: the original recording, encoded
+## straight from its .wav, not sped back up), so the switch is a short
+## crossfade between them at matching positions.
 ##
 ## A new song fades in as the old one fades out. Songs loop. The files are
 ## loudness-matched (about -20 LUFS). It lives on the scene tree's root (like
