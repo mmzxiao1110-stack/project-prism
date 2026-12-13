@@ -305,6 +305,7 @@ func _show_title_text(text: String, sub: String) -> void:
 func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
+	_update_arrows(delta)
 	_update_status_bar(delta)
 	_menu_process(delta)
 	_map_bg_process(delta)
@@ -2105,7 +2106,7 @@ func _build_preview_ui() -> void:
 	_pv_ui.add_child(_pv_name)
 	_minimap = Minimap.new()
 	_pv_arrows = PreviewArrows.new()
-	_pv_ui.add_child(_pv_arrows)
+	fx.add_child(_pv_arrows)   # not in _pv_ui (which hides at once): it fades out on its own
 	_pv_ui.add_child(_minimap)
 	_pv_sub = subtitle_label.duplicate()
 	_pv_sub.modulate.a = 0.85
@@ -2222,11 +2223,17 @@ func _fade_other_previews(delta: float) -> void:
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
 		it.visible = it.modulate.a > 0.001
+
+
+## The map's arrows: they fade in and out (switching levels, zooming into or
+## out of one, coming from the menu), at their own pace whatever the previews do.
+func _update_arrows(delta: float) -> void:
 	if _pv_arrows == null:
 		return
-	# only on the map: in a level the map (overworld) is gone, though its
-	# previews can linger a moment
-	var on := screen == Screen.MAP and is_instance_valid(overworld) \
+	# only at rest on the map: not while zooming into or out of a level, nor in
+	# a transition; fading out, they stay where they were
+	var on := screen == Screen.MAP and is_instance_valid(overworld) and previewing \
+		and not WaveTransition.busy and not is_instance_valid(_pv_zooming) \
 		and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
 	# Switching levels, the arrows fade out with the level you left (moving
 	# with it), then fade back in round the one you've arrived at.
