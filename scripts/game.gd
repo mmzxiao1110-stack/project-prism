@@ -2143,7 +2143,7 @@ func _preview_ui_refresh() -> void:
 	_pv_ui.visible = on_map and previewing
 	_pv_button.visible = on_map and map_editing
 	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
-	_sky_button.visible = not WaveTransition.busy   # on every screen: the menu, maps and levels
+	_sky_button.visible = false   # no button now (B still toggles the blocks); it stays as a place marker for the counter and arrows
 	_sky_button.text = "Blocks: On  [B]" if map_bg else "Blocks: Off  [B]"
 	if _blur_tween == null or not _blur_tween.is_running():
 		_set_blur(1.0 if screen == Screen.MAP and previewing and overworld != null else 0.0)
@@ -2182,11 +2182,11 @@ func _lift_board(b: Board, k: float) -> void:
 			c.position.y = up
 
 
-## The prism counter stands just over the Background button.
+## The prism counter stands where the Blocks button was.
 func _place_counter() -> void:
 	if _minimap == null or not _pv_ui.visible:
 		return
-	_minimap.counter_at = Vector2(0.0, _sky_button.get_global_rect().position.y - 28.0)
+	_minimap.counter_at = Vector2(0.0, _sky_button.get_global_rect().end.y)   # down where the Blocks button was
 
 
 ## Keeps the map's edge blur off the stats under the level you're on (it

@@ -195,15 +195,15 @@ func _counter(at: Array) -> void:
 	for p in at:
 		lo = minf(lo, (p as Vector2).x)
 		hi = maxf(hi, (p as Vector2).x)
-	var icon := 64.0
+	var icon := 96.0
 	var cx := roundf((lo + hi) * 0.5)           # the column's middle: the map's
-	var top := roundf(counter_at.y - 40.0 - icon)
+	var top := roundf(counter_at.y - 60.0 - icon)
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(cx - icon * 0.5, top), Vector2(icon, icon)), false)
 	var num := "%d/%d" % [all.x, all.y]
-	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
-	var w_x := _font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-	var gap := 12.0
+	var w_num := _font.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
+	var w_x := _font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
+	var gap := 16.0
 	var x0 := roundf(cx - (w_x + gap + w_num) * 0.5)
-	var base := top + icon + 40.0
-	draw_string(_font, Vector2(x0, base), "x", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.7))
-	draw_string(_font, Vector2(x0 + w_x + gap, base), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(1, 1, 1))
+	var base := top + icon + 60.0
+	draw_string(_font, Vector2(x0, base), "x", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(1, 1, 1, 0.7))
+	draw_string(_font, Vector2(x0 + w_x + gap, base), num, HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Color(1, 1, 1))
