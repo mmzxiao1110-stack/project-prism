@@ -6,7 +6,7 @@
 			"kind": "start",
 			"slot": [
 				0,
-				7
+				4
 			]
 		},
 		{
@@ -18,53 +18,26 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a1.json",
-			"id": "a1",
+			"file": "res://levels/campaign/aquarium/p1.json",
+			"id": "p1",
 			"kind": "main",
 			"slot": [
 				1,
-				7
+				4
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a2.json",
-			"id": "a2",
+			"file": "res://levels/campaign/aquarium/p2.json",
+			"id": "p2",
 			"kind": "main",
 			"slot": [
 				2,
-				7
+				4
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a3.json",
-			"id": "a3",
-			"kind": "main",
-			"slot": [
-				3,
-				7
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a4.json",
-			"id": "a4",
-			"kind": "main",
-			"slot": [
-				3,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a5.json",
-			"id": "a5",
-			"kind": "main",
-			"slot": [
-				3,
-				5
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a6.json",
-			"id": "a6",
+			"file": "res://levels/campaign/aquarium/p3.json",
+			"id": "p3",
 			"kind": "main",
 			"slot": [
 				3,
@@ -72,8 +45,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a7.json",
-			"id": "a7",
+			"file": "res://levels/campaign/aquarium/p4.json",
+			"id": "p4",
 			"kind": "main",
 			"slot": [
 				3,
@@ -81,8 +54,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a8.json",
-			"id": "a8",
+			"file": "res://levels/campaign/aquarium/p5.json",
+			"id": "p5",
 			"kind": "main",
 			"slot": [
 				3,
@@ -90,8 +63,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a9.json",
-			"id": "a9",
+			"file": "res://levels/campaign/aquarium/p6.json",
+			"id": "p6",
 			"kind": "main",
 			"slot": [
 				4,
@@ -99,8 +72,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/a10.json",
-			"id": "a10",
+			"file": "res://levels/campaign/aquarium/p7.json",
+			"id": "p7",
 			"kind": "main",
 			"slot": [
 				5,
@@ -108,137 +81,30 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/b1.json",
-			"id": "b1",
-			"kind": "main",
+			"file": "res://levels/campaign/aquarium/ps1.json",
+			"id": "ps1",
+			"kind": "side",
 			"slot": [
 				4,
-				6
+				3
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/b2.json",
-			"id": "b2",
-			"kind": "main",
-			"slot": [
-				5,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/b3.json",
-			"id": "b3",
-			"kind": "main",
-			"slot": [
-				6,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/b4.json",
-			"id": "b4",
-			"kind": "main",
-			"slot": [
-				7,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t1.json",
-			"id": "t1",
+			"file": "res://levels/campaign/aquarium/ps2.json",
+			"id": "ps2",
 			"kind": "side",
 			"slot": [
 				2,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t2.json",
-			"id": "t2",
-			"kind": "side",
-			"slot": [
-				1,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t3.json",
-			"id": "t3",
-			"kind": "main",
-			"slot": [
-				0,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t4.json",
-			"id": "t4",
-			"kind": "main",
-			"slot": [
-				0,
 				2
 			]
 		},
 		{
-			"file": "res://levels/campaign/aquarium/g1.json",
-			"id": "g1",
-			"kind": "main",
-			"slot": [
-				4,
-				1
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g2.json",
-			"id": "g2",
-			"kind": "main",
-			"slot": [
-				4,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g3.json",
-			"id": "g3",
-			"kind": "main",
+			"file": "res://levels/campaign/aquarium/ps3.json",
+			"id": "ps3",
+			"kind": "side",
 			"slot": [
 				5,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g4.json",
-			"id": "g4",
-			"kind": "main",
-			"slot": [
-				6,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/x1.json",
-			"id": "x1",
-			"kind": "main",
-			"slot": [
-				6,
-				4
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/n1.json",
-			"id": "n1",
-			"kind": "main",
-			"slot": [
-				3,
 				1
-			]
-		},
-		{
-			"id": "n2",
-			"kind": "main",
-			"slot": [
-				6,
-				3
 			]
 		}
 	],
@@ -247,137 +113,57 @@
 	"roads": [
 		{
 			"a": "start",
-			"b": "a1",
+			"b": "p1",
 			"style": "solid"
 		},
 		{
-			"a": "a1",
-			"b": "a2",
+			"a": "p1",
+			"b": "p2",
 			"style": "solid"
 		},
 		{
-			"a": "a2",
-			"b": "a3",
+			"a": "p2",
+			"b": "p3",
 			"style": "solid"
 		},
 		{
-			"a": "a3",
-			"b": "a4",
+			"a": "p3",
+			"b": "p4",
 			"style": "solid"
 		},
 		{
-			"a": "a4",
-			"b": "a5",
+			"a": "p4",
+			"b": "p5",
 			"style": "solid"
 		},
 		{
-			"a": "a5",
-			"b": "a6",
+			"a": "p5",
+			"b": "p6",
 			"style": "solid"
 		},
 		{
-			"a": "a6",
-			"b": "a7",
+			"a": "p6",
+			"b": "p7",
 			"style": "solid"
 		},
 		{
-			"a": "a7",
-			"b": "a8",
-			"style": "solid"
-		},
-		{
-			"a": "a8",
-			"b": "a9",
-			"style": "solid"
-		},
-		{
-			"a": "a9",
-			"b": "a10",
-			"style": "solid"
-		},
-		{
-			"a": "a10",
+			"a": "p7",
 			"b": "end",
 			"style": "solid"
 		},
 		{
-			"a": "a4",
-			"b": "b1",
+			"a": "p4",
+			"b": "ps1",
 			"style": "dotted"
 		},
 		{
-			"a": "b1",
-			"b": "b2",
+			"a": "p5",
+			"b": "ps2",
 			"style": "dotted"
 		},
 		{
-			"a": "b2",
-			"b": "b3",
-			"style": "dotted"
-		},
-		{
-			"a": "b3",
-			"b": "b4",
-			"style": "dotted"
-		},
-		{
-			"a": "b4",
-			"b": "x1",
-			"style": "dotted"
-		},
-		{
-			"a": "a7",
-			"b": "t1",
-			"style": "dotted"
-		},
-		{
-			"a": "t1",
-			"b": "t2",
-			"style": "dotted"
-		},
-		{
-			"a": "t2",
-			"b": "t3",
-			"style": "dotted"
-		},
-		{
-			"a": "t3",
-			"b": "t4",
-			"style": "dotted"
-		},
-		{
-			"a": "t4",
-			"b": "x1",
-			"style": "dotted"
-		},
-		{
-			"a": "a9",
-			"b": "g1",
-			"style": "dotted"
-		},
-		{
-			"a": "g1",
-			"b": "g2",
-			"style": "dotted"
-		},
-		{
-			"a": "g2",
-			"b": "g3",
-			"style": "dotted"
-		},
-		{
-			"a": "g3",
-			"b": "g4",
-			"style": "dotted"
-		},
-		{
-			"a": "g4",
-			"b": "x1",
-			"style": "dotted"
-		},
-		{
-			"a": "g1",
-			"b": "n1",
+			"a": "p7",
+			"b": "ps3",
 			"style": "dotted"
 		}
 	],
