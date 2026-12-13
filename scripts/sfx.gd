@@ -87,6 +87,7 @@ static var minor := false  # play the minor-key versions where there are some
 static var _node: Sfx
 static var _players := {}  # "major/01-move" -> AudioStreamPlayer
 static var _last_quad := false
+const BUS := "Sfx"   # the sound effects' own bus, so they have their own volume (Settings)
 
 
 static func _get_node() -> Sfx:
@@ -97,6 +98,7 @@ static func _get_node() -> Sfx:
 		return null
 	_node = Sfx.new()
 	_node.name = "Sfx"
+	make_bus()
 	_players.clear()
 	tree.root.add_child.call_deferred(_node)
 	for key in ["major", "minor"]:
@@ -108,9 +110,22 @@ static func _get_node() -> Sfx:
 			p.stream = load(path)
 			p.max_polyphony = 4
 			p.volume_db = VOLUME.get(n, 0.0)
+			p.bus = BUS
 			_node.add_child(p)
 			_players["%s/%s" % [key, n]] = p
 	return _node
+
+
+## The sound effects' bus, into the master (made once).
+static func make_bus() -> int:
+	var i := AudioServer.get_bus_index(BUS)
+	if i >= 0:
+		return i
+	AudioServer.add_bus()
+	i = AudioServer.bus_count - 1
+	AudioServer.set_bus_name(i, BUS)
+	AudioServer.set_bus_send(i, "Master")
+	return i
 
 
 static func play(sound: String) -> void:

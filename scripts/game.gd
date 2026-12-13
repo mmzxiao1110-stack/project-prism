@@ -191,6 +191,7 @@ func _map_theme() -> String:
 func _play() -> void:
 	if maps.is_empty():
 		return
+	Sfx.play("64-click-low")   # the same click as going back to the menu
 	_go(func(): _show_map(map_index))
 
 
@@ -447,6 +448,7 @@ const MAP_BG_GAP := 2        # empty cells kept around every level
 const MAP_BG_FILL := 0.5     # how full the map's backdrop is, between its gaps and cracks
 const MAP_BG_CRACK := 0.07   # how wide its cracks are (a band of the noise around 0)
 const MAP_BG_HOLE := -0.3    # where the noise is lower than this, an empty patch
+const MAP_BG_ALPHA := 0.55   # how strong the backdrop's blocks show
 const MAP_BG_CALM := 5       # no pistons, belts or teleports this close to a level
 var map_bg := true           # the B toggle: generated blocks behind the menu and the maps
 const MAP_BG_CHUNK := Vector2i(16, 10)   # cells per backdrop chunk
@@ -549,7 +551,7 @@ func _build_map_bg() -> void:
 			b.set_state(st, true)
 			b.scale = Vector2(sc, sc)
 			b.position = span.position + Vector2(cx, cy) * MAP_BG_PX
-			b.modulate = Color(1, 1, 1, 0.55)
+			b.modulate = Color(1, 1, 1, 0.0 if _on_gate_page() else MAP_BG_ALPHA)
 			b.visible = false
 			b.set_process(false)
 			_map_bg_chunks.append(b)
@@ -609,6 +611,7 @@ func _map_bg_process(delta: float) -> void:
 	if _map_bg_chunks.is_empty():
 		return
 	var on_map := screen == Screen.MAP and is_instance_valid(_pv_world)
+	var gate := _on_gate_page()   # no blocks on a map's start / end page
 	# what of _pv_world is on screen (and a chunk around it)
 	var view := Rect2()
 	if on_map:
@@ -620,7 +623,8 @@ func _map_bg_process(delta: float) -> void:
 	for b in _map_bg_chunks:
 		if not is_instance_valid(b):
 			continue
-		var on := on_map and view.intersects(Rect2(b.position, chunk_px))
+		b.modulate.a = move_toward(b.modulate.a, 0.0 if gate else MAP_BG_ALPHA, delta * 2.0)
+		var on := on_map and b.modulate.a > 0.001 and view.intersects(Rect2(b.position, chunk_px))
 		if b.visible != on:
 			b.visible = on
 			b.set_process(on)
@@ -937,7 +941,8 @@ func _menu_key(k: InputEventKey) -> void:
 			_refresh_menu()
 		KEY_E, KEY_SPACE, KEY_ENTER:
 			if not k.echo:
-				Sfx.play("60-click")
+				if menu_items[menu_index][1] != Callable(self, "_play"):   # (Play clicks for itself)
+					Sfx.play("60-click")
 				var cb: Callable = menu_items[menu_index][1]
 				if screen != Screen.TITLE:
 					_close_menu()
@@ -1105,6 +1110,7 @@ func _build_main_menu() -> void:
 # --------------------------------------------------------------- settings
 
 var _volume_slider: HSlider
+var _sfx_slider: HSlider
 var _fullscreen_check: CheckButton
 var _hide_previews_check: CheckButton
 var _bg_keys_check: CheckButton
@@ -1170,6 +1176,23 @@ func _build_settings() -> void:
 		_apply_volume(v)
 		_save_game_settings())
 	vrow.add_child(_volume_slider)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 16)
+	box.add_child(srow)
+	var sl := _text("SFX", 18, UITheme.MUTED)
+	sl.custom_minimum_size.x = 150
+	srow.add_child(sl)
+	_sfx_slider = HSlider.new()
+	_sfx_slider.min_value = 0
+	_sfx_slider.max_value = 100
+	_sfx_slider.step = 5
+	_sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sfx_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sfx_slider.value_changed.connect(func(v: float):
+		_apply_sfx_volume(v)
+		Sfx.play("60-click")   # hear how loud
+		_save_game_settings())
+	srow.add_child(_sfx_slider)
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 16)
 	box.add_child(frow)
@@ -1317,6 +1340,13 @@ func _apply_volume(v: float) -> void:
 	AudioServer.set_bus_mute(0, v <= 0.0)
 
 
+## The sound effects alone (the Volume slider is everything).
+func _apply_sfx_volume(v: float) -> void:
+	var i := Sfx.make_bus()
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001) / 100.0))
+	AudioServer.set_bus_mute(i, v <= 0.0)
+
+
 func _apply_fullscreen(on: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -1331,6 +1361,9 @@ func _load_game_settings() -> void:
 	PixelSky.plain = true   # the colourful sky shows only on a map's start and end pages
 	sky.flat = 1.0   # no fade on starting up
 	_volume_slider.set_value_no_signal(v)
+	var sv := float(cfg.get_value("game", "sfx_volume", 100.0))
+	_sfx_slider.set_value_no_signal(sv)
+	_apply_sfx_volume(sv)
 	_fullscreen_check.set_pressed_no_signal(full)
 	_apply_map_blur(true, false)
 	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
@@ -1370,6 +1403,15 @@ func _toggle_sky() -> void:
 		_build_map_bg()
 
 
+## On a map's start or end page (no blocks there: the backdrop and the
+## other levels fade away).
+func _on_gate_page() -> bool:
+	if screen != Screen.MAP or not previewing or overworld == null or maps.size() <= map_index or _pv_node < 0:
+		return false
+	var nodes: Array = maps[map_index]["nodes"]
+	return _pv_node < nodes.size() and str(nodes[_pv_node].get("kind", "")) in ["start", "end"]
+
+
 ## The sky fades in on a map's start and end pages, and back out to flat
 ## dark grey on its levels (and everywhere else).
 func _fade_sky(delta: float) -> void:
@@ -1388,6 +1430,7 @@ func _save_game_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 	cfg.set_value("game", "volume", _volume_slider.value)
+	cfg.set_value("game", "sfx_volume", _sfx_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "hide_previews", hide_previews)
 	cfg.set_value("game", "bg_on_keys", bg_on_keys)
@@ -2212,11 +2255,12 @@ func _keep_stats_sharp() -> void:
 ## With "Hide previews" on, only the level you're on shows on the map: the
 ## others fade out, and moving fades the next one in.
 func _fade_other_previews(delta: float) -> void:
+	var gate := _on_gate_page()   # a map's start / end page: no other levels round it
 	for i in _pv_items:
 		var it = _pv_items[i]
 		if not is_instance_valid(it) or it == _pv_zooming:
 			continue   # (the level zooming in or out stays hidden: its board stands in)
-		var want := 1.0 if not hide_previews or i == _pv_node else 0.0
+		var want := 1.0 if (not hide_previews and not gate) or i == _pv_node else 0.0
 		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
 		# Dark previews: the levels around the one you're on, darker
 		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
@@ -2997,7 +3041,7 @@ class StatusBar extends Control:
 	const BIG_X := 560.0     # how far they run along the top or bottom edge
 	const BIG_Y := 340.0     # and down or up the side
 	const SMALL_THICK := 2   # the board's corners
-	const SMALL_LEN := 44    # pixels along each side
+	const SMALL_LEN := 76    # pixels along each side
 	const GAP := 3           # pixels between the board and its corners
 	var col := Color(0, 0, 0, 0)
 	## The level you're on, on screen (this control's space), and how much its
