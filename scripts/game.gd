@@ -2211,6 +2211,8 @@ func _keep_stats_sharp() -> void:
 		var r := bd.get_global_transform() * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
 		var vp := _pv_blur.get_viewport_rect().size
 		over = Rect2(r.position / vp, r.size / vp)
+		(_pv_blur.material as ShaderMaterial).set_shader_parameter("over_cells", bd.pixel_size() / Board.CELL)
+		(_pv_blur.material as ShaderMaterial).set_shader_parameter("tile_frac", float(Board.TILE) / Board.CELL)
 	(_pv_blur.material as ShaderMaterial).set_shader_parameter("over", Vector4(over.position.x, over.position.y, over.end.x, over.end.y))
 
 
