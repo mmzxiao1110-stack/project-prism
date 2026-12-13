@@ -694,6 +694,135 @@ def show(g):
     return "\n".join(out + rows)
 
 
+def place(template, pieces, theme, target, limit=60000, top=8, cap=60000, seed=1):
+    """Finishes a designed level: the walls, prism and any fixed pieces are
+    drawn in the template, '?' marks the cells free to take the given pieces
+    (e.g. "bb@": two black blocks and the player). Tries the placements (all
+    of them, or `limit` at random), and returns the best that pass every
+    check, best first: [(score, grid, metrics)]."""
+    import itertools
+    free = [(x, y) for x, y, c in cells(template) if c == "?"]
+    base = [r.replace("?", ".") for r in template]
+    kinds = sorted(set(pieces))
+    rng = random.Random(seed)
+
+    def combos():
+        # distinct placements of a multiset of pieces into the free cells
+        def rec(i, avail):
+            if i == len(kinds):
+                yield []
+                return
+            k = kinds[i]
+            n = pieces.count(k)
+            for cs in itertools.combinations(avail, n):
+                rest = [c for c in avail if c not in cs]
+                for tail in rec(i + 1, rest):
+                    yield [(k, c) for c in cs] + tail
+        return rec(0, free)
+
+    total = 1
+    for k in kinds:
+        total *= math.comb(len(free), pieces.count(k))
+    if total <= limit:
+        chosen = list(combos())
+    else:
+        chosen = []
+        seen = set()
+        while len(chosen) < limit:
+            cs = rng.sample(free, len(pieces))
+            pl = tuple(sorted(zip(pieces, cs)))
+            if pl in seen:
+                continue
+            seen.add(pl)
+            chosen.append(list(pl))
+    grids = []
+    for pl in chosen:
+        g = list(base)
+        for k, (x, y) in pl:
+            put(g, x, y, k)
+        if starts_bedrock(g):
+            continue
+        grids.append(g)
+    res = run([("c%d" % i, g, "push", cap) for i, g in enumerate(grids)])
+    lo = MIN_PUSHES.get(theme, 3)
+    ranked = []
+    for i, g in enumerate(grids):
+        m = res["c%d" % i]
+        if m.get("pushes", -1) < lo or m.get("capped"):
+            continue
+        ranked.append((score(m, g, theme, target), g, m))
+    ranked.sort(key=lambda t: -t[0])
+    out = []
+    for k in range(0, min(len(ranked), 400), 40):
+        batch = ranked[k:k + 40]
+        sc = assess([g for _, g, _ in batch], theme, target, cap)
+        for (s0, g, m), (s1, m1, f) in zip(batch, sc):
+            if not f:
+                out.append((s1, g, m1))
+        if len(out) >= top:
+            break
+    out.sort(key=lambda t: -t[0])
+    return out[:top], len(grids), len(ranked)
+
+
+def place_shapes(template, items, theme, target, limit=40000, top=8, cap=80000, seed=1):
+    """Like place(), but each item is a whole shape: "g:sq" (a 2x2 grey),
+    "s:L", "g:dom", "b" (one black block), "@", "*", "t"... Shapes may be
+    turned. Placements are sampled; returns the best passing levels."""
+    rng = random.Random(seed)
+    free = set((x, y) for x, y, c in cells(template) if c == "?")
+    base = [r.replace("?", ".") for r in template]
+    specs = []
+    for it in items:
+        k, _, sh = it.partition(":")
+        specs.append((k, SHAPES[sh] if sh else [(0, 0)]))
+    grids = []
+    seen = set()
+    tries = 0
+    while len(grids) < limit and tries < limit * 20:
+        tries += 1
+        g = list(base)
+        used = set()
+        ok = True
+        for k, sh in specs:
+            shape = rot(sh, rng.randrange(4))
+            anchor = rng.choice(sorted(free))
+            cs = [(anchor[0] + x, anchor[1] + y) for x, y in shape]
+            if any(c not in free or c in used for c in cs):
+                ok = False
+                break
+            for x, y in cs:
+                put(g, x, y, k)
+                used.add((x, y))
+        if not ok or starts_bedrock(g):
+            continue
+        key = "".join(g)
+        if key in seen:
+            continue
+        seen.add(key)
+        grids.append(g)
+    res = run([("c%d" % i, g, "push", cap) for i, g in enumerate(grids)])
+    lo = MIN_PUSHES.get(theme, 3)
+    ranked = []
+    for i, g in enumerate(grids):
+        m = res["c%d" % i]
+        if m.get("pushes", -1) < lo or m.get("capped"):
+            continue
+        ranked.append((score(m, g, theme, target), g, m))
+    ranked.sort(key=lambda t: -t[0])
+    out = []
+    for k in range(0, min(len(ranked), 600), 40):
+        batch = ranked[k:k + 40]
+        sc = assess([g for _, g, _ in batch], theme, target, cap)
+        for (s0, g, m), (s1, m1, f) in zip(batch, sc):
+            if not f:
+                out.append((s1, g, m1))
+        if len(out) >= top:
+            break
+    out.sort(key=lambda t: -t[0])
+    return out[:top], len(grids), len(ranked)
+
+
 def read_grid(path):
     return [l.rstrip("\n") for l in open(path) if l.strip() and not l.startswith(";")]
 
