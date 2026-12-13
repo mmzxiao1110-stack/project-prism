@@ -11,7 +11,7 @@ extends Control
 ## Everything is sent to the game as the same key presses the keyboard makes,
 ## so touch and keyboard play exactly alike.
 
-const SWIPE := 80.0          # canvas pixels a finger travels to count as a swipe
+const SWIPE := 60.0          # canvas pixels a finger travels to count as a swipe
 const TAP := 22.0            # a touch that moves less than this is a tap
 const GAP := 14.0
 
@@ -106,7 +106,14 @@ func _let_go(key: Key) -> void:
 		_send(key, false)
 
 
+var _last_tap := {}   # key -> ticks of its last tap (one touch can fire a button twice)
+
+
 func _tap(key: Key) -> void:
+	var now := Time.get_ticks_msec()
+	if key == KEY_ESCAPE and now - int(_last_tap.get(key, -100000)) < 450:
+		return
+	_last_tap[key] = now
 	_send(key, true)
 	_send(key, false)
 
@@ -114,6 +121,44 @@ func _tap(key: Key) -> void:
 func _release_all() -> void:
 	for k in _held.keys():
 		_let_go(k)
+	_swipe_key = KEY_NONE
+
+
+## A swipe holds its direction key down until the finger lifts, like holding
+## a key: in a level the game repeats the step on its own clock; on the map
+## we send the key repeats (echoes) the way a keyboard does.
+const REPEAT := 0.2
+var _swipe_key: Key = KEY_NONE
+var _swipe_t := 0.0
+
+
+func _swipe_hold(key: Key) -> void:
+	if _swipe_key == key:
+		return
+	_swipe_end()
+	_swipe_key = key
+	_swipe_t = 0.0
+	_hold(key)
+
+
+func _swipe_end() -> void:
+	if _swipe_key != KEY_NONE:
+		_let_go(_swipe_key)
+		_swipe_key = KEY_NONE
+
+
+func _process(delta: float) -> void:
+	if _swipe_key == KEY_NONE or mode != "map":
+		return
+	_swipe_t += delta
+	if _swipe_t >= REPEAT:
+		_swipe_t -= REPEAT
+		var e := InputEventKey.new()
+		e.keycode = _swipe_key
+		e.physical_keycode = _swipe_key
+		e.pressed = true
+		e.echo = true
+		Input.parse_input_event(e)
 
 
 # ---------------------------------------------------------------- swipes
@@ -128,23 +173,22 @@ func _input(event: InputEvent) -> void:
 			_start = Vector2.INF if _on_button(t.position) else t.position
 			_anchor = _start
 			_stepped = false
-		elif _start != Vector2.INF:
-			if not _stepped and (t.position - _start).length() <= TAP:
+		else:
+			_swipe_end()
+			if _start != Vector2.INF and not _stepped and (t.position - _start).length() <= TAP:
 				_tap(KEY_E)
 			_start = Vector2.INF
 		return
 	var dr := event as InputEventScreenDrag
 	if dr == null or dr.index != 0 or _start == Vector2.INF:
 		return
-	if _stepped:
-		return   # one swipe, one step: lift the finger and swipe again
 	var v := dr.position - _anchor
 	if v.length() < SWIPE:
 		return
 	var d := Vector2i(signi(int(v.x)), 0) if absf(v.x) >= absf(v.y) else Vector2i(0, signi(int(v.y)))
 	if mode == "map":
 		d = -d   # the map moves with the finger, like sliding a sheet of paper
-	_tap(_key_of(d))
+	_swipe_hold(_key_of(d))   # held until the finger lifts (or turns): repeats like a key
 	_anchor = dr.position
 	_stepped = true
 
