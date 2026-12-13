@@ -249,6 +249,8 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.add_to_group("level_board")
+	board.box = true    # its block shows only while zooming in and out
+	board.box_a = 0.0
 	_apply_grid(board)
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	_stat("attempts")   # every start from the beginning (restarts too)
@@ -2219,7 +2221,6 @@ func _fade_other_previews(delta: float) -> void:
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
 		it.visible = it.modulate.a > 0.001
-	_tint_edges(delta)
 	if _pv_arrows == null:
 		return
 	# only on the map: in a level the map (overworld) is gone, though its
@@ -2245,36 +2246,6 @@ func _fade_other_previews(delta: float) -> void:
 		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
 		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
 	_pv_arrows.dirs = dirs
-
-
-const EDGE_TINT := 0.1                 # how strongly the edge blur glows with the level's status
-const HARD_COL := Color("ff8f9a")       # a hard level's (unsolved) edge glow
-const SOLVED_GLOW := Color("d4fcd2")    # a solved level's: very light, rich green
-var _edge_tint := Color(0, 0, 0, 0)
-
-
-## The edge blur takes on the colour of the level you're on: green once
-## solved, red for a hard level not yet solved, nothing otherwise. Fades as
-## you travel.
-func _tint_edges(delta: float) -> void:
-	if _pv_blur == null:
-		return
-	var want := Color(_edge_tint, 0.0)
-	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
-		var m: Dictionary = maps[map_index]
-		var n: Dictionary = m["nodes"][_pv_node]
-		if completed.has("%s/%s" % [m["id"], n["id"]]):
-			want = Color(SOLVED_GLOW, EDGE_TINT)
-		elif str(n.get("kind", "")) == "hard":
-			want = Color(HARD_COL, EDGE_TINT)
-	var k := 1.0 - exp(-delta * 5.0)
-	if _edge_tint.a < 0.01:
-		_edge_tint = Color(want, _edge_tint.a)   # from nothing: straight to the new colour
-	if want.a < 0.01:
-		_edge_tint.a = lerpf(_edge_tint.a, 0.0, k)
-	else:
-		_edge_tint = _edge_tint.lerp(want, k)
-	(_pv_blur.material as ShaderMaterial).set_shader_parameter("tint", Vector4(_edge_tint.r, _edge_tint.g, _edge_tint.b, _edge_tint.a))
 
 
 func _set_blur_mix(v: float) -> void:
@@ -2574,6 +2545,7 @@ func _preview_board(i: int) -> Board:
 	b.add_to_group("level_board")
 	_apply_grid(b)
 	b.set_state(s, true)
+	b.box = true   # a card on its grey block
 	return b
 
 
@@ -2783,6 +2755,8 @@ func _zoom_into_level(node: Dictionary) -> void:
 	_pv_zooming = pvb
 	var to_pos := board.position
 	var to_sc := board.scale.x
+	board.box_a = 1.0   # the preview's block fades as it zooms in
+	create_tween().tween_property(board, "box_a", 0.0, LEVEL_ZOOM).set_ease(Tween.EASE_IN)
 	var from_pos := w.position + w.scale.x * pvb.position
 	var from_sc := w.scale.x * pvb.scale.x
 	var b := board
@@ -2825,6 +2799,8 @@ func _zoom_out_of_level() -> void:
 	var w := _pv_world
 	var pvb := _pv_board
 	pvb.self_modulate.a = 0.0   # the old board stands in for its tiles until it lands (its bar shows)
+	pvb.box_a = 0.0             # and for its block, fading in as it shrinks back
+	create_tween().tween_property(old, "box_a", 1.0, LEVEL_ZOOM).set_ease(Tween.EASE_OUT)
 	_pv_zooming = pvb
 	var to_pos := w.position + w.scale.x * pvb.position
 	var to_sc := w.scale.x * pvb.scale.x
@@ -2866,6 +2842,7 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 		if is_instance_valid(old):
 			old.queue_free()
 		pvb.self_modulate.a = 1.0
+		pvb.box_a = 1.0
 		return
 	var delay := {}
 	for i in moved:
@@ -2890,6 +2867,7 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 			for i in moved:
 				pvb.cell_scale[i] = 0.0
 			pvb.self_modulate.a = 1.0
+			pvb.box_a = 1.0
 			pvb.queue_redraw()
 		Sfx.play("63-pop"))
 	tw.tween_method(func(t: float):

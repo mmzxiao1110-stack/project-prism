@@ -44,7 +44,7 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var px := float(Board.ART_PX)
-	var y := top + px * GAP
+	var y := top + px * _gap()
 	var col := SOLVED if solved else UNSOLVED
 	var thick := px * 2.0 * bold
 	var a := Vector2(-px * 4.0, y)
@@ -77,9 +77,15 @@ func _draw() -> void:
 ## Where the stats are drawn, in the bar's own space: from the numbers' tops
 ## to the labels' baseline, across all five columns.
 func stats_rect() -> Rect2:
-	var y := top + float(Board.ART_PX) * GAP
+	var y := top + float(Board.ART_PX) * _gap()
 	var k := stats_scale
 	return Rect2(width * 0.5 - COL_W * 2.5 * k, y + 40.0 * k, COL_W * 5.0 * k, 74.0 * k)
+
+
+## Art pixels down to the bar: past the level's grey block, if it stands on one.
+func _gap() -> float:
+	var b := get_parent() as Board
+	return GAP + (Board.BOX_DEPTH if b != null and b.box else 0)
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:

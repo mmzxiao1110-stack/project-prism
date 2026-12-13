@@ -146,6 +146,22 @@ var show_grid := true
 var glass := true
 var outline := true   # the faint edge line drawn when there is no grid or glass
 var _glass_rect: ColorRect
+## The map's level cards stand on a grey block: its two sides show to the
+## bottom right, like a little tower under the level. `box_a` fades it (a level
+## you're playing has none; it fades as you zoom in and out).
+var box := false:
+	set(v):
+		box = v
+		_update_box()
+var box_a := 1.0:
+	set(v):
+		box_a = v
+		if _box:
+			_box.queue_redraw()
+const BOX_DEPTH := 12                        # art pixels the block shows below and to the right
+const BOX_SIDE := Color("4a4b57")            # its right side
+const BOX_FRONT := Color("383944")           # its front (bottom) side, a shade darker
+var _box: Node2D
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
 var hover_tex: Texture2D = null      # brush preview drawn on the hovered cell
@@ -387,6 +403,7 @@ func _process(delta: float) -> void:
 	else:
 		_dead_t = -1.0
 	_update_glass()
+	_update_box()
 	queue_redraw()
 
 
@@ -1072,3 +1089,33 @@ static func white_silhouette(tex: Texture2D) -> Texture2D:
 					img.set_pixel(x, y, Color(1, 1, 1, 1))
 		_white_cache[tex] = ImageTexture.create_from_image(img)
 	return _white_cache[tex]
+
+
+func _update_box() -> void:
+	var on := box and state != null and not state.infinite
+	if on and _box == null:
+		_box = BoxSides.new()
+		_box.show_behind_parent = true
+		add_child(_box)
+		move_child(_box, 0)
+	if _box:
+		_box.visible = on and box_a > 0.01
+
+
+## The block's sides, in whole art pixels: the right side steps down and the
+## front steps right, one art pixel at a time, like a pixel-art cube.
+class BoxSides extends Node2D:
+	func _draw() -> void:
+		var b := get_parent() as Board
+		if b == null or b.state == null:
+			return
+		var px := float(Board.ART_PX)
+		var r := Rect2(Vector2(b.state.origin) * Board.CELL, b.pixel_size()).grow(px)
+		var side := Color(Board.BOX_SIDE, b.box_a)
+		var front := Color(Board.BOX_FRONT, b.box_a)
+		for k in Board.BOX_DEPTH:
+			var o := (k + 1) * px
+			# front: a row under the card, shifted right by k+1 pixels
+			draw_rect(Rect2(r.position.x + o, r.end.y + k * px, r.size.x, px), front)
+			# right side: a column beside the card, shifted down by k+1 pixels
+			draw_rect(Rect2(r.end.x + k * px, r.position.y + o, px, r.size.y), side)
