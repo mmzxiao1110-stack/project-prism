@@ -7,9 +7,9 @@ extends CanvasLayer
 ## keeps playing across a scene change (editor <-> game).
 ##   WaveTransition.play(get_tree(), func(): change_screen())
 
-const IN_MS := 260.0
-const HOLD_MS := 60.0
-const OUT_MS := 320.0
+const IN_MS := 380.0
+const HOLD_MS := 0.0     # no rest while covered: the tide turns straight back
+const OUT_MS := 440.0
 
 static var busy := false
 
@@ -44,8 +44,14 @@ func _cover(v: float) -> void:
 	(_sky.material as ShaderMaterial).set_shader_parameter("cover", v)
 
 
-static func _ease(k: float) -> float:
-	return k * k * (3.0 - 2.0 * k)   # smoothstep: eases in and out
+## Coming in it speeds up, going out it starts fast and settles, so the two
+## meet at full speed and run as one wave instead of stopping at full cover.
+static func _ease_in(k: float) -> float:
+	return 1.0 - cos(k * PI * 0.5)
+
+
+static func _ease_out(k: float) -> float:
+	return sin(k * PI * 0.5)
 
 
 func _process(delta: float) -> void:
@@ -53,11 +59,11 @@ func _process(delta: float) -> void:
 	# underneath) slows the tide instead of making it jump.
 	_clock += minf(delta * 1000.0, 20.0)
 	if _clock < IN_MS:
-		_cover(_ease(_clock / IN_MS))
+		_cover(_ease_in(_clock / IN_MS))
 	elif _clock < IN_MS + HOLD_MS:
 		_cover(1.0)
 	else:
-		_cover(1.0 - _ease(clampf((_clock - IN_MS - HOLD_MS) / OUT_MS, 0.0, 1.0)))
+		_cover(1.0 - _ease_out(clampf((_clock - IN_MS - HOLD_MS) / OUT_MS, 0.0, 1.0)))
 	if not _middled and _clock >= IN_MS:
 		_middled = true
 		if _then.is_valid():
