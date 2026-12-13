@@ -157,9 +157,10 @@ var lift := 0.0:
 		lift = v
 		if _shadow:
 			_shadow.queue_redraw()
-const LIFT_REST := 7.0    # the shadow's offset, in the board's units, resting
-const LIFT_UP := 18.0     # and lifted
-const SHADOW_A := 0.18    # each of the shadow's 4 layers (3 lighter edge pixels)
+const LIFT_REST := 20.0   # the shadow's offset, in the board's units, resting
+const LIFT_UP := 36.0     # and lifted
+const SHADOW_COL := Color(0.05, 0.05, 0.065, 0.2)   # dark grey: each of its 4 layers
+const SHADOW_EDGE := 3    # art pixels of lighter edge, blending into the background
 var _shadow: Node2D
 ## Around the level's tiles, a line in its status colour: green once it's
 ## solved (collected), blue while not (the Settings' "Status outline").
@@ -550,7 +551,7 @@ func _update_shadow() -> void:
 
 
 ## The card's shadow: the card's shape, down and to the right, drawn in whole
-## screen pixels, with 3 lighter pixels at its edges. Only where the card
+## screen pixels, its edges 3 art pixels lighter, step by step. Only where the card
 ## doesn't cover it.
 class CardShadow extends Node2D:
 	func _process(_d: float) -> void:
@@ -567,9 +568,10 @@ class CardShadow extends Node2D:
 		var d := maxf(2.0, roundf(lerpf(Board.LIFT_REST, Board.LIFT_UP, b.lift) * xf.get_scale().x))
 		draw_set_transform_matrix(xf.affine_inverse())
 		var s := Rect2(c.position + Vector2(d, d), c.size)
-		var col := Color(0, 0, 0, Board.SHADOW_A)
-		for k in 4:
-			for part in _minus(s.grow(-k), c):
+		var col := Board.SHADOW_COL
+		var ep := maxf(1.0, roundf(Board.ART_PX * xf.get_scale().x))   # one art pixel, on screen
+		for k in Board.SHADOW_EDGE + 1:
+			for part in _minus(s.grow(-k * ep), c):
 				draw_rect(part, col)
 
 	## a minus b, as up to 4 rectangles

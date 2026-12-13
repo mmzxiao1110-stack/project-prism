@@ -10,7 +10,7 @@ extends Node2D
 const SOLVED := Color("8ccda0")   # light green: the slime block's
 const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
-const GAP_RING := 14.0        # with the status outline on: clear of it and its shadow
+const GAP_RING := 16.0        # with the status outline on: the stats clear of it and its shadow
 const STEPS := 32
 const COL_W := 196.0          # each stat's column
 
@@ -50,7 +50,9 @@ func _draw() -> void:
 	var thick := px * 2.0 * bold
 	var a := Vector2(-px * 4.0, y)
 	var b := Vector2(width + px * 4.0, y)
-	for k in STEPS:
+	var par := get_parent() as Board
+	# with the status outline on, it stands in for the bar
+	for k in (0 if par != null and par.ring else STEPS):
 		var t0 := float(k) / STEPS
 		var t1 := float(k + 1) / STEPS
 		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
