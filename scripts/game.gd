@@ -2913,9 +2913,9 @@ func _open_in_editor(i: int) -> void:
 
 
 # ---------------------------------------------------------- status bar
-## A big bar along the bottom of the screen on the map: green once the level
-## you're on is solved, blue while it isn't, tapering off at both ends like the
-## barrier lines. Its colour follows you as you travel.
+## Line corners in the map screen's top left and bottom right: green once the
+## level you're on is solved, blue while it isn't, tapering off along the
+## edges. Their colour follows you as you travel.
 var _status_bar: StatusBar
 var _status_col := Color(LevelBar.UNSOLVED, 0.0)
 
@@ -2939,10 +2939,11 @@ func _update_status_bar(delta: float) -> void:
 
 
 class StatusBar extends Control:
-	const STEPS := 96
-	const SPAN := 0.86     # of the screen's width
-	const THICK := 18.0    # in the middle, in the 1920 wide screen's pixels
-	const BOTTOM := 40.0   # up from the screen's bottom edge
+	const INSET := 24.0     # the corners' distance in from the screen's edges (1920 wide screen pixels)
+	const THICK := 10.0     # how thick right at the corner
+	const ARM_X := 560.0    # how far each corner runs along the top or bottom edge
+	const ARM_Y := 340.0    # and down or up the side
+	const STEPS := 64
 	var col := Color(0, 0, 0, 0)
 
 	func _ready() -> void:
@@ -2950,25 +2951,35 @@ class StatusBar extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 
-	## One smooth shape, thickest in the middle and tapering to points at the
-	## ends, with an antialiased edge.
+	## Line corners in the top left and bottom right, thickest in the corner
+	## and tapering off to points along each edge.
 	func _draw() -> void:
 		if col.a <= 0.002:
 			return
-		var w := size.x * SPAN
-		var y := size.y - BOTTOM
-		var x0 := (size.x - w) * 0.5
-		var top := PackedVector2Array()
-		var bot := PackedVector2Array()
+		var c := Color(col, col.a * 0.95)
+		var tl := Vector2(INSET, INSET)
+		var br := size - Vector2(INSET, INSET)
+		_arm(tl, Vector2.RIGHT, ARM_X, c)
+		_arm(tl, Vector2.DOWN, ARM_Y, c)
+		_arm(br, Vector2.LEFT, ARM_X, c)
+		_arm(br, Vector2.UP, ARM_Y, c)
+
+	## One arm from the corner: a shape tapering from THICK to a point, its
+	## start pushed back half a thickness so the two arms meet in a square.
+	func _arm(from: Vector2, dir: Vector2, length: float, c: Color) -> void:
+		var side := Vector2(-dir.y, dir.x)
+		var start := from - dir * THICK * 0.5
+		var total := length + THICK * 0.5
+		var a := PackedVector2Array()
+		var b := PackedVector2Array()
 		for k in STEPS + 1:
 			var t := float(k) / STEPS
-			var tm := absf(t * 2.0 - 1.0)
-			var h := THICK * 0.5 * sqrt(maxf(0.0, 1.0 - tm * tm))
-			top.append(Vector2(x0 + w * t, y - h))
-			bot.append(Vector2(x0 + w * t, y + h))
-		bot.reverse()
-		var poly := top + bot
-		var c := Color(col, col.a * 0.95)
+			var h := THICK * 0.5 * pow(1.0 - t, 0.8)
+			var p := start + dir * total * t
+			a.append(p + side * h)
+			b.append(p - side * h)
+		b.reverse()
+		var poly := a + b
 		draw_colored_polygon(poly, c)
 		poly.append(poly[0])
 		draw_polyline(poly, c, 1.0, true)
