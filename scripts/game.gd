@@ -1165,6 +1165,10 @@ var _dark_check: CheckButton
 var dark_previews := false   # setting: the levels around the one you're on, darker
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
+var _screen_corners_check: CheckButton
+var screen_corners := true   # setting: the corner lines in the screen's corners
+var _board_corners_check: CheckButton
+var board_corners := true    # setting: the corner lines around the level you're on
 var overview := false  # setting: the map zoomed out to 3 x 3 levels (see _ov_focus)
 
 
@@ -1199,7 +1203,7 @@ func _build_settings() -> void:
 	settings_panel.visible = false
 	settings_panel.theme = UITheme.build()
 	fx.add_child(settings_panel)
-	var box := _panel(settings_panel, 520)
+	var box := _panel(settings_panel, 860)
 	var t := _text("Settings", 36, UITheme.TEXT)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(t)
@@ -1252,9 +1256,16 @@ func _build_settings() -> void:
 		_apply_music_volume(v)
 		_save_game_settings())
 	mrow.add_child(_music_slider)
+	# the switches: two columns
+	var tg := GridContainer.new()
+	tg.columns = 2
+	tg.add_theme_constant_override("h_separation", 56)
+	tg.add_theme_constant_override("v_separation", 18)
+	box.add_child(tg)
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 16)
-	box.add_child(frow)
+	frow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tg.add_child(frow)
 	var fl := _text("Fullscreen", 18, UITheme.MUTED)
 	fl.custom_minimum_size.x = 150
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1266,7 +1277,8 @@ func _build_settings() -> void:
 	frow.add_child(_fullscreen_check)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 16)
-	box.add_child(hrow)
+	hrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tg.add_child(hrow)
 	var hl := _text("Hide previews", 18, UITheme.MUTED)
 	hl.custom_minimum_size.x = 150
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1279,7 +1291,8 @@ func _build_settings() -> void:
 	hrow.add_child(_hide_previews_check)
 	var krow := HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 16)
-	box.add_child(krow)
+	krow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tg.add_child(krow)
 	var kl := _text("Blocks on keys", 18, UITheme.MUTED)
 	kl.custom_minimum_size.x = 150
 	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1292,7 +1305,8 @@ func _build_settings() -> void:
 	krow.add_child(_bg_keys_check)
 	var nrow := HBoxContainer.new()
 	nrow.add_theme_constant_override("separation", 16)
-	box.add_child(nrow)
+	nrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tg.add_child(nrow)
 	var nl := _text("No blur", 18, UITheme.MUTED)
 	nl.custom_minimum_size.x = 150
 	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1306,7 +1320,8 @@ func _build_settings() -> void:
 	nrow.add_child(_no_blur_check)
 	var grow := HBoxContainer.new()
 	grow.add_theme_constant_override("separation", 16)
-	box.add_child(grow)
+	grow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tg.add_child(grow)
 	var gl := _text("No grid", 18, UITheme.MUTED)
 	gl.custom_minimum_size.x = 150
 	gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1318,11 +1333,12 @@ func _build_settings() -> void:
 		_refresh_grids()
 		_save_game_settings())
 	grow.add_child(_no_grid_check)
-	_dark_check = _setting_row(box, "Dark previews", "Darken the levels around the one you're on, on the map", func(on: bool):
+	_dark_check = _setting_row(tg, "Dark previews", "Darken the levels around the one you're on, on the map", func(on: bool):
 		dark_previews = on)
 	var orow := HBoxContainer.new()
 	orow.add_theme_constant_override("separation", 16)
-	box.add_child(orow)
+	orow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tg.add_child(orow)
 	var ol := _text("Zoomed out map", 18, UITheme.MUTED)
 	ol.custom_minimum_size.x = 150
 	ol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1335,6 +1351,10 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
+	_screen_corners_check = _setting_row(tg, "Screen corners", "The corner lines in the screen's corners, on the map", func(on: bool):
+		screen_corners = on)
+	_board_corners_check = _setting_row(tg, "Grid corners", "The corner lines around the level you're on, on the map", func(on: bool):
+		board_corners = on)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1361,6 +1381,7 @@ func _apply_grid(b: Board) -> void:
 func _setting_row(box: Container, label: String, tip: String, on_toggle: Callable) -> CheckButton:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(row)
 	var l := _text(label, 18, UITheme.MUTED)
 	l.custom_minimum_size.x = 150
@@ -1446,6 +1467,10 @@ func _load_game_settings() -> void:
 	dark_previews = bool(cfg.get_value("game", "dark_previews", false))
 	_dark_check.set_pressed_no_signal(dark_previews)
 	_refresh_grids()
+	screen_corners = bool(cfg.get_value("game", "screen_corners", true))
+	_screen_corners_check.set_pressed_no_signal(screen_corners)
+	board_corners = bool(cfg.get_value("game", "board_corners", true))
+	_board_corners_check.set_pressed_no_signal(board_corners)
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1508,6 +1533,8 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
 	cfg.set_value("game", "dark_previews", dark_previews)
+	cfg.set_value("game", "screen_corners", screen_corners)
+	cfg.set_value("game", "board_corners", board_corners)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -3138,7 +3165,12 @@ func _update_status_bar(delta: float) -> void:
 		var to_ui := _status_bar.get_global_transform_with_canvas().affine_inverse() * bd.get_global_transform_with_canvas()
 		rect = to_ui * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
 	var ba := move_toward(_status_bar.board_a, (cur as CanvasItem).modulate.a if on else 0.0, delta * 5.0)
-	if not _status_col.is_equal_approx(_status_bar.col) or rect != _status_bar.board_rect or ba != _status_bar.board_a:
+	var sa := move_toward(_status_bar.screen_a, 1.0 if screen_corners else 0.0, delta * 5.0)
+	if not board_corners:
+		ba = move_toward(_status_bar.board_a, 0.0, delta * 5.0)
+	if not _status_col.is_equal_approx(_status_bar.col) or rect != _status_bar.board_rect or ba != _status_bar.board_a \
+			or sa != _status_bar.screen_a:
+		_status_bar.screen_a = sa
 		_status_bar.col = _status_col
 		_status_bar.board_rect = rect
 		_status_bar.board_a = ba
@@ -3163,6 +3195,7 @@ class StatusBar extends Control:
 	## corners show.
 	var board_rect := Rect2()
 	var board_a := 0.0
+	var screen_a := 1.0   # how much the screen's corners show (Settings)
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3175,12 +3208,13 @@ class StatusBar extends Control:
 		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
 		var sc := ft.get_scale().x
 		var p := maxf(1.0, roundf(PX * sc)) / sc    # one art pixel, in this control's space
-		var c := Color(col, col.a * 0.95)
+		var c := Color(col, col.a * 0.95 * screen_a)
 		# the screen's top left and bottom right
-		var tl := _snap(ft, Vector2(INSET, INSET))
-		var br := _snap(ft, size - Vector2(INSET, INSET))
-		_corner(tl, 1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
-		_corner(br, -1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+		if screen_a > 0.002:
+			var tl := _snap(ft, Vector2(INSET, INSET))
+			var br := _snap(ft, size - Vector2(INSET, INSET))
+			_corner(tl, 1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+			_corner(br, -1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
 		# the board's
 		if board_a > 0.002 and board_rect.size.x > 0.0:
 			var bc := Color(col, col.a * board_a)
