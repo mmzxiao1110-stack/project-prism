@@ -37,7 +37,7 @@ func _ready() -> void:
 	_sky.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing gets clicked while it plays
 	add_child(_sky)
 	_cover(0.0)
-	Sfx.play("07-hard-drop")   # the piston extending, as in play
+	Sfx.play("05-hold")   # the piston's click, as in play
 
 
 func _cover(v: float) -> void:

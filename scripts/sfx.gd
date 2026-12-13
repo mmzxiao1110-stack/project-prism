@@ -21,7 +21,9 @@ extends Node
 ##   E that turns no holds on     15-spin-no-lines
 ##   E that turns holds on        16/17/18 spin single..triple (1, 2, 3+ holds)
 ##   reach the prism              30-all-clear
-##   level finished (game)        61-solve          (a quick run of glass notes, same tool)
+##   level finished (game)        62-sonar          (an underwater sonar ping)
+##   screen transitions           05-hold           (the piston's click)
+##   a won level pops back to its start  63-pop
 ##   restart, popping on a kill   41-top-out
 ##   a piece burns on a kill block 45-garbage-land-1
 ##   a piston shoves the player   42-danger-alarm
@@ -41,7 +43,7 @@ const NAMES := [
 	"30-all-clear", "41-top-out",
 	"42-danger-alarm", "43-garbage-incoming-1", "44-garbage-incoming-6",
 	"45-garbage-land-1", "46-garbage-land-8", "47-key-preview", "50-menu-pick",
-	"51-forfeit", "61-solve",
+	"51-forfeit", "61-solve", "62-sonar", "63-pop",
 ]
 ## Per-sound volume (dB), measured with ffmpeg volumedetect so every sound
 ## plays at about the same loudness (mean -38 dB), and no peak goes above
@@ -75,6 +77,8 @@ const VOLUME := {
 	"50-menu-pick": -1.4,
 	"51-forfeit": -13.1,
 	"61-solve": -12.0,
+	"62-sonar": 0.0,
+	"63-pop": -10.0,
 }
 
 static var minor := false  # play the minor-key versions where there are some

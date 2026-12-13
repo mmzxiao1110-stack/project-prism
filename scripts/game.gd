@@ -158,7 +158,11 @@ func _clear_world() -> void:
 
 
 func _show_title() -> void:
+	if screen == Screen.LEVEL:
+		Music.shuffle()   # leaving a level: a new song
 	screen = Screen.TITLE
+	Music.begin()
+	_ov_focus = false   # the zoomed out map opens zoomed out
 	_clear_world()
 	_hide_level_title()
 	_close_menu()
@@ -195,7 +199,10 @@ func _open_editor() -> void:
 
 
 func _show_map(i: int) -> void:
+	if screen == Screen.LEVEL:
+		Music.shuffle()   # leaving a level: a new song
 	screen = Screen.MAP
+	Music.begin()
 	title_screen.visible = false
 	community_panel.visible = false
 	_community_level = {}
@@ -228,6 +235,8 @@ func _show_map(i: int) -> void:
 
 
 func _show_level(node: Dictionary) -> void:
+	if screen != Screen.LEVEL:
+		Music.shuffle()   # entering a level: a new song
 	screen = Screen.LEVEL
 	title_screen.visible = false
 	community_panel.visible = false
@@ -266,7 +275,7 @@ func _layout() -> void:
 	if previewing and screen == Screen.MAP and overworld and is_instance_valid(_pv_world) and (_pv_tween == null or not _pv_tween.is_running()):
 		_preview_build()
 		_pv_cam = _pv_center(_pv_node)
-		_pv_apply(_pv_cam, _pv_screen_mid(), 1.0)
+		_pv_apply(_pv_cam, _pv_screen_mid(), _pv_rest_zoom())
 
 
 # ------------------------------------------------------------ transitions
@@ -340,7 +349,8 @@ func _process(delta: float) -> void:
 
 const MENU_CELL_PX := 80.0     # a cell of the menu's board, on screen
 const MENU_PRESS := 2.0        # seconds between its E presses
-const MENU_FILL := 0.55        # how much of it is blocks
+const MENU_FILL := 0.9         # how full the screen's edges are of blocks
+const MENU_W := 460.0          # the main menu's buttons: their full width
 var _menu_board: Board
 var _menu_state: LevelState
 var _menu_press := 0.0
@@ -394,12 +404,23 @@ func _menu_level(w: int, h: int) -> Dictionary:
 		return lvl
 	for y in h:
 		for x in w:
-			if Vector2i(x, y) == cat or randf() > MENU_FILL:
+			if Vector2i(x, y) == cat or randf() > MENU_FILL * _menu_edge(x, y, w, h):
 				continue
 			var c: Array = _menu_cells.pick_random()
 			for k in 4:
 				lvl[["blocks", "holds", "pistons", "floor"][k]][y][x] = c[k]
 	return lvl
+
+
+## How likely a block is at cell (x, y) of the menu's w x h board: thick at
+## the screen's edges, bleeding in mainly from the left and right, and none
+## in the middle where the title and buttons are.
+func _menu_edge(x: int, y: int, w: int, h: int) -> float:
+	var dx := absf((x + 0.5) / w - 0.5) * 2.0   # 0 in the middle, 1 at the left/right edge
+	var dy := absf((y + 0.5) / h - 0.5) * 2.0
+	var side := smoothstep(0.3, 0.9, dx + randf_range(-0.12, 0.12))
+	var top := smoothstep(0.7, 1.0, dy + randf_range(-0.08, 0.08)) * 0.55
+	return maxf(side, top)
 
 
 func _menu_process(delta: float) -> void:
@@ -421,6 +442,9 @@ func _menu_process(delta: float) -> void:
 
 const MAP_BG_PX := 80.0      # a cell of the map's block backdrop, in _pv_world
 const MAP_BG_GAP := 2        # empty cells kept around every level
+const MAP_BG_FILL := 0.5     # how full the map's backdrop is, between its gaps and cracks
+const MAP_BG_CRACK := 0.07   # how wide its cracks are (a band of the noise around 0)
+const MAP_BG_HOLE := -0.3    # where the noise is lower than this, an empty patch
 const MAP_BG_CALM := 5       # no pistons, belts or teleports this close to a level
 var map_bg := true           # the B toggle: generated blocks behind the menu and the maps
 const MAP_BG_CHUNK := Vector2i(16, 10)   # cells per backdrop chunk
@@ -472,9 +496,20 @@ func _build_map_bg() -> void:
 	var lvl := LevelData.create(w, h, 2)
 	lvl["name"] = "Map backdrop"
 	lvl["players"] = []
+	# Gaps and cracks: thin winding cracks where one noise crosses 0, and
+	# empty patches where another dips low.
+	var crack := FastNoiseLite.new()
+	crack.seed = randi()
+	crack.frequency = 0.06
+	crack.fractal_octaves = 2
+	var holes := FastNoiseLite.new()
+	holes.seed = randi()
+	holes.frequency = 0.09
 	for y in h:
 		for x in w:
-			if randf() > MENU_FILL:
+			if randf() > MAP_BG_FILL:
+				continue
+			if absf(crack.get_noise_2d(x, y)) < MAP_BG_CRACK or holes.get_noise_2d(x, y) < MAP_BG_HOLE:
 				continue
 			var at := span.position + Vector2(x + 0.5, y + 0.5) * MAP_BG_PX
 			var near := INF
@@ -624,7 +659,7 @@ func _check_win() -> void:
 
 
 func _finish_level() -> void:
-	Sfx.play("61-solve")
+	Sfx.play("62-sonar")   # under the water: the level is done
 	var key := str(level_node.get("key", level_node["id"]))
 	completed[key] = true
 	var moves := undo.size()   # one undo step per input that did something
@@ -688,6 +723,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if screen == Screen.LEVEL and won:
 			get_viewport().set_input_as_handled()
 			return   # won: on its way back already
+		if screen == Screen.MAP and overview and _ov_focus and previewing:
+			_ov_focus = false
+			Sfx.play("05-hold")
+			_ov_settle(OV_TIME)
+			get_viewport().set_input_as_handled()
+			return
 		Sfx.play("51-forfeit")
 		if screen == Screen.LEVEL:
 			if not _community_level.is_empty():
@@ -1004,8 +1045,9 @@ func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, acc
 	b.pressed.connect(func():
 		if WaveTransition.busy:
 			return
-		Sfx.play("50-menu-pick")
-		cb.call())
+		cb.call()
+		if not WaveTransition.busy:   # (a screen change clicks for itself)
+			Sfx.play("05-hold"))      # the piston's click
 	return b
 
 
@@ -1036,11 +1078,11 @@ func _build_main_menu() -> void:
 	title_buttons.add_theme_constant_override("separation", 18)
 	title_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(title_buttons)
-	play_button = _menu_button("PLAY", _play, Vector2(680, 112), 64, true)
+	play_button = _menu_button("PLAY", _play, Vector2(MENU_W, 112), 64, true)
 	_style_as_lit_power(play_button)
 	title_buttons.add_child(play_button)
 	# Editor and Online share the next row; Quit and Settings the bottom one.
-	var half := Vector2((680 - 18) / 2.0, 72)
+	var half := Vector2((MENU_W - 18) / 2.0, 72)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	title_buttons.add_child(row)
@@ -1069,6 +1111,8 @@ var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
+var _overview_check: CheckButton
+var overview := false  # setting: the map zoomed out to 3 x 3 levels (see _ov_focus)
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -1188,6 +1232,21 @@ func _build_settings() -> void:
 		_refresh_grids()
 		_save_game_settings())
 	grow.add_child(_no_grid_check)
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 16)
+	box.add_child(orow)
+	var ol := _text("Zoomed out map", 18, UITheme.MUTED)
+	ol.custom_minimum_size.x = 150
+	ol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	orow.add_child(ol)
+	_overview_check = CheckButton.new()
+	_overview_check.tooltip_text = "See 9 levels at once on the map. E zooms in on one, E again plays it"
+	_overview_check.toggled.connect(func(on: bool):
+		overview = on
+		_ov_focus = false
+		_ov_settle(OV_TIME)
+		_save_game_settings())
+	orow.add_child(_overview_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1249,6 +1308,8 @@ func _load_game_settings() -> void:
 	_no_blur_check.set_pressed_no_signal(no_blur)
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
+	overview = bool(cfg.get_value("game", "overview", false))
+	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
 	_apply_pv_fx()
 	map_bg = bool(cfg.get_value("game", "map_bg", true))
@@ -1296,6 +1357,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "bg_on_keys", bg_on_keys)
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
+	cfg.set_value("game", "overview", overview)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -1945,6 +2007,11 @@ var _pv_board: Board          # the level you're on (null for start, end, an emp
 var _pv_node := -1
 var _pv_cam := Vector2.ZERO   # the point of _pv_world in the middle of the screen
 var _pv_zoom := 1.0
+const OV_ZOOM := 0.42         # the zoomed out map: 3 x 3 levels on screen
+const OV_TIME := 0.42         # seconds: zooming between the 9 and the 1
+const OV_BAR := 2.4           # how much thicker the bars are, zoomed out
+var _ov_focus := false        # zoomed out map: zoomed in on one level (E once)
+var _ov_blur := 1.0           # the edge blur, less of it zoomed out (so the outer levels show)
 var _pv_tween: Tween
 var _pv_bars := {}   # node -> its LevelBar on the previews
 var _codes := {}     # map id -> {level id: "map.level" code name}
@@ -2057,7 +2124,7 @@ func _set_blur(v: float) -> void:
 func _apply_pv_fx() -> void:
 	if _pv_blur == null:
 		return   # still starting up: the settings load before the map UI
-	var b := 0.0 if no_blur else _blur_v * _blur_mix
+	var b := 0.0 if no_blur else _blur_v * _blur_mix * _ov_blur
 	(_pv_blur.material as ShaderMaterial).set_shader_parameter("strength", b)
 	_pv_blur.visible = b > 0.001
 	var lift := 0.0 if no_blur else _blur_v * (1.0 - _blur_mix)
@@ -2195,7 +2262,7 @@ func _preview_build() -> void:
 			lb.best = int(best_moves.get(key, -1))
 			lb.stats = level_stats.get(key, {})
 			lb.stats_scale = STATS_AT / b.scale.x
-			lb.stats_a = 1.0 if i == _pv_node else 0.0   # only the level you're on shows its stats
+			lb.stats_a = 1.0 if i == _pv_node and _pv_stats_on() else 0.0   # only the level you're on shows its stats
 			_pv_bars[i] = lb
 			b.add_child(lb)
 			# A white line around levels you can't play yet; one the level you
@@ -2286,6 +2353,50 @@ func _pv_apply(cam: Vector2, at: Vector2, z: float) -> void:
 		return
 	_pv_world.scale = Vector2(z, z)
 	_pv_world.position = (at - cam * z).round()
+	# zoomed out, the bars under the levels thicken so they still read
+	var bold := remap(clampf(z, OV_ZOOM, 1.0), OV_ZOOM, 1.0, OV_BAR, 1.0)
+	for i in _pv_bars:
+		if is_instance_valid(_pv_bars[i]):
+			(_pv_bars[i] as LevelBar).bold = bold
+	var ob := remap(clampf(z, OV_ZOOM, 1.0), OV_ZOOM, 1.0, 0.2, 1.0)
+	if not is_equal_approx(ob, _ov_blur):
+		_ov_blur = ob
+		if _pv_blur != null:
+			var bs := 0.0 if no_blur else _blur_v * _blur_mix * _ov_blur
+			(_pv_blur.material as ShaderMaterial).set_shader_parameter("strength", bs)
+			_pv_blur.visible = bs > 0.001
+
+
+## The map's zoom at rest: 1 level a screen, or (zoomed out map) 3 x 3.
+func _pv_rest_zoom() -> float:
+	return OV_ZOOM if overview and not _ov_focus else 1.0
+
+
+## Whether the level you're on shows its stats (never on the zoomed out map).
+func _pv_stats_on() -> bool:
+	return not overview or _ov_focus
+
+
+## Glides the map's zoom to where it rests now (after the zoomed out map's
+## switch, or zooming in or out of one of its levels), fading the stats to
+## match; the view keeps the level you're on in the middle.
+func _ov_settle(time: float) -> void:
+	if screen != Screen.MAP or not previewing or not is_instance_valid(_pv_world):
+		return
+	var z0 := _pv_world.scale.x
+	var z1 := _pv_rest_zoom()
+	_pv_zoom = z1
+	var mid := _pv_screen_mid()
+	var from := (mid - _pv_world.position) / z0
+	var to := _pv_center(_pv_node)
+	_pv_cam = to
+	if is_instance_valid(_pv_bars.get(_pv_node)):
+		(_pv_bars[_pv_node] as LevelBar).fade(1.0 if _pv_stats_on() else 0.0, time)
+	if _pv_tween:
+		_pv_tween.kill()
+	_pv_tween = create_tween()
+	_pv_tween.tween_method(func(t: float): _pv_apply(from.lerp(to, t), mid, lerpf(z0, z1, t)),
+		0.0, 1.0, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
 func _pv_screen_mid() -> Vector2:
@@ -2318,13 +2429,13 @@ func _preview_open(zoom: bool) -> void:
 	_preview_build()
 	_pv_board = _pv_items.get(_pv_node) as Board
 	_pv_cam = _pv_center(_pv_node)
-	_pv_zoom = 1.0
+	_pv_zoom = _pv_rest_zoom()
 	_preview_text()
 	_refresh_map_editor()
 	var mid := _pv_screen_mid()
 	if not zoom:
 		overworld.visible = false
-		_pv_apply(_pv_cam, mid, 1.0)
+		_pv_apply(_pv_cam, mid, _pv_zoom)
 		return
 	Sfx.play("50-menu-pick")
 	_fade_blur(0.0, 1.0, PREVIEW_ZOOM)
@@ -2335,7 +2446,8 @@ func _preview_open(zoom: bool) -> void:
 		_pv_tween.kill()
 	_pv_tween = create_tween().set_parallel(true)
 	_pv_tween.tween_property(overworld, "modulate:a", 0.0, PREVIEW_ZOOM)
-	_pv_tween.tween_method(func(t: float): _pv_apply(_pv_cam, box_c.lerp(mid, t), lerpf(z0, 1.0, t)),
+	var z1 := _pv_zoom
+	_pv_tween.tween_method(func(t: float): _pv_apply(_pv_cam, box_c.lerp(mid, t), lerpf(z0, z1, t)),
 		0.0, 1.0, PREVIEW_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_pv_tween.chain().tween_callback(func():
 		overworld.visible = false
@@ -2410,26 +2522,33 @@ func _preview_step(d: Vector2i) -> void:
 	var left := _pv_node
 	_pv_node = Campaign.node_at(maps[map_index], overworld.player)
 	_pv_board = _pv_items.get(_pv_node) as Board
+	_ov_focus = false   # zoomed out map: moving on zooms back out to the 9
 	# the stats fade out under the level you leave and in under the one you reach
 	if is_instance_valid(_pv_bars.get(left)):
 		(_pv_bars[left] as LevelBar).fade(0.0, PREVIEW_GLIDE * 0.6)
 	if is_instance_valid(_pv_bars.get(_pv_node)):
-		(_pv_bars[_pv_node] as LevelBar).fade(1.0, PREVIEW_GLIDE * 1.4)
+		(_pv_bars[_pv_node] as LevelBar).fade(1.0 if _pv_stats_on() else 0.0, PREVIEW_GLIDE * 1.4)
 	_minimap.travel(_pv_node, PREVIEW_GLIDE)
 	_preview_text()
 	var mid := _pv_screen_mid()
 	var from := _pv_cam
 	var gliding := _pv_tween != null and _pv_tween.is_running()
-	if gliding and is_instance_valid(_pv_world) and is_equal_approx(_pv_world.scale.x, 1.0):
-		from = mid - _pv_world.position   # where the view is now, mid-glide
+	var z0 := _pv_zoom
+	if is_instance_valid(_pv_world):
+		z0 = _pv_world.scale.x
+		if gliding or not is_equal_approx(z0, _pv_rest_zoom()):
+			from = (mid - _pv_world.position) / z0   # where the view is now, mid-glide
+	var z1 := _pv_rest_zoom()
+	_pv_zoom = z1
 	var to := _pv_center(_pv_node)
 	_pv_cam = to
 	if _pv_tween:
 		_pv_tween.kill()
 	_pv_tween = create_tween()
 	# From a standstill ease in and out; mid-glide it's already moving, so only ease out.
-	_pv_tween.tween_method(func(t: float): _pv_apply(from.lerp(to, t), mid, 1.0),
-		0.0, 1.0, PREVIEW_GLIDE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if gliding else Tween.EASE_IN_OUT)
+	var time := PREVIEW_GLIDE if is_equal_approx(z0, z1) else OV_TIME
+	_pv_tween.tween_method(func(t: float): _pv_apply(from.lerp(to, t), mid, lerpf(z0, z1, t)),
+		0.0, 1.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if gliding else Tween.EASE_IN_OUT)
 
 
 func _preview_text() -> void:
@@ -2485,6 +2604,13 @@ func _preview_key(k: InputEventKey) -> void:
 		_through_gate(kind)
 		return
 	if _pv_board == null:
+		return
+	if overview and not _ov_focus:
+		# zoomed out map: the first E zooms in on the level, the second plays it
+		# (pressed mid-zoom, it carries straight on into the level, no cut)
+		_ov_focus = true
+		Sfx.play("05-hold")
+		_ov_settle(OV_TIME)
 		return
 	Sfx.play("50-menu-pick")
 	var node: Dictionary = n.duplicate()
@@ -2648,11 +2774,84 @@ func _zoom_out_of_level() -> void:
 	_pv_tween = create_tween().set_parallel(true)
 	_pv_tween.tween_method(place, 0.0, 1.0, LEVEL_ZOOM).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_pv_tween.chain().tween_callback(func():
-		old.queue_free()   # it landed on the preview's place: swap them
-		if is_instance_valid(pvb):
-			pvb.self_modulate.a = 1.0
 		_pv_zooming = null
-		_pv_apply(_pv_cam, _pv_screen_mid(), 1.0))
+		_pv_apply(_pv_cam, _pv_screen_mid(), _pv_rest_zoom())
+		_pop_reset(old, pvb))
+
+
+const POP_OUT := 0.2      # the won board's moved pieces pop away
+const POP_IN := 0.24      # and pop back in where the level starts
+const POP_SPREAD := 0.12  # each piece a little after the last, at random
+
+## A won level back on the map goes back to how it starts: every piece that
+## moved pops away on the won board, then the start's pieces pop in, each with
+## a pop.
+func _pop_reset(old: Board, pvb: Board) -> void:
+	if not is_instance_valid(pvb):
+		if is_instance_valid(old):
+			old.queue_free()
+		return
+	var moved := _moved_cells(old.state, pvb.state) if is_instance_valid(old) else []
+	if moved.is_empty() or not is_instance_valid(old):
+		if is_instance_valid(old):
+			old.queue_free()
+		pvb.self_modulate.a = 1.0
+		return
+	var delay := {}
+	for i in moved:
+		delay[i] = randf() * POP_SPREAD
+	# 0 -> 1: a quick swell (to 1.18), then down to nothing; and the reverse
+	var out_k := func(t: float) -> float:
+		return lerpf(1.0, 1.18, t / 0.35) if t < 0.35 else lerpf(1.18, 0.0, (t - 0.35) / 0.65)
+	var in_k := func(t: float) -> float:
+		return lerpf(0.0, 1.18, t / 0.65) if t < 0.65 else lerpf(1.18, 1.0, (t - 0.65) / 0.35)
+	var tw := create_tween()
+	tw.tween_callback(func(): Sfx.play("63-pop"))
+	tw.tween_method(func(t: float):
+		if not is_instance_valid(old):
+			return
+		for i in moved:
+			old.cell_scale[i] = out_k.call(clampf((t - delay[i]) / POP_OUT, 0.0, 1.0))
+		old.queue_redraw(), 0.0, POP_OUT + POP_SPREAD, POP_OUT + POP_SPREAD)
+	tw.tween_callback(func():
+		if is_instance_valid(old):
+			old.queue_free()
+		if is_instance_valid(pvb):
+			for i in moved:
+				pvb.cell_scale[i] = 0.0
+			pvb.self_modulate.a = 1.0
+			pvb.queue_redraw()
+		Sfx.play("63-pop"))
+	tw.tween_method(func(t: float):
+		if not is_instance_valid(pvb):
+			return
+		for i in moved:
+			pvb.cell_scale[i] = in_k.call(clampf((t - delay[i]) / POP_IN, 0.0, 1.0))
+		pvb.queue_redraw(), 0.0, POP_IN + POP_SPREAD, POP_IN + POP_SPREAD)
+	tw.tween_callback(func():
+		if is_instance_valid(pvb):
+			pvb.cell_scale.clear()
+			pvb.queue_redraw())
+
+
+## Cells whose piece (block, piston, hold or cat) differs between two states
+## of the same level.
+func _moved_cells(a: LevelState, b: LevelState) -> Array:
+	var out := []
+	if a == null or b == null or a.width != b.width or a.height != b.height:
+		return out
+	var pa := {}
+	var pb := {}
+	for c in a.players:
+		pa[a.idx(c)] = true
+	for c in b.players:
+		pb[b.idx(c)] = true
+	for i in a.color_map.size():
+		var ka := [a.color_map[i], a.hold_map[i], a.piston_map[i], pa.has(i)]
+		var kb := [b.color_map[i], b.hold_map[i], b.piston_map[i], pb.has(i)]
+		if ka != kb:
+			out.append(i)
+	return out
 
 
 ## Opens map node i's level in the editor (making the file if it has none);

@@ -1,7 +1,9 @@
 class_name Minimap
 extends Control
 ## The level previews' minimap, top right: the map as white dots and lines,
-## like the traces on a chip. Solved levels are small dots, unsolved ones hollow rings, the start an open ring,
+## like the traces on a chip. Solved levels are green dots, the ones you can
+## play next blue rings, locked ones faint rings; roads between finished
+## levels are green. The start is an open ring,
 ## the end a filled dot; roads are solid or dotted lines (hard levels' jumps
 ## aren't drawn). Locked levels and roads are faint. A ring marks where you
 ## are: as you travel it shrinks away at the level you left and grows at the
@@ -108,6 +110,8 @@ func _draw() -> void:
 		if a < 0 or b < 0 or _kind(a) == "hard" or _kind(b) == "hard":
 			continue
 		var col := Color(1, 1, 1, 1.0 if _open(a) and _open(b) else FAINT)
+		if _finished(a) and _finished(b):
+			col = LevelBar.SOLVED   # a road between finished levels: green
 		_road(at[a], at[b], str(r.get("style", "solid")) == "dotted", col, _gap(a), _gap(b))
 	for i in _nodes().size():
 		var col := Color(1, 1, 1, 1.0 if _open(i) else FAINT)
@@ -118,9 +122,11 @@ func _draw() -> void:
 				draw_circle(at[i], END, col, true, -1.0, true)
 			_:
 				if world.is_done(i):
-					draw_circle(at[i], DOT, col, true, -1.0, true)          # solved: filled
+					draw_circle(at[i], DOT, LevelBar.SOLVED, true, -1.0, true)   # solved: a green dot
+				elif _open(i):
+					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, LevelBar.UNSOLVED, 2.5, true)  # playable next: blue
 				else:
-					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.5, true)  # not yet: a hollow ring
+					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.5, true)  # locked: a faint ring
 	_counter(at)
 	# where you are: shrinking away behind you, growing where you're going
 	var e := _t * _t * (3.0 - 2.0 * _t)
@@ -128,6 +134,17 @@ func _draw() -> void:
 		draw_arc(at[_from], RING * (1.0 - e), 0.0, TAU, 32, Color(1, 1, 1, 1.0 - e * 0.5), LINE, true)
 	if cur >= 0 and cur < at.size() and e > 0.0:
 		draw_arc(at[cur], RING * e, 0.0, TAU, 32, Color(1, 1, 1, 0.5 + e * 0.5), LINE, true)
+
+
+## Node i counts as finished for the roads: a solved level, the start, or
+## an end you can go through.
+func _finished(i: int) -> bool:
+	match _kind(i):
+		"start":
+			return true
+		"end":
+			return _open(i)
+	return world.is_done(i)
 
 
 ## How far a road stops short of node i.
