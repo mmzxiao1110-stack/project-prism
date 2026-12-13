@@ -1001,6 +1001,15 @@ func _build_fx() -> void:
 	name_l.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	name_l.offset_top = 190
 	title_screen.add_child(name_l)
+	var ver_l := Label.new()   # the version, under the title
+	ver_l.text = "BETA  v%s" % str(ProjectSettings.get_setting("application/config/version", "0.1"))
+	ver_l.add_theme_font_override("font", font)
+	ver_l.add_theme_font_size_override("font_size", 24)
+	ver_l.add_theme_color_override("font_color", Color("8c8c99"))
+	ver_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ver_l.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	ver_l.offset_top = 372
+	title_screen.add_child(ver_l)
 
 	# Menu: a column of soft words, used by the title screen and by Esc.
 	menu_root = Control.new()
