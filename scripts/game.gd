@@ -2926,7 +2926,7 @@ func _open_in_editor(i: int) -> void:
 
 
 const CORNER_GLOW := Color("d4fcd2")   # a solved level's glow: very light, rich green
-const CORNER_GLOW_A := 0.5             # its opacity right in the corner
+const CORNER_GLOW_A := 0.18            # its opacity right in the corner
 var _corner_glow := 0.0
 
 

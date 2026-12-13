@@ -157,12 +157,9 @@ var box_a := 1.0:
 	set(v):
 		box_a = v
 		if _box:
-			_box.queue_redraw()
-const BOX_DIR := Vector2(0.57, 0.82)          # which way it runs: down and to the right, steeper than 45 degrees
-const BOX_GAP := 150.0                       # how far off along BOX_DIR the sheets start
-const BOX_LONG := 6000.0                     # how far it runs (past the screen)
-const BOX_SIDE := Color(1, 1, 1, 0.045)      # the right sheet: barely lighter than the background
-const BOX_FRONT := Color(1, 1, 1, 0.028)     # the front sheet, a touch darker, so the fold shows
+			_box.redraw()
+const BOX_OFF := Vector2(110, 110)            # the shadow's displacement, in the board's units
+const BOX_COL := Color(0, 0, 0, 0.85)        # the shadow grid: near black
 var _box: Node2D
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -1104,25 +1101,43 @@ func _update_box() -> void:
 		_box.visible = on and box_a > 0.01
 
 
-## The block: the card's own outline swept down and to the right, cut a little
-## way out, so its edges line up with the card's corners and its cut top is
-## the card's size. Smooth edges; a clear space is kept round the card.
+## The shadow: the board's own grid, displaced down and to the right, near
+## black. It's masked to outside the card (the card's tiles are see-through,
+## and the shadow showing through them doubles the grid lines).
 class BoxSides extends Node2D:
+	var _shade: Node2D
+
+	func _ready() -> void:
+		clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		_shade = Shade.new()
+		add_child(_shade)
+
+	func redraw() -> void:
+		queue_redraw()
+		if _shade:
+			_shade.queue_redraw()
+
+	## The mask: the shadow's area less the card's.
 	func _draw() -> void:
 		var b := get_parent() as Board
 		if b == null or b.state == null:
 			return
 		var r := Rect2(Vector2(b.state.origin) * Board.CELL, b.pixel_size())
-		var tr := Vector2(r.end.x, r.position.y)
-		var bl := Vector2(r.position.x, r.end.y)
-		var br := r.end
-		# The pillar, as a folded piece of paper: two flat sheets, its right side
-		# and its front, creased along the line from the card's bottom right
-		# corner. No top, no clipping: each sheet starts a gap off along the
-		# same direction, so its edges, run back, meet the card's corners, and
-		# the opening they leave is the card's own size.
-		var o := Board.BOX_DIR * Board.BOX_GAP
-		var far := Board.BOX_DIR * Board.BOX_LONG / maxf(b.scale.x, 0.01)
-		var a := b.box_a
-		draw_colored_polygon(PackedVector2Array([tr + o, tr + far, br + far, br + o]), Color(Board.BOX_SIDE, Board.BOX_SIDE.a * a))
-		draw_colored_polygon(PackedVector2Array([bl + o, br + o, br + far, bl + far]), Color(Board.BOX_FRONT, Board.BOX_FRONT.a * a))
+		var sh := Rect2(r.position + Board.BOX_OFF, r.size)
+		for part in Geometry2D.clip_polygons(_quad(sh), _quad(r)):
+			if not Geometry2D.is_polygon_clockwise(part):
+				draw_colored_polygon(part, Color.WHITE)
+
+	func _quad(q: Rect2) -> PackedVector2Array:
+		return PackedVector2Array([q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)])
+
+
+class Shade extends Node2D:
+	func _draw() -> void:
+		var b := get_parent().get_parent() as Board
+		if b == null or b.state == null:
+			return
+		var col := Color(Board.BOX_COL, Board.BOX_COL.a * b.box_a)
+		for y in b.state.height:
+			for x in b.state.width:
+				draw_texture(Board.TEX_GRID, b._cell_px(Vector2i(x, y)) + Board.BOX_OFF, col)
