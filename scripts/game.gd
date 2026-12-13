@@ -2238,8 +2238,9 @@ func _fade_other_previews(delta: float) -> void:
 	_pv_arrows.dirs = dirs
 
 
-const EDGE_TINT := 0.32                # how strongly the edge blur glows with the level's status
+const EDGE_TINT := 0.2                 # how strongly the edge blur glows with the level's status
 const HARD_COL := Color("e0707a")       # a hard level's (unsolved) edge glow
+const SOLVED_GLOW := Color("1aff5e")    # a solved level's: vivid green
 var _edge_tint := Color(0, 0, 0, 0)
 
 
@@ -2254,7 +2255,7 @@ func _tint_edges(delta: float) -> void:
 		var m: Dictionary = maps[map_index]
 		var n: Dictionary = m["nodes"][_pv_node]
 		if completed.has("%s/%s" % [m["id"], n["id"]]):
-			want = Color(LevelBar.SOLVED, EDGE_TINT)
+			want = Color(SOLVED_GLOW, EDGE_TINT)
 		elif str(n.get("kind", "")) == "hard":
 			want = Color(HARD_COL, EDGE_TINT)
 	var k := 1.0 - exp(-delta * 5.0)
