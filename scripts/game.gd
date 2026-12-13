@@ -239,7 +239,8 @@ func _show_level(node: Dictionary) -> void:
 	state = LevelState.from_level(level_data, false)
 	state.auto_settle = false
 	board = Board.new()
-	board.show_grid = true
+	board.add_to_group("level_board")
+	_apply_grid(board)
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	_stat("attempts")   # every start from the beginning (restarts too)
 	world.add_child(board)
@@ -1066,6 +1067,8 @@ var _hide_previews_check: CheckButton
 var _bg_keys_check: CheckButton
 var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
+var _no_grid_check: CheckButton
+var no_grid := false   # setting: no grid under the levels (and their map previews)
 
 
 func _panel(parent: Control, width: float) -> VBoxContainer:
@@ -1171,9 +1174,39 @@ func _build_settings() -> void:
 		_apply_pv_fx()
 		_save_game_settings())
 	nrow.add_child(_no_blur_check)
+	var grow := HBoxContainer.new()
+	grow.add_theme_constant_override("separation", 16)
+	box.add_child(grow)
+	var gl := _text("No grid", 18, UITheme.MUTED)
+	gl.custom_minimum_size.x = 150
+	gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grow.add_child(gl)
+	_no_grid_check = CheckButton.new()
+	_no_grid_check.tooltip_text = "Hide the grid under the levels: the blocks sit on the glass panel"
+	_no_grid_check.toggled.connect(func(on: bool):
+		no_grid = on
+		_refresh_grids()
+		_save_game_settings())
+	grow.add_child(_no_grid_check)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
+
+
+## A level's board: the grid, or (with No grid on) the frosted glass panel alone.
+func _apply_grid(b: Board) -> void:
+	b.show_grid = not no_grid
+	if b.state != null:
+		b._update_glass()
+		b.queue_redraw()
+
+
+## The No grid switch: the level being played and every map preview follow it.
+func _refresh_grids() -> void:
+	if not is_inside_tree():
+		return
+	for b in get_tree().get_nodes_in_group("level_board"):
+		_apply_grid(b)
 
 
 func _open_settings() -> void:
@@ -1214,6 +1247,9 @@ func _load_game_settings() -> void:
 	_bg_keys_check.set_pressed_no_signal(bg_on_keys)
 	no_blur = bool(cfg.get_value("game", "no_blur", false))
 	_no_blur_check.set_pressed_no_signal(no_blur)
+	no_grid = bool(cfg.get_value("game", "no_grid", false))
+	_no_grid_check.set_pressed_no_signal(no_grid)
+	_refresh_grids()
 	_apply_pv_fx()
 	map_bg = bool(cfg.get_value("game", "map_bg", true))
 	_apply_volume(v)
@@ -1259,6 +1295,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "hide_previews", hide_previews)
 	cfg.set_value("game", "bg_on_keys", bg_on_keys)
 	cfg.set_value("game", "no_blur", no_blur)
+	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2352,7 +2389,8 @@ func _preview_board(i: int) -> Board:
 	var s := LevelState.from_level(data, false)
 	s.auto_settle = false
 	var b := Board.new()
-	b.show_grid = true
+	b.add_to_group("level_board")
+	_apply_grid(b)
 	b.set_state(s, true)
 	return b
 
