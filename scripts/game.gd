@@ -2933,8 +2933,20 @@ func _update_status_bar(delta: float) -> void:
 		want = LevelBar.SOLVED if completed.has("%s/%s" % [m["id"], n["id"]]) else LevelBar.UNSOLVED
 	var k := 1.0 - exp(-delta * 6.0)
 	_status_col = _status_col.lerp(want, k)
-	if not _status_col.is_equal_approx(_status_bar.col):
+	# the small corners on the level you're on: where its board is on screen
+	var cur = _pv_items.get(_pv_node)
+	var on := is_instance_valid(cur) and cur is Board and (cur as Board).state != null \
+		and not is_instance_valid(_pv_zooming) and _pv_ui.visible
+	var rect := _status_bar.board_rect
+	if on:
+		var bd: Board = cur
+		var to_ui := _status_bar.get_global_transform_with_canvas().affine_inverse() * bd.get_global_transform_with_canvas()
+		rect = to_ui * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
+	var ba := move_toward(_status_bar.board_a, (cur as CanvasItem).modulate.a if on else 0.0, delta * 5.0)
+	if not _status_col.is_equal_approx(_status_bar.col) or rect != _status_bar.board_rect or ba != _status_bar.board_a:
 		_status_bar.col = _status_col
+		_status_bar.board_rect = rect
+		_status_bar.board_a = ba
 		_status_bar.queue_redraw()
 
 
@@ -2945,6 +2957,17 @@ class StatusBar extends Control:
 	const ARM_Y := 340.0    # and down or up the side
 	const STEPS := 64
 	var col := Color(0, 0, 0, 0)
+	## The level you're on, on screen (this control's space), and how much its
+	## small corners show.
+	var board_rect := Rect2()
+	var board_a := 0.0
+	## The small corners: art pixels this many screen pixels across (rounded to
+	## whole pixels of the real window, so every one is the same size), a gap
+	## of GAP of them off the board, and each arm's thickness pixel by pixel:
+	## two thick, then one, then a few dots.
+	const PX := 3.0
+	const GAP := 3
+	const ARM := [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1]
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2963,6 +2986,33 @@ class StatusBar extends Control:
 		_arm(tl, Vector2.DOWN, ARM_Y, c)
 		_arm(br, Vector2.LEFT, ARM_X, c)
 		_arm(br, Vector2.UP, ARM_Y, c)
+		if board_a > 0.002 and board_rect.size.x > 0.0:
+			_pixel_corners(Color(col, col.a * board_a))
+
+	## Pixel corners round the board, top left and bottom right, snapped to the
+	## real window's pixels.
+	func _pixel_corners(c: Color) -> void:
+		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+		var s := ft.get_scale().x
+		var real := maxf(1.0, roundf(PX * s))       # one art pixel, in real pixels
+		var p := real / s                           # and in this control's space
+		var inv := ft.affine_inverse()
+		var tl := inv * (ft * (board_rect.position - Vector2(p, p) * (GAP + 2))).round()
+		var br := inv * (ft * (board_rect.end + Vector2(p, p) * (GAP + 2))).round()
+		for i in ARM.size():
+			for j in int(ARM[i]):
+				_px(tl, Vector2.RIGHT * i + Vector2.DOWN * j, p, c)
+				_px(tl, Vector2.DOWN * i + Vector2.RIGHT * j, p, c)
+				_px(br, Vector2.LEFT * i + Vector2.UP * j, p, c, true)
+				_px(br, Vector2.UP * i + Vector2.LEFT * j, p, c, true)
+
+	## One art pixel, `at` art pixels from a corner (from the bottom right
+	## one, counted up and left).
+	func _px(corner: Vector2, at: Vector2, p: float, c: Color, back := false) -> void:
+		var pos := corner + at * p
+		if back:
+			pos -= Vector2(p, p)
+		draw_rect(Rect2(pos, Vector2(p, p)), c)
 
 	## One arm from the corner: a shape tapering from THICK to a point, its
 	## start pushed back half a thickness so the two arms meet in a square.
