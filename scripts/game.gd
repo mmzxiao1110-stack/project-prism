@@ -442,6 +442,9 @@ func _menu_process(delta: float) -> void:
 
 const MAP_BG_PX := 80.0      # a cell of the map's block backdrop, in _pv_world
 const MAP_BG_GAP := 2        # empty cells kept around every level
+const MAP_BG_FILL := 0.5     # how full the map's backdrop is, between its gaps and cracks
+const MAP_BG_CRACK := 0.07   # how wide its cracks are (a band of the noise around 0)
+const MAP_BG_HOLE := -0.3    # where the noise is lower than this, an empty patch
 const MAP_BG_CALM := 5       # no pistons, belts or teleports this close to a level
 var map_bg := true           # the B toggle: generated blocks behind the menu and the maps
 const MAP_BG_CHUNK := Vector2i(16, 10)   # cells per backdrop chunk
@@ -493,9 +496,20 @@ func _build_map_bg() -> void:
 	var lvl := LevelData.create(w, h, 2)
 	lvl["name"] = "Map backdrop"
 	lvl["players"] = []
+	# Gaps and cracks: thin winding cracks where one noise crosses 0, and
+	# empty patches where another dips low.
+	var crack := FastNoiseLite.new()
+	crack.seed = randi()
+	crack.frequency = 0.06
+	crack.fractal_octaves = 2
+	var holes := FastNoiseLite.new()
+	holes.seed = randi()
+	holes.frequency = 0.09
 	for y in h:
 		for x in w:
-			if randf() > MENU_FILL:
+			if randf() > MAP_BG_FILL:
+				continue
+			if absf(crack.get_noise_2d(x, y)) < MAP_BG_CRACK or holes.get_noise_2d(x, y) < MAP_BG_HOLE:
 				continue
 			var at := span.position + Vector2(x + 0.5, y + 0.5) * MAP_BG_PX
 			var near := INF
