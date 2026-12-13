@@ -79,8 +79,8 @@ const VOLUME := {
 	"51-forfeit": -13.1,
 	"61-solve": -12.0,
 	"63-pop": -10.0,
-	"60-click": -4.0,
-	"64-click-low": -4.0,
+	"60-click": -6.0,
+	"64-click-low": -6.0,
 }
 
 static var minor := false  # play the minor-key versions where there are some
