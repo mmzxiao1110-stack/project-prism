@@ -145,29 +145,6 @@ var show_grid := true
 ## background. Always there on fixed-size boards with the grid off.
 var glass := true
 var outline := true   # the faint edge line drawn when there is no grid or glass
-## A level is a card: it casts a shadow to the bottom right (levels only: the
-## map's and menu's blocks have none). `lift` (0..1) raises it further: the
-## level you're on stands up, the one you leave settles back down.
-var card := false:
-	set(v):
-		card = v
-		_update_shadow()
-var lift := 0.0:
-	set(v):
-		lift = v
-		for c in get_children():
-			if c is LevelBar:
-				c.queue_redraw()   # its bar gives way to the status outline
-## How much the card shows (its shadow and status outline): a level you're
-## playing has neither; they fade as you zoom in and out.
-var card_a := 1.0
-const LIFT_REST := 12.0   # the shadow's offset, in the board's units, resting
-const LIFT_UP := 24.0     # and lifted
-const SHADOW_OPACITY := 0.3   # the frosted shadow's (the glass shader's own)
-var _shadow: ColorRect
-## Around the level's tiles, a line in its status colour: green once it's
-## solved (collected), blue while not (the Settings' "Status outline").
-var ring := false
 var _glass_rect: ColorRect
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -410,7 +387,6 @@ func _process(delta: float) -> void:
 	else:
 		_dead_t = -1.0
 	_update_glass()
-	_update_shadow()
 	queue_redraw()
 
 
@@ -440,8 +416,6 @@ func _draw() -> void:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
-	if ring and card and not state.infinite and card_a * lift > 0.01:
-		_draw_status_ring()
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
@@ -523,48 +497,6 @@ func _draw() -> void:
 	if edit_mode:
 		_draw_selection()
 		_draw_hover()
-
-
-const RING_W := 16.0     # the status outline's thickness
-const RING_GAP := 16.0   # between it and the card's lifted shadow
-
-
-## The status outline: green or blue, around the level you're on and its
-## shadow (as far as the shadow reaches when lifted, on every side).
-func _draw_status_ring() -> void:
-	var c := card_rect()
-	var col := LevelBar.SOLVED if collected else LevelBar.UNSOLVED
-	draw_rect(c.grow(LIFT_UP + RING_GAP + RING_W * 0.5), Color(col, card_a * lift), false, RING_W)
-
-
-## The card's edges, in the board's space: the glass panel's.
-func card_rect() -> Rect2:
-	return Rect2(Vector2(state.origin) * CELL, pixel_size()).grow(ART_PX * 2)
-
-
-func _update_shadow() -> void:
-	var on := card and state != null and not state.infinite and card_a > 0.01
-	if on and _shadow == null:
-		_shadow = ColorRect.new()
-		_shadow.show_behind_parent = true
-		_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://shaders/frosted_glass.gdshader")
-		_shadow.material = mat
-		add_child(_shadow)
-		move_child(_shadow, 0)   # under the board's own glass
-	if _shadow == null:
-		return
-	_shadow.visible = on
-	if not on:
-		return
-	# The card's shadow: a frosted glass panel the card's size, down and to the
-	# right by whole art pixels, further as the card lifts.
-	var d := roundf(lerpf(LIFT_REST, LIFT_UP, lift) / ART_PX) * ART_PX
-	var r := card_rect()
-	_shadow.position = r.position + Vector2(d, d)
-	_shadow.size = r.size
-	(_shadow.material as ShaderMaterial).set_shader_parameter("opacity", SHADOW_OPACITY * card_a)
 
 
 ## Free roam has no edges, so the grid covers whatever is on screen.

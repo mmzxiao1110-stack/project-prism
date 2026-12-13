@@ -249,8 +249,6 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.add_to_group("level_board")
-	board.lift = 1.0   # the level you're in stands up, like the one you're on
-	board.card_a = 0.0 # but has no shadow or outline in play
 	_apply_grid(board)
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	_stat("attempts")   # every start from the beginning (restarts too)
@@ -1114,8 +1112,6 @@ var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
 var _dark_check: CheckButton
 var dark_previews := false   # setting: the levels around the one you're on, darker
-var _ring_check: CheckButton
-var status_ring := false     # setting: a green / blue outline round every level
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
 var overview := false  # setting: the map zoomed out to 3 x 3 levels (see _ov_focus)
@@ -1240,9 +1236,6 @@ func _build_settings() -> void:
 	grow.add_child(_no_grid_check)
 	_dark_check = _setting_row(box, "Dark previews", "Darken the levels around the one you're on, on the map", func(on: bool):
 		dark_previews = on)
-	_ring_check = _setting_row(box, "Status outline", "A green outline round levels you've solved, blue round the rest", func(on: bool):
-		status_ring = on
-		_refresh_grids())
 	var orow := HBoxContainer.new()
 	orow.add_theme_constant_override("separation", 16)
 	box.add_child(orow)
@@ -1266,11 +1259,6 @@ func _build_settings() -> void:
 ## A level's board: the grid, or (with No grid on) the frosted glass panel alone.
 func _apply_grid(b: Board) -> void:
 	b.show_grid = not no_grid
-	b.card = true           # every level: a card, with its shadow
-	b.ring = status_ring    # and its green / blue outline, if that's on
-	for c in b.get_children():
-		if c is LevelBar:
-			c.queue_redraw()    # its bar moves down clear of the outline
 	if b.state != null:
 		b._update_glass()
 		b.queue_redraw()
@@ -1344,8 +1332,6 @@ func _load_game_settings() -> void:
 	_no_grid_check.set_pressed_no_signal(no_grid)
 	dark_previews = bool(cfg.get_value("game", "dark_previews", false))
 	_dark_check.set_pressed_no_signal(dark_previews)
-	status_ring = bool(cfg.get_value("game", "status_ring", false))
-	_ring_check.set_pressed_no_signal(status_ring)
 	_refresh_grids()
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
@@ -1398,7 +1384,6 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
 	cfg.set_value("game", "dark_previews", dark_previews)
-	cfg.set_value("game", "status_ring", status_ring)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2224,11 +2209,6 @@ func _fade_other_previews(delta: float) -> void:
 		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
-		# the level you're on lifts; the others settle down
-		if it is Board:
-			if it.self_modulate.a > 0.99:   # (once a board zoomed out of has landed)
-				(it as Board).card_a = 1.0
-			(it as Board).lift = lerpf((it as Board).lift, 1.0 if i == _pv_node else 0.0, 1.0 - exp(-delta * 9.0))
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
 		return
@@ -2312,7 +2292,6 @@ func _preview_build() -> void:
 			lb.best = int(best_moves.get(key, -1))
 			lb.stats = level_stats.get(key, {})
 			lb.stats_scale = STATS_AT / b.scale.x
-			b.lift = 1.0 if i == _pv_node else 0.0
 			lb.stats_a = 1.0 if i == _pv_node and _pv_stats_on() else 0.0   # only the level you're on shows its stats
 			_pv_bars[i] = lb
 			b.add_child(lb)
@@ -2764,8 +2743,6 @@ func _zoom_into_level(node: Dictionary) -> void:
 	_pv_zooming = pvb
 	var to_pos := board.position
 	var to_sc := board.scale.x
-	board.card_a = 1.0   # the preview's shadow and outline fade as it zooms in
-	create_tween().tween_property(board, "card_a", 0.0, LEVEL_ZOOM).set_ease(Tween.EASE_IN)
 	var from_pos := w.position + w.scale.x * pvb.position
 	var from_sc := w.scale.x * pvb.scale.x
 	var b := board
@@ -2808,8 +2785,6 @@ func _zoom_out_of_level() -> void:
 	var w := _pv_world
 	var pvb := _pv_board
 	pvb.self_modulate.a = 0.0   # the old board stands in for its tiles until it lands (its bar shows)
-	pvb.card_a = 0.0            # and for its shadow and outline, fading in
-	create_tween().tween_property(old, "card_a", 1.0, LEVEL_ZOOM).set_ease(Tween.EASE_OUT)
 	_pv_zooming = pvb
 	var to_pos := w.position + w.scale.x * pvb.position
 	var to_sc := w.scale.x * pvb.scale.x

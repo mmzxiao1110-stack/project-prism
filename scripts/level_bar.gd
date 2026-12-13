@@ -1,6 +1,6 @@
 class_name LevelBar
 extends Node2D
-## The bar under a level's preview, tapering off at both ends like the white
+## The bars under and over a level's preview, tapering off at both ends like the white
 ## barrier lines: green once you've solved it, blue while you haven't. Under a
 ## green bar, on the level you're on (fading in and out as you travel), your
 ## record for the level in white: the fewest moves you beat it
@@ -10,7 +10,6 @@ extends Node2D
 const SOLVED := Color("8ccda0")   # light green: the slime block's
 const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
-const GAP_RING := 20.0        # with the status outline on: the stats clear of it and its shadow
 const STEPS := 32
 const COL_W := 196.0          # each stat's column
 
@@ -45,20 +44,19 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var px := float(Board.ART_PX)
-	var y := _y()
+	var y := top + px * GAP
 	var col := SOLVED if solved else UNSOLVED
 	var thick := px * 2.0 * bold
-	var a := Vector2(-px * 4.0, y)
-	var b := Vector2(width + px * 4.0, y)
-	var par := get_parent() as Board
-	# with the status outline on, the level you're on has it instead of the bar
-	var bar_a := 1.0 - par.lift * par.card_a if par != null and par.ring and par.card else 1.0
-	for k in (STEPS if bar_a > 0.01 else 0):
-		var t0 := float(k) / STEPS
-		var t1 := float(k + 1) / STEPS
-		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
-		var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
-		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper * bar_a), maxf(1.0, thick * taper))
+	# one bar under the level and one over it, like a sandwich
+	for by in [y, -px * GAP]:
+		var a := Vector2(-px * 4.0, by)
+		var b := Vector2(width + px * 4.0, by)
+		for k in STEPS:
+			var t0 := float(k) / STEPS
+			var t1 := float(k + 1) / STEPS
+			var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
+			var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
+			draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
 	if not solved or stats_a <= 0.001:
 		return
 	var items := [
@@ -81,16 +79,9 @@ func _draw() -> void:
 ## Where the stats are drawn, in the bar's own space: from the numbers' tops
 ## to the labels' baseline, across all five columns.
 func stats_rect() -> Rect2:
-	var y := _y()
+	var y := top + float(Board.ART_PX) * GAP
 	var k := stats_scale
 	return Rect2(width * 0.5 - COL_W * 2.5 * k, y + 40.0 * k, COL_W * 5.0 * k, 74.0 * k)
-
-
-## The bar's height: lower when the board has its status outline.
-func _y() -> float:
-	var b := get_parent() as Board
-	var t := b.lift * b.card_a if b != null and b.ring and b.card else 0.0
-	return top + float(Board.ART_PX) * lerpf(GAP, GAP_RING, t)
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:
