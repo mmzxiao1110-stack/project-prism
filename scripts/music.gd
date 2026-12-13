@@ -6,7 +6,7 @@ extends Node
 ## random order, before any plays again, and a new bag never opens with the
 ## song that just ended.
 ##
-## Each plays at half speed at its own pitch, in a big reverb.
+## Each is slowed to half speed at its own pitch (in the files), in a big reverb.
 ##
 ## Everything fades: a new song fades in slowly, the old one fades out under
 ## it, a song fades out over its last seconds, and the very first song of a
@@ -23,9 +23,8 @@ const FADE_IN := 3.0        # seconds: a new song coming in
 const FIRST_FADE_IN := 5.0  # the session's first song, up from silence
 const FADE_OUT := 2.0       # the old song, when you enter or leave a level
 const END_FADE := 4.0       # a song fades out over its last 4 s (of the song) as the next comes in
-## Every song plays at half speed at its own pitch, in a big reverb.
-const PITCH := 0.5          # the player: half speed (and an octave down) ...
-const PITCH_BACK := 2.0     # ... and the bus shifts it back up: same pitch, half speed
+## The song files are already slowed to half speed at their own pitch
+## (stretched from the original WAVs), and play in a big reverb.
 const BUS := "Music"
 
 static var _node: Music
@@ -50,8 +49,7 @@ static func _get_node() -> Music:
 	return _node
 
 
-## The music's own bus: a pitch shift (undoing the slow-down's drop) and a
-## large, wet reverb, into the master.
+## The music's own bus: a large, wet reverb, into the master.
 static func _make_bus() -> void:
 	if AudioServer.get_bus_index(BUS) >= 0:
 		return
@@ -59,11 +57,6 @@ static func _make_bus() -> void:
 	var i := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, BUS)
 	AudioServer.set_bus_send(i, "Master")
-	var ps := AudioEffectPitchShift.new()
-	ps.pitch_scale = PITCH_BACK
-	ps.fft_size = AudioEffectPitchShift.FFT_SIZE_2048
-	ps.oversampling = 4
-	AudioServer.add_bus_effect(i, ps)
 	var r := AudioEffectReverb.new()
 	r.room_size = 0.85
 	r.damping = 0.4
@@ -109,7 +102,6 @@ func _start(song: String, fade_in: float, fade_old: float) -> void:
 		_fade_out(_cur, fade_old)
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
-	p.pitch_scale = PITCH
 	p.bus = BUS
 	p.volume_linear = 0.0
 	_cur = p
