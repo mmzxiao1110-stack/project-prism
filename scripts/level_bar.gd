@@ -7,7 +7,7 @@ extends Node2D
 ## in, and your attempts (times started from the beginning), resets, undos and
 ## inputs. Drawn in the board's own space.
 
-const SOLVED := Color("6fe08a")
+const SOLVED := Color("8ccda0")   # light green: the slime block's
 const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
 const STEPS := 32

@@ -145,6 +145,13 @@ var show_grid := true
 ## background. Always there on fixed-size boards with the grid off.
 var glass := true
 var outline := true   # the faint edge line drawn when there is no grid or glass
+## A level's grey frame: a thin line around its tiles, as far out as the gap
+## between two tiles (levels only: the map's and menu's blocks have none).
+var frame := false
+## And outside that, a thicker line in the level's status colour: green once
+## it's solved (collected), blue while not (the Settings' "Status outline").
+var ring := false
+const FRAME_COL := Color(0.62, 0.63, 0.68, 0.9)
 var _glass_rect: ColorRect
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -416,6 +423,8 @@ func _draw() -> void:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
+	if (frame or ring) and not state.infinite:
+		_draw_frames()
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
@@ -497,6 +506,19 @@ func _draw() -> void:
 	if edit_mode:
 		_draw_selection()
 		_draw_hover()
+
+
+## The level's grey frame, a tile gap out from its tiles, and (Status
+## outline) the thicker green or blue line a tile gap outside that.
+func _draw_frames() -> void:
+	var gap := float(CELL - TILE)
+	var r := Rect2(Vector2(state.origin) * CELL, pixel_size())
+	var w := float(ART_PX)
+	if frame:
+		draw_rect(r.grow(gap + w * 0.5), FRAME_COL, false, w)
+	if ring:
+		var rw := w * 2.0
+		draw_rect(r.grow(gap + w + gap + rw * 0.5), LevelBar.SOLVED if collected else LevelBar.UNSOLVED, false, rw)
 
 
 ## Free roam has no edges, so the grid covers whatever is on screen.
