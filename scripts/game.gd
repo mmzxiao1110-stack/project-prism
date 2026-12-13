@@ -3237,10 +3237,20 @@ class StatusBar extends Control:
 	const SMALL_THICK := 2   # the board's corners
 	const SMALL_LEN := 76    # pixels along each side
 	const GAP := 8           # pixels between the board and its corners: as far as the screen's corners are from its edges (INSET)
-	const GLOW := Color("8ccda0")   # the glow: the solved green
-	const GLOW_A := 0.55
-	const BIG_GLOW := 16.0          # art pixels wide
-	const SMALL_GLOW := 9.0
+	## The light's layers: [share of the reach, strength, colour]. A warm,
+	## nearly white core by the line, through warm green, out to a long faint
+	## green. Added together they fall off softly, like light.
+	const LIGHT_LAYERS := [
+		[0.06, 0.75, Color("fff4c8")],
+		[0.16, 0.45, Color("e2f5b0")],
+		[0.38, 0.28, Color("a8e0a0")],
+		[0.7, 0.16, Color("8ccda0")],
+		[1.0, 0.1, Color("7cc49a")],
+	]
+	const BIG_GLOW := 44.0          # art pixels: the screen's corners light nearly to the board's
+	const SMALL_GLOW := 40.0
+	var _glows := []
+	var _light: Control
 	var col := Color(0, 0, 0, 0)
 	## The level you're on, on screen (this control's space), and how much its
 	## corners show.
@@ -3252,8 +3262,20 @@ class StatusBar extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
+		_light = Control.new()   # the corners' light, added onto the screen
+		_light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_light.show_behind_parent = true
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_light.material = m
+		_light.draw.connect(_draw_light)
+		add_child(_light)
 
 	func _draw() -> void:
+		_glows.clear()
+		if _light:
+			_light.queue_redraw()   # (it draws what this fills in below)
 		if col.a <= 0.002:
 			return
 		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
@@ -3282,43 +3304,51 @@ class StatusBar extends Control:
 			_corner(btl, 1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
 			_corner(bbr, -1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
 
-	## A soft green glow on one side of a corner's two arms: `side` 1 on the
-	## inside of the corner (the screen's corners: towards the middle), -1 on
-	## the outside (the board's: away from the board). `g` pixels wide, fading
-	## out across and along the arm the way the line thins.
+	## Light from a corner, on one side of its two arms: `side` 1 on the inside
+	## of the corner (the screen's corners: towards the middle), -1 on the
+	## outside (the board's: away from the board), reaching `g` art pixels.
+	## Drawn added onto what's behind (light, not paint) in layers: a hot, warm
+	## core against the line and wider, fainter green falloff, so it fades
+	## out like light does. It thins along the arm the way the line does.
 	func _glow(at: Vector2, d: float, nx: int, ny: int, thick: int, side: float, g: float, p: float, a: float) -> void:
-		if a <= 0.002:
-			return
-		_glow_arm(at, d, true, nx, thick, side, g, p, a)
-		_glow_arm(at, d, false, ny, thick, side, g, p, a)
-		if side < 0.0:   # round the outside of the corner itself off
-			var c := Color(GLOW, a * GLOW_A)
-			var z := Color(GLOW, 0.0)
-			draw_polygon(PackedVector2Array([at, at + Vector2(-g, 0) * p * d, at + Vector2(-g, -g) * p * d * 0.7, at + Vector2(0, -g) * p * d]),
-				PackedColorArray([c, z, z, z]))
+		if a > 0.002:
+			_glows.append([at, d, nx, ny, thick, side, g, p, a])
 
-	func _glow_arm(at: Vector2, d: float, along_x: bool, n: int, thick: int, side: float, g: float, p: float, a: float) -> void:
+	func _draw_light() -> void:
+		for gl in _glows:
+			for layer in LIGHT_LAYERS:
+				var w: float = gl[6] * layer[0]
+				var c: Color = Color(layer[2], layer[1] * gl[8])
+				_light_arm(gl[0], gl[1], true, gl[2], gl[4], gl[5], w, gl[7], c)
+				_light_arm(gl[0], gl[1], false, gl[3], gl[4], gl[5], w, gl[7], c)
+				if gl[5] < 0.0:   # round the outside of the corner itself
+					var at: Vector2 = gl[0]
+					var q: float = gl[7] * gl[1]
+					var z := Color(c, 0.0)
+					for k in 6:   # a quarter fan
+						var a0 := PI + k * PI / 12.0
+						var a1 := PI + (k + 1) * PI / 12.0
+						_light.draw_polygon(PackedVector2Array([at, at + Vector2(cos(a0), sin(a0)) * w * q, at + Vector2(cos(a1), sin(a1)) * w * q]),
+							PackedColorArray([c, z, z]))
+
+	func _light_arm(at: Vector2, d: float, along_x: bool, n: int, thick: int, side: float, g: float, p: float, c: Color) -> void:
 		const SEG := 24
-		# the inside glow of the second arm starts below the first arm's
 		var from := 0.0
 		if side > 0.0 and not along_x:
-			from = thick + g
+			from = thick   # the inside of the second arm starts below the first arm
 		var pt := func(i: float, w: float) -> Vector2:
 			var v := Vector2(i, w) if along_x else Vector2(w, i)
 			return at + v * p * d
+		var z := Color(c, 0.0)
 		for s in SEG:
 			var i0 := lerpf(from, n, float(s) / SEG)
 			var i1 := lerpf(from, n, float(s + 1) / SEG)
-			var f0 := pow(clampf(1.0 - i0 / n, 0.0, 1.0), 0.8)
-			var f1 := pow(clampf(1.0 - i1 / n, 0.0, 1.0), 0.8)
-			var t0 := maxf(1.0, ceilf(thick * f0 - 0.001))
-			var near0 := t0 if side > 0.0 else 0.0
-			var far0 := near0 + g * side
-			var c0 := Color(GLOW, a * GLOW_A * f0)
-			var c1 := Color(GLOW, a * GLOW_A * f1)
-			var z := Color(GLOW, 0.0)
-			draw_polygon(PackedVector2Array([pt.call(i0, near0), pt.call(i1, near0), pt.call(i1, far0), pt.call(i0, far0)]),
-				PackedColorArray([c0, c1, z, z]))
+			var f0 := pow(clampf(1.0 - i0 / n, 0.0, 1.0), 0.6)
+			var f1 := pow(clampf(1.0 - i1 / n, 0.0, 1.0), 0.6)
+			var near := float(thick) if side > 0.0 else 0.0
+			var far := near + g * side
+			_light.draw_polygon(PackedVector2Array([pt.call(i0, near), pt.call(i1, near), pt.call(i1, far), pt.call(i0, far)]),
+				PackedColorArray([Color(c, c.a * f0), Color(c, c.a * f1), z, z]))
 
 	## A point moved onto the real window's pixel grid.
 	func _snap(ft: Transform2D, at: Vector2) -> Vector2:
