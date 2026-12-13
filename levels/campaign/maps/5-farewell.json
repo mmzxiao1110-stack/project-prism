@@ -130,6 +130,42 @@
 				7,
 				1
 			]
+		},
+		{
+			"file": "res://levels/campaign/farewell/n14.json",
+			"id": "n14",
+			"kind": "main",
+			"slot": [
+				2,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/farewell/n15.json",
+			"id": "n15",
+			"kind": "main",
+			"slot": [
+				1,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/farewell/n16.json",
+			"id": "n16",
+			"kind": "main",
+			"slot": [
+				3,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/farewell/n17.json",
+			"id": "n17",
+			"kind": "main",
+			"slot": [
+				3,
+				7
+			]
 		}
 	],
 	"order": 5,
@@ -204,6 +240,31 @@
 			"a": "n13",
 			"b": "end",
 			"style": "solid"
+		},
+		{
+			"a": "n3",
+			"b": "n14",
+			"style": "dotted"
+		},
+		{
+			"a": "n14",
+			"b": "n17",
+			"style": "dotted"
+		},
+		{
+			"a": "n17",
+			"b": "n16",
+			"style": "dotted"
+		},
+		{
+			"a": "n16",
+			"b": "n1",
+			"style": "dotted"
+		},
+		{
+			"a": "n1",
+			"b": "n15",
+			"style": "dotted"
 		}
 	],
 	"theme": "farewell",

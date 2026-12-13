@@ -20,7 +20,7 @@
 		{
 			"file": "res://levels/campaign/summit/n1.json",
 			"id": "n1",
-			"kind": "hard",
+			"kind": "main",
 			"slot": [
 				0,
 				0

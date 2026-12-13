@@ -110,7 +110,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/b1.json",
 			"id": "b1",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				4,
 				6
@@ -119,7 +119,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/b2.json",
 			"id": "b2",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				5,
 				6
@@ -128,7 +128,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/b3.json",
 			"id": "b3",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				6,
 				6
@@ -137,7 +137,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/b4.json",
 			"id": "b4",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				7,
 				6
@@ -164,7 +164,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/t3.json",
 			"id": "t3",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				0,
 				3
@@ -173,7 +173,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/t4.json",
 			"id": "t4",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				0,
 				2
@@ -182,7 +182,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/g1.json",
 			"id": "g1",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				4,
 				1
@@ -191,7 +191,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/g2.json",
 			"id": "g2",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				4,
 				0
@@ -200,7 +200,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/g3.json",
 			"id": "g3",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				5,
 				0
@@ -209,7 +209,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/g4.json",
 			"id": "g4",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				6,
 				0
@@ -218,7 +218,7 @@
 		{
 			"file": "res://levels/campaign/aquarium/x1.json",
 			"id": "x1",
-			"kind": "hard",
+			"kind": "main",
 			"slot": [
 				6,
 				4
@@ -231,6 +231,14 @@
 			"slot": [
 				3,
 				1
+			]
+		},
+		{
+			"id": "n2",
+			"kind": "main",
+			"slot": [
+				6,
+				3
 			]
 		}
 	],

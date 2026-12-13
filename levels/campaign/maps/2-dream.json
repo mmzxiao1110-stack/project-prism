@@ -128,7 +128,7 @@
 		{
 			"file": "res://levels/campaign/dream/e2.json",
 			"id": "e2",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				2,
 				2
@@ -146,7 +146,7 @@
 		{
 			"file": "res://levels/campaign/dream/e4.json",
 			"id": "e4",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				2,
 				4
@@ -155,7 +155,7 @@
 		{
 			"file": "res://levels/campaign/dream/w1.json",
 			"id": "w1",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				6,
 				0
@@ -173,7 +173,7 @@
 		{
 			"file": "res://levels/campaign/dream/w3.json",
 			"id": "w3",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				7,
 				1
@@ -182,7 +182,7 @@
 		{
 			"file": "res://levels/campaign/dream/w4.json",
 			"id": "w4",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				7,
 				2
@@ -191,7 +191,7 @@
 		{
 			"file": "res://levels/campaign/dream/g1.json",
 			"id": "g1",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				4,
 				1
@@ -200,7 +200,7 @@
 		{
 			"file": "res://levels/campaign/dream/g2.json",
 			"id": "g2",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				4,
 				2
@@ -209,7 +209,7 @@
 		{
 			"file": "res://levels/campaign/dream/g3.json",
 			"id": "g3",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				4,
 				3
@@ -218,7 +218,7 @@
 		{
 			"file": "res://levels/campaign/dream/g4.json",
 			"id": "g4",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				3,
 				3
@@ -227,7 +227,7 @@
 		{
 			"file": "res://levels/campaign/dream/x1.json",
 			"id": "x1",
-			"kind": "hard",
+			"kind": "main",
 			"slot": [
 				1,
 				6
