@@ -659,7 +659,6 @@ func _check_win() -> void:
 
 
 func _finish_level() -> void:
-	Sfx.play("62-sonar")   # under the water: the level is done
 	var key := str(level_node.get("key", level_node["id"]))
 	completed[key] = true
 	var moves := undo.size()   # one undo step per input that did something
@@ -1111,6 +1110,9 @@ var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
+var _dark_check: CheckButton
+var dark_previews := false   # setting: the levels around the one you're on, darker
+const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
 var overview := false  # setting: the map zoomed out to 3 x 3 levels (see _ov_focus)
 
@@ -1232,6 +1234,8 @@ func _build_settings() -> void:
 		_refresh_grids()
 		_save_game_settings())
 	grow.add_child(_no_grid_check)
+	_dark_check = _setting_row(box, "Dark previews", "Darken the levels around the one you're on, on the map", func(on: bool):
+		dark_previews = on)
 	var orow := HBoxContainer.new()
 	orow.add_theme_constant_override("separation", 16)
 	box.add_child(orow)
@@ -1258,6 +1262,24 @@ func _apply_grid(b: Board) -> void:
 	if b.state != null:
 		b._update_glass()
 		b.queue_redraw()
+
+
+## A Settings row: a label and a switch (saved with the settings on change).
+func _setting_row(box: Container, label: String, tip: String, on_toggle: Callable) -> CheckButton:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+	var l := _text(label, 18, UITheme.MUTED)
+	l.custom_minimum_size.x = 150
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var c := CheckButton.new()
+	c.tooltip_text = tip
+	c.toggled.connect(func(on: bool):
+		on_toggle.call(on)
+		_save_game_settings())
+	row.add_child(c)
+	return c
 
 
 ## The No grid switch: the level being played and every map preview follow it.
@@ -1308,6 +1330,9 @@ func _load_game_settings() -> void:
 	_no_blur_check.set_pressed_no_signal(no_blur)
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
+	dark_previews = bool(cfg.get_value("game", "dark_previews", false))
+	_dark_check.set_pressed_no_signal(dark_previews)
+	_refresh_grids()
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1358,6 +1383,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
+	cfg.set_value("game", "dark_previews", dark_previews)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2031,7 +2057,7 @@ var stats_glow := false      # setting: let the edge blur glow over the stats
 var _pv_zooming: Node = null
 ## The board scale the stats under a preview are drawn at, whatever the
 ## level's own (a 7 x 5 level's): they're the same size on every level.
-const STATS_AT := 1.053
+const STATS_AT := 0.75
 var _pv_arrows: PreviewArrows   # ...with arrows where the hidden levels are
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
@@ -2179,6 +2205,10 @@ func _fade_other_previews(delta: float) -> void:
 			continue   # (the level zooming in or out stays hidden: its board stands in)
 		var want := 1.0 if not hide_previews or i == _pv_node else 0.0
 		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
+		# Dark previews: the levels around the one you're on, darker
+		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
+		var v := move_toward(it.modulate.r, lit, delta * 3.0)
+		it.modulate = Color(v, v, v, it.modulate.a)
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
 		return
