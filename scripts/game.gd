@@ -2210,6 +2210,7 @@ func _fade_other_previews(delta: float) -> void:
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
 		it.visible = it.modulate.a > 0.001
+	_tint_edges(delta)
 	if _pv_arrows == null:
 		return
 	# only on the map: in a level the map (overworld) is gone, though its
@@ -2235,6 +2236,35 @@ func _fade_other_previews(delta: float) -> void:
 		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
 		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
 	_pv_arrows.dirs = dirs
+
+
+const EDGE_TINT := 0.22                 # how strongly the edge blur glows with the level's status
+const HARD_COL := Color("e0707a")       # a hard level's (unsolved) edge glow
+var _edge_tint := Color(0, 0, 0, 0)
+
+
+## The edge blur takes on the colour of the level you're on: green once
+## solved, red for a hard level not yet solved, nothing otherwise. Fades as
+## you travel.
+func _tint_edges(delta: float) -> void:
+	if _pv_blur == null:
+		return
+	var want := Color(_edge_tint, 0.0)
+	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
+		var m: Dictionary = maps[map_index]
+		var n: Dictionary = m["nodes"][_pv_node]
+		if completed.has("%s/%s" % [m["id"], n["id"]]):
+			want = Color(LevelBar.SOLVED, EDGE_TINT)
+		elif str(n.get("kind", "")) == "hard":
+			want = Color(HARD_COL, EDGE_TINT)
+	var k := 1.0 - exp(-delta * 5.0)
+	if _edge_tint.a < 0.01:
+		_edge_tint = Color(want, _edge_tint.a)   # from nothing: straight to the new colour
+	if want.a < 0.01:
+		_edge_tint.a = lerpf(_edge_tint.a, 0.0, k)
+	else:
+		_edge_tint = _edge_tint.lerp(want, k)
+	(_pv_blur.material as ShaderMaterial).set_shader_parameter("tint", Vector4(_edge_tint.r, _edge_tint.g, _edge_tint.b, _edge_tint.a))
 
 
 func _set_blur_mix(v: float) -> void:
