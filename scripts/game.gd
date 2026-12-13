@@ -3034,15 +3034,29 @@ class StatusBar extends Control:
 ## the minimap draws them: solid or dotted, white where both ends are open,
 ## faint where they aren't, green between finished levels; hard levels' jumps
 ## aren't drawn. Each stops a little way short of the levels it joins.
+## Pixel art, snapped to the real window's pixels (every pixel the same size),
+## thickest in the middle and tapering to a pixel at each end; dotted roads
+## are dashes two pixels long, two apart.
 class PreviewRoads extends Node2D:
-	const LINE := 6.0
-	const GAP := 40.0       # between a road's end and the level
+	const PX := 3.0         # an art pixel, in the map's units
+	const THICK := 3        # pixels thick in the middle
+	const GAP := 28.0       # between a road's end and the level
 	var game: Node
+	var _last := Transform2D()
+
+	func _process(_delta: float) -> void:
+		# redrawn as the map moves, so it stays on the real pixels
+		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+		if ft != _last:
+			_last = ft
+			queue_redraw()
 
 	func _draw() -> void:
 		var g = game
 		if g == null or g.overworld == null:
 			return
+		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+		var real := maxf(1.0, roundf(PX * ft.get_scale().x))   # one art pixel, in real pixels
 		var m: Dictionary = g.maps[g.map_index]
 		var ow: Overworld = g.overworld
 		for r in m.get("roads", []):
@@ -3055,11 +3069,53 @@ class PreviewRoads extends Node2D:
 				col = LevelBar.SOLVED
 			var p: Vector2 = g._pv_center(a)
 			var q: Vector2 = g._pv_center(b)
-			# a road that turns runs across first, then down (as Minimap.draw_road)
-			var first := (Vector2(q.x, p.y) - p) if p.x != q.x else (q - p)
-			var last := (q - Vector2(q.x, p.y)) if p.y != q.y else (q - p)
-			Minimap.draw_road(self, p, q, str(r.get("style", "solid")) == "dotted", col,
-				_trim(g, a, p, first.normalized()), _trim(g, b, q, -last.normalized()), LINE)
+			# a road that turns runs across first, then down (as on the minimap)
+			var corner := Vector2(q.x, p.y)
+			var first := (corner - p) if p.x != q.x else (q - p)
+			var last := (q - corner) if p.y != q.y else (q - p)
+			var pa := p + first.normalized() * _trim(g, a, p, first.normalized())
+			var qb := q - last.normalized() * _trim(g, b, q, -last.normalized())
+			var pts := [pa, corner, qb] if (p.x != q.x and p.y != q.y) else [pa, qb]
+			_road(ft, real, pts, str(r.get("style", "solid")) == "dotted", col)
+
+	## A road through points (in the map's units), in art pixels on the real
+	## window's grid.
+	func _road(ft: Transform2D, real: float, pts: Array, dotted: bool, col: Color) -> void:
+		var cells: Array[Vector2i] = []
+		var dirs: Array[Vector2i] = []
+		for k in pts.size() - 1:
+			var c0 := _cell(ft, real, pts[k])
+			var c1 := _cell(ft, real, pts[k + 1])
+			var d := Vector2i(signi(c1.x - c0.x), signi(c1.y - c0.y))
+			if d == Vector2i.ZERO:
+				continue
+			var c := c0
+			while c != c1:
+				if cells.is_empty() or cells[-1] != c:
+					cells.append(c)
+					dirs.append(d)
+				c += d
+		var n := cells.size()
+		if n < 2:
+			return
+		var inv := ft.affine_inverse()
+		for k in n:
+			if dotted and k % 4 >= 2:
+				continue
+			var t := ((k - k % 4 + 1.0) if dotted else (k + 0.5)) / n   # (a dash is all one thickness)
+			# odd thicknesses only, so it tapers evenly on both sides
+			var th := 1 + 2 * clampi(roundi((THICK - 1) * 0.5 * pow(sin(PI * t), 0.7)), 0, (THICK - 1) / 2)
+			var side := Vector2i(-dirs[k].y, dirs[k].x).abs()
+			for j in th:
+				var o := j - (th - 1) / 2
+				var cell := cells[k] + side * o
+				var rr := Rect2(Vector2(cell) * real, Vector2(real, real))
+				draw_rect(inv * rr, col)
+
+	## The art pixel (on the real window's grid) a point is in.
+	func _cell(ft: Transform2D, real: float, at: Vector2) -> Vector2i:
+		var w := ft * at
+		return Vector2i(floori(w.x / real), floori(w.y / real))
 
 	## How far from level i's middle (c) a road leaving it along dir starts.
 	func _trim(g, i: int, c: Vector2, dir: Vector2) -> float:
@@ -3069,6 +3125,9 @@ class PreviewRoads extends Node2D:
 		if is_instance_valid(it) and it is Board and (it as Board).state != null:
 			var bd: Board = it
 			r = bd.transform * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
+			for ch in bd.get_children():
+				if ch is LevelBar:   # (and below the stats under it)
+					r = r.merge(bd.transform * ((ch as LevelBar).transform * (ch as LevelBar).stats_rect()))
 		var edge := 0.0
 		if dir.x > 0.5:
 			edge = r.end.x - c.x
