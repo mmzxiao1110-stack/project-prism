@@ -41,7 +41,7 @@ static func kill_tex(frame: int) -> Texture2D:
 			for y in 12:
 				for x in 12:
 					if posmod(x - k + y, 4) < 2:
-						img.set_pixel(x, y, Color(0, 0, 0, 1))
+						img.set_pixel(x, y, Color.WHITE)   # white stripes
 			img.resize(TILE, TILE, Image.INTERPOLATE_NEAREST)
 			_kill_frames.append(ImageTexture.create_from_image(img))
 	return _kill_frames[posmod(frame, 4)]
