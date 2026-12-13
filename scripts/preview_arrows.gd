@@ -1,11 +1,12 @@
 class_name PreviewArrows
 extends Node2D
-## Pixel double chevrons (>> << and up and down) by the level you're on, one
+## Pixel chevrons (> < left and right, doubled up and down) by the level you're on, one
 ## on each side a road leads to (with "Hide previews" on they stand in for
 ## the hidden levels, out by the screen's edges).
 ## Dim when the level that way is still locked.
 
 const PX := 12.0             # one pixel of the chevrons, in screen pixels
+const GREY := Color("8c8c99")   # the same grey as the map's corners on an unfinished level
 const PAD := 150.0           # from the screen's edge to the chevrons (left and right)
 # One chevron pointing right, as rows of pixels (2 thick).
 const SHAPE := [
@@ -35,7 +36,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var r := level_rect
 	var vp := get_viewport_rect()
-	var half := 11.0 * PX * 0.5  # half a pair's length
+	var half := 5.0 * PX * 0.5   # half a side chevron's length
 	for d: Vector2i in dirs:
 		var open: bool = dirs[d]
 		var a := strength * (0.85 if open else 0.3)
@@ -51,17 +52,18 @@ func _draw() -> void:
 				c = Vector2(r.get_center().x, bottom_y)
 		if at.has(d):
 			c = at[d]
-		_chevrons(c, d, Color(1, 1, 1, a))
+		_chevrons(c, d, Color(GREY, a))
 
 
-## Two chevrons side by side, centred on c, pointing along d: one after the
-## other for left and right (>>), next to each other for up and down (^^), so
+## Chevrons centred on c, pointing along d: a single one for left and right
+## (>), two next to each other for up and down (^^), so
 ## they stay flat enough to fit along the top and between the stats and the key hints.
 func _chevrons(c: Vector2, d: Vector2i, col: Color) -> void:
 	var w := 5.0            # one chevron's width in pixels
 	var gap := 1.0
-	var total := w * 2.0 + gap
-	for k in 2:
+	var count := 1 if d.y == 0 else 2   # left and right: a single chevron
+	var total := w * count + gap * (count - 1)
+	for k in count:
 		for y in SHAPE.size():
 			for x in SHAPE[y].length():
 				if SHAPE[y][x] != "X":
