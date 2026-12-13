@@ -10,8 +10,7 @@ uniform float band = 0.34;     // how far in from each edge it fades out, in scr
 uniform float strength = 1.0;  // 0..1, for fading it in and out
 uniform vec4 keep = vec4(0.0); // a rect (x0, y0, x1, y1 in screen UV) left sharp: the stats
 uniform vec4 tint = vec4(0.0); // the level's status colour (rgb) and how much it shows (a)
-uniform float glow_band = 0.25; // how far in the coloured pixels reach, in screen heights
-uniform float glow_px = 6.0;    // their size, in pixels of a 720-high screen
+uniform float glow_band = 0.36; // how far in the mist reaches, in screen heights
 
 
 void fragment() {
@@ -24,20 +23,11 @@ void fragment() {
 		vec2 out_k = max(keep.xy - SCREEN_UV, SCREEN_UV - keep.zw) / SCREEN_PIXEL_SIZE;
 		m *= smoothstep(0.0, 24.0, max(out_k.x, out_k.y));
 	}
-	// The status glow: square pixels in the level's colour, every one filled,
-	// their opacity stepping down from 0.5 at the edges to nothing inside.
+	// The status glow: a soft mist of the level's colour, rising from the edges.
 	float ga = 0.0;
 	if (tint.a > 0.001) {
-		vec2 sp = SCREEN_UV / SCREEN_PIXEL_SIZE;
-		float cs = max(2.0, floor(glow_px / (720.0 * SCREEN_PIXEL_SIZE.y) + 0.5));
-		vec2 cell = floor(sp / cs);
-		vec2 cuv = (cell + 0.5) * cs * SCREEN_PIXEL_SIZE;
-		vec2 cpx = min(cuv, 1.0 - cuv);
-		float ce = min(cpx.x / SCREEN_PIXEL_SIZE.x, cpx.y / SCREEN_PIXEL_SIZE.y) * SCREEN_PIXEL_SIZE.y;
-		float g = 1.0 - clamp(ce / glow_band, 0.0, 1.0);
-		g = g * g;
-		ga = 0.5 * g * tint.a * strength;                      // 0.5 at the edge, 0 inside
-		ga = floor(ga * 40.0 + 0.5) / 40.0;                    // stepped, like pixels
+		float g = 1.0 - smoothstep(0.0, glow_band, e);
+		ga = tint.a * g * g * strength;
 	}
 	if (m < 0.01 && ga < 0.01) {
 		discard;
