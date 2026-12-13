@@ -10,6 +10,7 @@ extends Node2D
 const SOLVED := Color("8ccda0")   # light green: the slime block's
 const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
+const GAP_RING := 14.0        # with the status outline on: clear of it and its shadow
 const STEPS := 32
 const COL_W := 196.0          # each stat's column
 
@@ -44,7 +45,7 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var px := float(Board.ART_PX)
-	var y := top + px * GAP
+	var y := _y()
 	var col := SOLVED if solved else UNSOLVED
 	var thick := px * 2.0 * bold
 	var a := Vector2(-px * 4.0, y)
@@ -77,9 +78,15 @@ func _draw() -> void:
 ## Where the stats are drawn, in the bar's own space: from the numbers' tops
 ## to the labels' baseline, across all five columns.
 func stats_rect() -> Rect2:
-	var y := top + float(Board.ART_PX) * GAP
+	var y := _y()
 	var k := stats_scale
 	return Rect2(width * 0.5 - COL_W * 2.5 * k, y + 40.0 * k, COL_W * 5.0 * k, 74.0 * k)
+
+
+## The bar's height: lower when the board has its status outline.
+func _y() -> float:
+	var b := get_parent() as Board
+	return top + float(Board.ART_PX) * (GAP_RING if b != null and b.ring else GAP)
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:

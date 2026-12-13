@@ -145,13 +145,25 @@ var show_grid := true
 ## background. Always there on fixed-size boards with the grid off.
 var glass := true
 var outline := true   # the faint edge line drawn when there is no grid or glass
-## A level's grey frame: a thin line around its tiles, as far out as the gap
-## between two tiles (levels only: the map's and menu's blocks have none).
-var frame := false
-## And outside that, a thicker line in the level's status colour: green once
-## it's solved (collected), blue while not (the Settings' "Status outline").
+## A level is a card: it casts a shadow to the bottom right (levels only: the
+## map's and menu's blocks have none). `lift` (0..1) raises it further: the
+## level you're on stands up, the one you leave settles back down.
+var card := false:
+	set(v):
+		card = v
+		_update_shadow()
+var lift := 0.0:
+	set(v):
+		lift = v
+		if _shadow:
+			_shadow.queue_redraw()
+const LIFT_REST := 7.0    # the shadow's offset, in the board's units, resting
+const LIFT_UP := 18.0     # and lifted
+const SHADOW_A := 0.18    # each of the shadow's 4 layers (3 lighter edge pixels)
+var _shadow: Node2D
+## Around the level's tiles, a line in its status colour: green once it's
+## solved (collected), blue while not (the Settings' "Status outline").
 var ring := false
-const FRAME_COL := Color(0.62, 0.63, 0.68, 0.9)
 var _glass_rect: ColorRect
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -394,6 +406,7 @@ func _process(delta: float) -> void:
 	else:
 		_dead_t = -1.0
 	_update_glass()
+	_update_shadow()
 	queue_redraw()
 
 
@@ -423,8 +436,8 @@ func _draw() -> void:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
-	if (frame or ring) and not state.infinite:
-		_draw_frames()
+	if ring and not state.infinite:
+		_draw_status_ring()
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
@@ -508,17 +521,74 @@ func _draw() -> void:
 		_draw_hover()
 
 
-## The level's grey frame, a tile gap out from its tiles, and (Status
-## outline) the thicker green or blue line a tile gap outside that.
-func _draw_frames() -> void:
-	var gap := float(CELL - TILE)
+const RING_IN := 16.0    # from the tiles to the status outline's inner edge
+const RING_W := 16.0     # its thickness
+
+
+## The status outline: green or blue, around the level's tiles.
+func _draw_status_ring() -> void:
 	var r := Rect2(Vector2(state.origin) * CELL, pixel_size())
-	var w := float(ART_PX)
-	if frame:
-		draw_rect(r.grow(gap + w * 0.5), FRAME_COL, false, w)
-	if ring:
-		var rw := w * 2.0
-		draw_rect(r.grow(gap + w + gap + rw * 0.5), LevelBar.SOLVED if collected else LevelBar.UNSOLVED, false, rw)
+	draw_rect(r.grow(RING_IN + RING_W * 0.5), LevelBar.SOLVED if collected else LevelBar.UNSOLVED, false, RING_W)
+
+
+## The card's edges, in the board's space: the glass panel, or the status
+## outline when it's on.
+func card_rect() -> Rect2:
+	var r := Rect2(Vector2(state.origin) * CELL, pixel_size())
+	return r.grow(RING_IN + RING_W) if ring else r.grow(ART_PX * 2)
+
+
+func _update_shadow() -> void:
+	var on := card and state != null and not state.infinite
+	if on and _shadow == null:
+		_shadow = CardShadow.new()
+		_shadow.show_behind_parent = true
+		add_child(_shadow)
+		move_child(_shadow, 0)
+	if _shadow:
+		_shadow.visible = on
+
+
+## The card's shadow: the card's shape, down and to the right, drawn in whole
+## screen pixels, with 3 lighter pixels at its edges. Only where the card
+## doesn't cover it.
+class CardShadow extends Node2D:
+	func _process(_d: float) -> void:
+		queue_redraw()   # screen pixels: redrawn as the camera moves
+
+	func _draw() -> void:
+		var b := get_parent() as Board
+		if b == null or b.state == null:
+			return
+		var xf := get_global_transform_with_canvas()
+		var c := xf * b.card_rect()
+		var p0 := c.position.round()
+		c = Rect2(p0, c.end.round() - p0)
+		var d := maxf(2.0, roundf(lerpf(Board.LIFT_REST, Board.LIFT_UP, b.lift) * xf.get_scale().x))
+		draw_set_transform_matrix(xf.affine_inverse())
+		var s := Rect2(c.position + Vector2(d, d), c.size)
+		var col := Color(0, 0, 0, Board.SHADOW_A)
+		for k in 4:
+			for part in _minus(s.grow(-k), c):
+				draw_rect(part, col)
+
+	## a minus b, as up to 4 rectangles
+	static func _minus(a: Rect2, b: Rect2) -> Array[Rect2]:
+		var out: Array[Rect2] = []
+		if not a.intersects(b):
+			out.append(a)
+			return out
+		if b.position.y > a.position.y:
+			out.append(Rect2(a.position.x, a.position.y, a.size.x, b.position.y - a.position.y))
+		if b.end.y < a.end.y:
+			out.append(Rect2(a.position.x, b.end.y, a.size.x, a.end.y - b.end.y))
+		var y0 := maxf(a.position.y, b.position.y)
+		var y1 := minf(a.end.y, b.end.y)
+		if b.position.x > a.position.x:
+			out.append(Rect2(a.position.x, y0, b.position.x - a.position.x, y1 - y0))
+		if b.end.x < a.end.x:
+			out.append(Rect2(b.end.x, y0, a.end.x - b.end.x, y1 - y0))
+		return out
 
 
 ## Free roam has no edges, so the grid covers whatever is on screen.

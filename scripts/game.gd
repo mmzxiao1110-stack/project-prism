@@ -249,6 +249,7 @@ func _show_level(node: Dictionary) -> void:
 	state.auto_settle = false
 	board = Board.new()
 	board.add_to_group("level_board")
+	board.lift = 1.0   # the level you're in stands up, like the one you're on
 	_apply_grid(board)
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	_stat("attempts")   # every start from the beginning (restarts too)
@@ -1264,8 +1265,11 @@ func _build_settings() -> void:
 ## A level's board: the grid, or (with No grid on) the frosted glass panel alone.
 func _apply_grid(b: Board) -> void:
 	b.show_grid = not no_grid
-	b.frame = true          # every level: its grey frame
+	b.card = true           # every level: a card, with its shadow
 	b.ring = status_ring    # and its green / blue outline, if that's on
+	for c in b.get_children():
+		if c is LevelBar:
+			c.queue_redraw()    # its bar moves down clear of the outline
 	if b.state != null:
 		b._update_glass()
 		b.queue_redraw()
@@ -2067,7 +2071,7 @@ var stats_glow := false      # setting: let the edge blur glow over the stats
 var _pv_zooming: Node = null
 ## The board scale the stats under a preview are drawn at, whatever the
 ## level's own (a 7 x 5 level's): they're the same size on every level.
-const STATS_AT := 1.053
+const STATS_AT := 0.75
 var _pv_arrows: PreviewArrows   # ...with arrows where the hidden levels are
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
@@ -2219,6 +2223,9 @@ func _fade_other_previews(delta: float) -> void:
 		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
+		# the level you're on lifts; the others settle down
+		if it is Board:
+			(it as Board).lift = lerpf((it as Board).lift, 1.0 if i == _pv_node else 0.0, 1.0 - exp(-delta * 9.0))
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
 		return
@@ -2302,6 +2309,7 @@ func _preview_build() -> void:
 			lb.best = int(best_moves.get(key, -1))
 			lb.stats = level_stats.get(key, {})
 			lb.stats_scale = STATS_AT / b.scale.x
+			b.lift = 1.0 if i == _pv_node else 0.0
 			lb.stats_a = 1.0 if i == _pv_node and _pv_stats_on() else 0.0   # only the level you're on shows its stats
 			_pv_bars[i] = lb
 			b.add_child(lb)
