@@ -2239,8 +2239,8 @@ func _fade_other_previews(delta: float) -> void:
 
 
 const EDGE_TINT := 0.1                 # how strongly the edge blur glows with the level's status
-const HARD_COL := Color("e0707a")       # a hard level's (unsolved) edge glow
-const SOLVED_GLOW := Color("1aff5e")    # a solved level's: vivid green
+const HARD_COL := Color("ff8f9a")       # a hard level's (unsolved) edge glow
+const SOLVED_GLOW := Color("8cffad")    # a solved level's: very light, rich green
 var _edge_tint := Color(0, 0, 0, 0)
 
 
