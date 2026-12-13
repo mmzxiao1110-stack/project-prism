@@ -22,6 +22,7 @@ var top_y := 0.0             # the up arrows' middle: level with the title
 var bottom_y := 0.0          # the down arrows' middle: level with the Background button
 var dirs := {}               # Vector2i direction -> true if open, false if locked
 var at := {}                 # Vector2i direction -> a set place for its arrows (else the screen's edge)
+var gates := {}              # Vector2i direction -> true where that way is a map's start or end page
 var strength := 0.0:
 	set(v):
 		strength = v
@@ -52,16 +53,17 @@ func _draw() -> void:
 				c = Vector2(r.get_center().x, bottom_y)
 		if at.has(d):
 			c = at[d]
-		_chevrons(c, d, Color(GREY, a))
+		_chevrons(c, d, Color(GREY, a), 3 if gates.has(d) else -1)
 
 
 ## Chevrons centred on c, pointing along d: a single one for left and right
 ## (>), two next to each other for up and down (^^), so
 ## they stay flat enough to fit along the top and between the stats and the key hints.
-func _chevrons(c: Vector2, d: Vector2i, col: Color) -> void:
+func _chevrons(c: Vector2, d: Vector2i, col: Color, count := -1) -> void:
 	var w := 5.0            # one chevron's width in pixels
 	var gap := 1.0
-	var count := 1 if d.y == 0 else 2   # left and right: a single chevron
+	if count < 0:
+		count = 1 if d.y == 0 else 2   # left and right: a single chevron (towards a start or end page: three)
 	var total := w * count + gap * (count - 1)
 	for k in count:
 		for y in SHAPE.size():
@@ -75,9 +77,9 @@ func _chevrons(c: Vector2, d: Vector2i, col: Color) -> void:
 					Vector2i.LEFT:
 						q = Vector2(-p.x - 1.0, p.y)
 					Vector2i.UP:
-						q = Vector2(p.y + (k - 0.5) * (w + gap) * 1.4, 1.0 - x)
+						q = Vector2(p.y + (k - (count - 1) * 0.5) * (w + gap) * 1.4, 1.0 - x) if count < 3 else Vector2(p.y, -p.x - 1.0)
 					Vector2i.DOWN:
-						q = Vector2(p.y + (k - 0.5) * (w + gap) * 1.4, x - 2.0)
+						q = Vector2(p.y + (k - (count - 1) * 0.5) * (w + gap) * 1.4, x - 2.0) if count < 3 else Vector2(p.y, p.x)
 					_:
 						q = p
 				draw_rect(Rect2((c + q * PX).round(), Vector2(PX, PX)), col)

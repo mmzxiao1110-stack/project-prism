@@ -142,8 +142,9 @@ func _map_index_of(id: String) -> int:
 func _hide_level_title() -> void:
 	if _title_tween:
 		_title_tween.kill()
-	title_label.modulate.a = 0.0
-	subtitle_label.modulate.a = 0.0
+	_title_tween = create_tween().set_parallel(true)
+	_title_tween.tween_property(title_label, "modulate:a", 0.0, 1.0 / UI_FADE)
+	_title_tween.tween_property(subtitle_label, "modulate:a", 0.0, 1.0 / UI_FADE)
 
 
 func _clear_world() -> void:
@@ -159,7 +160,7 @@ func _clear_world() -> void:
 
 func _show_title() -> void:
 	screen = Screen.TITLE
-	Music.play(Music.MENU_SONG, false)   # the menu's song, slow
+	Music.play(Music.MENU_SONG, true)   # the menu's song, at full speed (no slow down)
 	_ov_focus = false   # the zoomed out map opens zoomed out
 	_clear_world()
 	_hide_level_title()
@@ -305,6 +306,7 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	_fade_pv_ui(delta)
 	_fade_other_previews(delta)
 	_update_arrows(delta)
 	_update_status_bar(delta)
@@ -493,6 +495,25 @@ func _build_map_bg() -> void:
 			r = Rect2((it as Control).position, (it as Control).size)
 		keep.append(r)
 		span = r if span.size == Vector2.ZERO else span.merge(r)
+	# ...and the gaps between levels joined by a road, where the arrows go
+	var rects := {}
+	for i in _pv_items:
+		var it = _pv_items[i]
+		if is_instance_valid(it):
+			rects[i] = _pv_local_rect(it)
+	for i in rects:
+		for j in overworld.linked(i):
+			if j > i and rects.has(j):
+				var a: Rect2 = rects[i]
+				var b: Rect2 = rects[j]
+				var gap := a.merge(b)
+				if absf(a.get_center().y - b.get_center().y) < 1.0:   # side by side: just the band between them
+					gap = Rect2(Vector2(minf(a.end.x, b.end.x), maxf(a.position.y, b.position.y)),
+						Vector2(absf(maxf(a.position.x, b.position.x) - minf(a.end.x, b.end.x)), minf(a.end.y, b.end.y) - maxf(a.position.y, b.position.y)))
+				elif absf(a.get_center().x - b.get_center().x) < 1.0:   # one above the other
+					gap = Rect2(Vector2(maxf(a.position.x, b.position.x), minf(a.end.y, b.end.y)),
+						Vector2(minf(a.end.x, b.end.x) - maxf(a.position.x, b.position.x), absf(maxf(a.position.y, b.position.y) - minf(a.end.y, b.end.y))))
+				keep.append(gap)
 	var vp := get_viewport_rect().size
 	span = span.grow_individual(vp.x * 0.5, vp.y * 0.5, vp.x * 0.5, vp.y * 0.5)
 	var w := mini(int(ceil(span.size.x / MAP_BG_PX)), 160)
@@ -557,6 +578,20 @@ func _build_map_bg() -> void:
 			_map_bg_chunks.append(b)
 	_map_bg_tick = 0.0
 	_map_bg_press = 0.0
+
+
+## A map item's rect in _pv_world (a board with its bar and stats under it).
+func _pv_local_rect(it) -> Rect2:
+	if it is Board:
+		var b := it as Board
+		var r := Rect2(b.position, b.pixel_size() * b.scale.x)
+		r.size.y += 150.0
+		return r
+	if it is MapGate:
+		return Rect2((it as MapGate).position, (it as MapGate).size)
+	if it is Control:
+		return Rect2((it as Control).position, (it as Control).size)
+	return Rect2()
 
 
 ## The cells for map map_index's backdrop: every block, hold, piston and
@@ -1513,7 +1548,7 @@ func _show_community() -> void:
 	_clear_world()
 	_hide_level_title()
 	_community_level = {}
-	Music.play(Music.MENU_SONG, false)
+	Music.play(Music.MENU_SONG, true)
 	sky.set_preset(_map_theme())
 	title_screen.visible = false
 	community_panel.visible = true
@@ -2222,13 +2257,26 @@ func _build_preview_ui() -> void:
 
 func _preview_ui_refresh() -> void:
 	var on_map := screen == Screen.MAP and overworld != null and not WaveTransition.busy
-	_pv_ui.visible = on_map and previewing
+	_pv_ui.visible = _pv_ui.modulate.a > 0.001   # (it fades: see _fade_pv_ui)
 	_pv_button.visible = on_map and map_editing
 	_pv_button.text = "Layout  [F]" if previewing else "Previews  [F]"
 	_sky_button.visible = false   # no button now (B still toggles the blocks); it stays as a place marker for the counter and arrows
 	_sky_button.text = "Blocks: On  [B]" if map_bg else "Blocks: Off  [B]"
 	if _blur_tween == null or not _blur_tween.is_running():
 		_set_blur(1.0 if screen == Screen.MAP and previewing and overworld != null else 0.0)
+
+
+## The map's UI (name, minimap, counter, corners) fades out and in: entering
+## and leaving a level (it waits for the zoom), and through a map's start and
+## end (with the transition), instead of popping on and off.
+const UI_FADE := 4.0   # per second: a quarter of a second
+func _fade_pv_ui(delta: float) -> void:
+	if _pv_ui == null:
+		return
+	var want := screen == Screen.MAP and overworld != null and previewing and not WaveTransition.busy \
+		and not is_instance_valid(_pv_zooming)
+	_pv_ui.modulate.a = move_toward(_pv_ui.modulate.a, 1.0 if want else 0.0, delta * UI_FADE)
+	_pv_ui.visible = _pv_ui.modulate.a > 0.001
 
 
 func _set_blur(v: float) -> void:
@@ -2296,7 +2344,7 @@ func _fade_other_previews(delta: float) -> void:
 		var it = _pv_items[i]
 		if not is_instance_valid(it) or it == _pv_zooming:
 			continue   # (the level zooming in or out stays hidden: its board stands in)
-		var want := 1.0 if (not hide_previews and not gate) or i == _pv_node else 0.0
+		var want := 1.0 if (not hide_previews and not gate and not (it is MapGate)) or i == _pv_node else 0.0
 		it.modulate.a = move_toward(it.modulate.a, want, delta * 4.0)
 		# Dark previews: the levels around the one you're on, darker
 		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
@@ -2327,20 +2375,19 @@ func _update_arrows(delta: float) -> void:
 		return
 	# the level the arrows are on, on screen, and the ways its roads lead
 	var cur = _pv_items[_arrows_node]
-	if cur is Board:
-		var b: Board = cur
-		_pv_arrows.level_rect = b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
-	elif cur is Control:
-		_pv_arrows.level_rect = (cur as Control).get_global_rect()
+	_pv_arrows.level_rect = _pv_global_rect(cur)
 	_pv_arrows.top_y = _minimap.row_y                                  # level with the title
 	_pv_arrows.bottom_y = _sky_button.get_global_rect().get_center().y  # and with the Background button
 	var dirs := {}
 	var at := {}
+	var gates := {}
 	var here := overworld.slot_of(_arrows_node)
 	for j in overworld.linked(_arrows_node):
 		var dv := overworld.slot_of(j) - here
 		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
 		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
+		if overworld.kind(j) in ["start", "end"]:
+			gates[d] = true   # that way is a map's start or end page: three chevrons...
 		# with the neighbours showing, left and right arrows sit in the gap
 		# between this level and that one
 		if not hide_previews and d.y == 0 and _pv_items.has(j) and is_instance_valid(_pv_items[j]):
@@ -2348,8 +2395,22 @@ func _update_arrows(delta: float) -> void:
 			var r := _pv_arrows.level_rect
 			var x := (r.end.x + nr.position.x) * 0.5 if d.x > 0 else (r.position.x + nr.end.x) * 0.5
 			at[d] = Vector2(x, r.get_center().y)
+	# ...halfway between the board's edge and the screen's
+	var vr := get_viewport_rect()
+	var lr := _pv_arrows.level_rect
+	for d in gates:
+		match d:
+			Vector2i.RIGHT:
+				at[d] = Vector2((lr.end.x + vr.end.x) * 0.5, lr.get_center().y)
+			Vector2i.LEFT:
+				at[d] = Vector2((lr.position.x + vr.position.x) * 0.5, lr.get_center().y)
+			Vector2i.UP:
+				at[d] = Vector2(lr.get_center().x, (lr.position.y + vr.position.y) * 0.5)
+			Vector2i.DOWN:
+				at[d] = Vector2(lr.get_center().x, (lr.end.y + vr.end.y) * 0.5)
 	_pv_arrows.dirs = dirs
 	_pv_arrows.at = at
+	_pv_arrows.gates = gates
 
 
 ## A preview's rect on screen.
@@ -2357,6 +2418,9 @@ func _pv_global_rect(it) -> Rect2:
 	if it is Board and (it as Board).state != null:
 		var b: Board = it
 		return b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
+	if it is MapGate:
+		var g: MapGate = it
+		return g.get_global_transform() * Rect2(Vector2.ZERO, g.size)
 	if it is Control:
 		return (it as Control).get_global_rect()
 	return Rect2((it as Node2D).global_position, Vector2.ZERO)
@@ -2909,7 +2973,7 @@ func _zoom_out_of_level() -> void:
 	world.add_child(old)   # on top
 	var w := _pv_world
 	var pvb := _pv_board
-	pvb.self_modulate.a = 0.0   # the old board stands in for its tiles until it lands (its bar shows)
+	_board_tiles_alpha(pvb, 0.0)   # the old board stands in for its tiles (and grid) until it lands (its bar shows)
 	_pv_zooming = pvb
 	var to_pos := w.position + w.scale.x * pvb.position
 	var to_sc := w.scale.x * pvb.scale.x
@@ -2950,7 +3014,7 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 	if moved.is_empty() or not is_instance_valid(old):
 		if is_instance_valid(old):
 			old.queue_free()
-		pvb.self_modulate.a = 1.0
+		_board_tiles_alpha(pvb, 1.0)
 		return
 	var delay := {}
 	for i in moved:
@@ -2974,7 +3038,7 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 		if is_instance_valid(pvb):
 			for i in moved:
 				pvb.cell_scale[i] = 0.0
-			pvb.self_modulate.a = 1.0
+			_board_tiles_alpha(pvb, 1.0)
 			pvb.queue_redraw()
 		Sfx.play("63-pop"))
 	tw.tween_method(func(t: float):
@@ -2987,6 +3051,21 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 		if is_instance_valid(pvb):
 			pvb.cell_scale.clear()
 			pvb.queue_redraw())
+
+
+## Shows or hides board b's tiles and its grid (or glass) under them, but not
+## its bar and stats. (Only hiding the board's own drawing left its grid
+## showing under the board that stands in for it: two grids, brighter.)
+func _board_tiles_alpha(b: Board, a: float) -> void:
+	if not is_instance_valid(b):
+		return
+	b.self_modulate.a = a
+	if b.state != null:
+		b._update_glass()   # (a new board makes its grid a frame late: make it now)
+	for c in [b._grid_layer, b._glass_rect]:
+		if is_instance_valid(c):
+			var ci: CanvasItem = c
+			ci.modulate = Color(ci.modulate, a)
 
 
 ## Cells whose piece (block, piston, hold or cat) differs between two states
@@ -3078,7 +3157,7 @@ class StatusBar extends Control:
 	const BIG_Y := 340.0     # and down or up the side
 	const SMALL_THICK := 2   # the board's corners
 	const SMALL_LEN := 76    # pixels along each side
-	const GAP := 3           # pixels between the board and its corners
+	const GAP := 8           # pixels between the board and its corners: as far as the screen's corners are from its edges (INSET)
 	var col := Color(0, 0, 0, 0)
 	## The level you're on, on screen (this control's space), and how much its
 	## corners show.

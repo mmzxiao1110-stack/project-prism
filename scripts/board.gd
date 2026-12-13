@@ -229,7 +229,7 @@ func on_state_changed(moved: bool) -> void:
 		_pop_fx.append([_cell_px(c), 0.0])
 	state.popped_cells.clear()
 	for c in state.burned_cells:
-		_puffs.append([_cell_px(c) + Vector2(TILE, TILE) * 0.5, 0.0])
+		_pop_fx.append([_cell_px(c), 0.0])   # destroyed by a kill block: the same pop as a Nano
 	state.burned_cells.clear()
 	if state.belt_ticks != _belt_ticks:
 		_belt_ticks = state.belt_ticks

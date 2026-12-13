@@ -44,19 +44,9 @@ func _draw() -> void:
 	var a := 1.0 if open else 0.45
 	var white := Color(1, 1, 1, a)
 	var t: Dictionary = maps[target()]
-	var header := ""
 	var title := str(t.get("title", ""))
-	match mode:
-		"next":
-			header = "next map" if open else "next map  -  locked"
-		"back":
-			header = "previous map"
-		"first":
-			header = "the first map"
-		"last":
-			header = "the last map"
-			title = "The End"
-	_text(header.to_upper(), Vector2(size.x * 0.5, 64), 24, Color(1, 1, 1, a * 0.55))
+	if mode == "last":
+		title = "The End"
 	var tw := _text(title.to_upper(), Vector2(size.x * 0.5, 148), 80, white)
 	# chevrons by the title, pointing the way you'd go, fading out from it
 	if mode in ["next", "back"]:
