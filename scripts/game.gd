@@ -45,6 +45,8 @@ var _held_dir := Vector2i.ZERO   # the direction key being held in a level
 var _held_t := 0.0
 
 var fx: CanvasLayer
+var touch: TouchControls      # swipes and buttons on phones and tablets
+var force_touch := false      # show the touch controls on a desktop too (for testing)
 var title_label: Label
 var subtitle_label: Label
 var map_name_label: Label     # the map's title, on top while the map is shown
@@ -310,6 +312,16 @@ func _process(delta: float) -> void:
 	_fade_other_previews(delta)
 	_update_arrows(delta)
 	_update_status_bar(delta)
+	if touch:
+		# swipes move, a tap presses E; Undo / Reset in levels, Back at the top left
+		var busy := WaveTransition.busy or menu_open or settings_panel.visible
+		var phone := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or force_touch
+		if busy or not phone or screen == Screen.TITLE or screen == Screen.COMMUNITY:
+			touch.mode = "off"
+		elif screen == Screen.LEVEL:
+			touch.mode = "level"
+		else:
+			touch.mode = "map"
 	_menu_process(delta)
 	_map_bg_process(delta)
 	_fade_sky(delta)
@@ -2280,6 +2292,8 @@ func _build_preview_ui() -> void:
 	_sky_button.offset_bottom = -66
 	_sky_button.pressed.connect(_toggle_sky)
 	fx.add_child(_sky_button)
+	touch = TouchControls.new()
+	fx.add_child(touch)
 
 
 func _preview_ui_refresh() -> void:
