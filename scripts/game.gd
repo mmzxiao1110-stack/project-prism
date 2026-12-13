@@ -2342,6 +2342,12 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
+	# the roads between the levels, as on the minimap, under the levels (and
+	# over the backdrop, whose chunks go in at the bottom)
+	var roads := PreviewRoads.new()
+	roads.game = self
+	_pv_world.add_child(roads)
+	_pv_world.move_child(roads, 0)
 	_build_map_bg()
 	_apply_pv_fx()
 	_fade_other_previews(1000.0)   # start already faded, no flash
@@ -3022,3 +3028,65 @@ class StatusBar extends Control:
 		if f < maxf(0.12, 10.0 / n):   # the last stretch (at least ten pixels): dashed
 			return 1 if (n - 1 - i) % 4 < 2 else 0   # dashes two pixels long, two apart
 		return clampi(ceili(thick * pow(f, 0.8) - 0.001), 1, thick)
+
+
+## The roads between the map's levels, drawn between their previews the way
+## the minimap draws them: solid or dotted, white where both ends are open,
+## faint where they aren't, green between finished levels; hard levels' jumps
+## aren't drawn. Each stops a little way short of the levels it joins.
+class PreviewRoads extends Node2D:
+	const LINE := 6.0
+	const GAP := 40.0       # between a road's end and the level
+	var game: Node
+
+	func _draw() -> void:
+		var g = game
+		if g == null or g.overworld == null:
+			return
+		var m: Dictionary = g.maps[g.map_index]
+		var ow: Overworld = g.overworld
+		for r in m.get("roads", []):
+			var a := Campaign.node_index(m, r["a"])
+			var b := Campaign.node_index(m, r["b"])
+			if a < 0 or b < 0 or _kind(m, a) == "hard" or _kind(m, b) == "hard":
+				continue
+			var col := Color(1, 1, 1, 1.0 if ow.is_open(a) and ow.is_open(b) else Minimap.FAINT)
+			if _finished(m, ow, a) and _finished(m, ow, b):
+				col = LevelBar.SOLVED
+			var p: Vector2 = g._pv_center(a)
+			var q: Vector2 = g._pv_center(b)
+			# a road that turns runs across first, then down (as Minimap.draw_road)
+			var first := (Vector2(q.x, p.y) - p) if p.x != q.x else (q - p)
+			var last := (q - Vector2(q.x, p.y)) if p.y != q.y else (q - p)
+			Minimap.draw_road(self, p, q, str(r.get("style", "solid")) == "dotted", col,
+				_trim(g, a, p, first.normalized()), _trim(g, b, q, -last.normalized()), LINE)
+
+	## How far from level i's middle (c) a road leaving it along dir starts.
+	func _trim(g, i: int, c: Vector2, dir: Vector2) -> float:
+		var it = g._pv_items.get(i)
+		var half: Vector2 = g.get_viewport_rect().size * g.PV_CELL * 0.3
+		var r := Rect2(c - half, half * 2.0)
+		if is_instance_valid(it) and it is Board and (it as Board).state != null:
+			var bd: Board = it
+			r = bd.transform * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
+		var edge := 0.0
+		if dir.x > 0.5:
+			edge = r.end.x - c.x
+		elif dir.x < -0.5:
+			edge = c.x - r.position.x
+		elif dir.y > 0.5:
+			edge = r.end.y - c.y
+		else:
+			edge = c.y - r.position.y
+		return maxf(0.0, edge) + GAP
+
+	func _kind(m: Dictionary, i: int) -> String:
+		return str(m["nodes"][i].get("kind", "main"))
+
+	func _finished(m: Dictionary, ow: Overworld, i: int) -> bool:
+		match _kind(m, i):
+			"start":
+				return true
+			"end":
+				return ow.is_open(i)
+		return ow.is_done(i)
