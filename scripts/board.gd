@@ -522,21 +522,20 @@ func _draw() -> void:
 		_draw_hover()
 
 
-const RING_IN := 16.0    # from the tiles to the status outline's inner edge
-const RING_W := 16.0     # its thickness
+const RING_W := 16.0     # the status outline's thickness
+const RING_GAP := 16.0   # between it and the card's lifted shadow
 
 
-## The status outline: green or blue, around the level's tiles.
+## The status outline: green or blue, around the level and its shadow (as far
+## as the shadow reaches when lifted, on every side).
 func _draw_status_ring() -> void:
-	var r := Rect2(Vector2(state.origin) * CELL, pixel_size())
-	draw_rect(r.grow(RING_IN + RING_W * 0.5), LevelBar.SOLVED if collected else LevelBar.UNSOLVED, false, RING_W)
+	var c := card_rect()
+	draw_rect(c.grow(LIFT_UP + RING_GAP + RING_W * 0.5), LevelBar.SOLVED if collected else LevelBar.UNSOLVED, false, RING_W)
 
 
-## The card's edges, in the board's space: the glass panel, or the status
-## outline when it's on.
+## The card's edges, in the board's space: the glass panel's.
 func card_rect() -> Rect2:
-	var r := Rect2(Vector2(state.origin) * CELL, pixel_size())
-	return r.grow(RING_IN + RING_W) if ring else r.grow(ART_PX * 2)
+	return Rect2(Vector2(state.origin) * CELL, pixel_size()).grow(ART_PX * 2)
 
 
 func _update_shadow() -> void:

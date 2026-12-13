@@ -10,7 +10,7 @@ extends Node2D
 const SOLVED := Color("8ccda0")   # light green: the slime block's
 const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
-const GAP_RING := 16.0        # with the status outline on: the stats clear of it and its shadow
+const GAP_RING := 23.0        # with the status outline on: the stats clear of it and its shadow
 const STEPS := 32
 const COL_W := 196.0          # each stat's column
 
