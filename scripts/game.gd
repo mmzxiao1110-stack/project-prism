@@ -158,10 +158,8 @@ func _clear_world() -> void:
 
 
 func _show_title() -> void:
-	if screen == Screen.LEVEL:
-		Music.shuffle()   # leaving a level: a new song
 	screen = Screen.TITLE
-	Music.begin()
+	Music.play(Music.MENU_SONG, false)   # the menu's song, slow
 	_ov_focus = false   # the zoomed out map opens zoomed out
 	_clear_world()
 	_hide_level_title()
@@ -200,10 +198,9 @@ func _open_editor() -> void:
 
 
 func _show_map(i: int) -> void:
-	if screen == Screen.LEVEL:
-		Music.shuffle()   # leaving a level: a new song
 	screen = Screen.MAP
-	Music.begin()
+	if maps.size() > 0:
+		Music.play(Music.song_for_map(str(maps[clampi(i, 0, maps.size() - 1)]["id"])), false)   # the map's song, slow
 	title_screen.visible = false
 	community_panel.visible = false
 	_community_level = {}
@@ -236,8 +233,11 @@ func _show_map(i: int) -> void:
 
 
 func _show_level(node: Dictionary) -> void:
-	if screen != Screen.LEVEL:
-		Music.shuffle()   # entering a level: a new song
+	# In a level: the map's song at full speed, carrying on from the same point
+	# (a community level: the menu's)
+	var song := Music.MENU_SONG if str(node.get("id", "")).begins_with("community:") or maps.is_empty() \
+		else Music.song_for_map(str(maps[map_index]["id"]))
+	Music.play(song, true)
 	screen = Screen.LEVEL
 	title_screen.visible = false
 	community_panel.visible = false
@@ -1118,6 +1118,7 @@ func _build_main_menu() -> void:
 
 var _volume_slider: HSlider
 var _sfx_slider: HSlider
+var _music_slider: HSlider
 var _fullscreen_check: CheckButton
 var _hide_previews_check: CheckButton
 var _bg_keys_check: CheckButton
@@ -1200,6 +1201,22 @@ func _build_settings() -> void:
 		Sfx.play("60-click")   # hear how loud
 		_save_game_settings())
 	srow.add_child(_sfx_slider)
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 16)
+	box.add_child(mrow)
+	var ml := _text("Music", 18, UITheme.MUTED)
+	ml.custom_minimum_size.x = 150
+	mrow.add_child(ml)
+	_music_slider = HSlider.new()
+	_music_slider.min_value = 0
+	_music_slider.max_value = 100
+	_music_slider.step = 5
+	_music_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_music_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_music_slider.value_changed.connect(func(v: float):
+		_apply_music_volume(v)
+		_save_game_settings())
+	mrow.add_child(_music_slider)
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 16)
 	box.add_child(frow)
@@ -1348,6 +1365,13 @@ func _apply_volume(v: float) -> void:
 
 
 ## The sound effects alone (the Volume slider is everything).
+## The music alone.
+func _apply_music_volume(v: float) -> void:
+	var i := Music.make_bus()
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001) / 100.0))
+	AudioServer.set_bus_mute(i, v <= 0.0)
+
+
 func _apply_sfx_volume(v: float) -> void:
 	var i := Sfx.make_bus()
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001) / 100.0))
@@ -1371,6 +1395,9 @@ func _load_game_settings() -> void:
 	var sv := float(cfg.get_value("game", "sfx_volume", 100.0))
 	_sfx_slider.set_value_no_signal(sv)
 	_apply_sfx_volume(sv)
+	var mv := float(cfg.get_value("game", "music_volume", 100.0))
+	_music_slider.set_value_no_signal(mv)
+	_apply_music_volume(mv)
 	_fullscreen_check.set_pressed_no_signal(full)
 	_apply_map_blur(true, false)
 	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
@@ -1438,6 +1465,7 @@ func _save_game_settings() -> void:
 	cfg.load(SETTINGS)
 	cfg.set_value("game", "volume", _volume_slider.value)
 	cfg.set_value("game", "sfx_volume", _sfx_slider.value)
+	cfg.set_value("game", "music_volume", _music_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
 	cfg.set_value("game", "hide_previews", hide_previews)
 	cfg.set_value("game", "bg_on_keys", bg_on_keys)
@@ -1485,6 +1513,7 @@ func _show_community() -> void:
 	_clear_world()
 	_hide_level_title()
 	_community_level = {}
+	Music.play(Music.MENU_SONG, false)
 	sky.set_preset(_map_theme())
 	title_screen.visible = false
 	community_panel.visible = true

@@ -1,38 +1,42 @@
 class_name Music
 extends Node
-## Background music. Every time you enter or leave a level a new song starts,
-## always from its beginning; when a song runs out, the next one starts. Songs
-## come from a shuffled bag (like a Tetris 7-bag): all five play once, in
-## random order, before any plays again, and a new bag never opens with the
-## song that just ended.
+## Background music. Each place has its song: the main menu its own, each map
+## its own. On the menu and the maps a song plays slowly (half speed, its own
+## pitch); in a level the same song plays at full speed (twice as fast), from
+## the same point in it, so entering a level speeds the music up and leaving
+## slows it back down without a seam. The two speeds are separate files
+## (<song>.ogg slow, <song>-fast.ogg fast) of exactly the same music, so the
+## switch is a short crossfade between them at matching positions.
 ##
-## Each is slowed to half speed at its own pitch (in the files), in a big reverb.
-##
-## Everything fades: a new song fades in slowly, the old one fades out under
-## it, a song fades out over its last seconds, and the very first song of a
-## session swells up from silence.
-##
-## The files are loudness-matched (about -20 LUFS) so no song jumps out.
-## It lives on the scene tree's root (like Sfx), so it keeps playing across a
-## scene change.
+## A new song fades in as the old one fades out. Songs loop. The files are
+## loudness-matched (about -20 LUFS). It lives on the scene tree's root (like
+## Sfx), so it keeps playing across a scene change. Its own bus ("Music", a big
+## reverb) has its own volume (the Music slider in Settings).
 
 const DIR := "res://assets/music/"
-const SONGS := ["butterfly", "lullaby", "water-light", "wave-effect", "white-space"]
+const MENU_SONG := "cute-real"
+## Each map's song, by map id (a map not listed gets the menu's).
+const MAP_SONGS := {
+	"aquarium": "water-light",
+	"dream": "lullaby",
+	"forest": "butterfly",
+	"mono": "white-space",
+	"farewell": "wave-effect",
+	"summit": "teserra",
+}
 const VOLUME_DB := -6.0     # under the sound effects
-const FADE_IN := 3.0        # seconds: a new song coming in
-const FIRST_FADE_IN := 5.0  # the session's first song, up from silence
-const FADE_OUT := 2.0       # the old song, when you enter or leave a level
-const END_FADE := 4.0       # a song fades out over its last 4 s (of the song) as the next comes in
-## The song files are already slowed to half speed at their own pitch
-## (stretched from the original WAVs), and play in a big reverb.
+const FADE_IN := 2.5        # seconds: a new song coming in
+const FIRST_FADE_IN := 4.0  # the session's first song, up from silence
+const FADE_OUT := 2.0       # the old song going
+const SPEED_FADE := 0.7     # slow <-> fast: a quick crossfade at the same point
 const BUS := "Music"
 
 static var _node: Music
 
-var _bag: Array = []
-var _last := ""
+var _song := ""
+var _fast := false
 var _cur: AudioStreamPlayer
-var _rng := RandomNumberGenerator.new()
+var _streams := {}   # file name -> AudioStream (looping)
 
 
 static func _get_node() -> Music:
@@ -43,18 +47,18 @@ static func _get_node() -> Music:
 		return null
 	_node = Music.new()
 	_node.name = "Music"
-	_node._rng.randomize()
-	_make_bus()
+	make_bus()
 	tree.root.add_child.call_deferred(_node)
 	return _node
 
 
-## The music's own bus: a large, wet reverb, into the master.
-static func _make_bus() -> void:
-	if AudioServer.get_bus_index(BUS) >= 0:
-		return
+## The music's own bus: a large, wet reverb, into the master (made once).
+static func make_bus() -> int:
+	var i := AudioServer.get_bus_index(BUS)
+	if i >= 0:
+		return i
 	AudioServer.add_bus()
-	var i := AudioServer.bus_count - 1
+	i = AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, BUS)
 	AudioServer.set_bus_send(i, "Master")
 	var r := AudioEffectReverb.new()
@@ -64,56 +68,66 @@ static func _make_bus() -> void:
 	r.wet = 0.45
 	r.dry = 0.85
 	AudioServer.add_bus_effect(i, r)
+	return i
 
 
-## Start the music if nothing is playing yet (the game opening).
-static func begin() -> void:
-	var m := _get_node()
-	if m and m._cur == null:
-		m._start(m._next_song(), FIRST_FADE_IN, FADE_OUT)
+## The song for a map (by its id).
+static func song_for_map(map_id: String) -> String:
+	return MAP_SONGS.get(map_id, MENU_SONG)
 
 
-## Entering or leaving a level: the next song from the bag, from its start.
-static func shuffle() -> void:
+## Play `song`, slowly (menu, map) or fast (in a level). The same song at the
+## other speed carries on from the same point; another song starts from the top.
+static func play(song: String, fast: bool) -> void:
 	var m := _get_node()
 	if m:
-		m._start(m._next_song(), FADE_IN, FADE_OUT)
+		m._play(song, fast)
 
 
-func _next_song() -> String:
-	if _bag.is_empty():
-		_bag = SONGS.duplicate()
-		for i in range(_bag.size() - 1, 0, -1):   # Fisher-Yates
-			var j := _rng.randi_range(0, i)
-			var t = _bag[i]
-			_bag[i] = _bag[j]
-			_bag[j] = t
-		if _bag.size() > 1 and _bag[0] == _last:
-			_bag.push_back(_bag.pop_front())
-	_last = _bag.pop_front()
-	return _last
+func _stream(file: String) -> AudioStream:
+	if not _streams.has(file):
+		var s = load(DIR + file + ".ogg")
+		if s is AudioStreamOggVorbis:
+			(s as AudioStreamOggVorbis).loop = true
+		_streams[file] = s
+	return _streams[file]
 
 
-func _start(song: String, fade_in: float, fade_old: float) -> void:
-	var stream: AudioStream = load(DIR + song + ".ogg")
+func _play(song: String, fast: bool) -> void:
+	if song == _song and fast == _fast and _cur != null:
+		return
+	var stream := _stream(song + ("-fast" if fast else ""))
 	if stream == null:
 		return
-	if _cur:
+	var from := 0.0
+	var fade_in := FADE_IN if _cur else FIRST_FADE_IN
+	var fade_old := FADE_OUT
+	if song == _song and _cur != null and is_instance_valid(_cur) and _cur.playing:
+		# the same music at the other speed: the matching point in the other file
+		var old_len := _cur.stream.get_length()
+		var new_len := stream.get_length()
+		if old_len > 0.0:
+			from = fmod(_cur.get_playback_position() * new_len / old_len, new_len)
+		fade_in = SPEED_FADE
+		fade_old = SPEED_FADE
+	if _cur and is_instance_valid(_cur):
 		_fade_out(_cur, fade_old)
+	_song = song
+	_fast = fast
 	var p := AudioStreamPlayer.new()
 	p.stream = stream
 	p.bus = BUS
 	p.volume_linear = 0.0
 	_cur = p
 	if is_inside_tree():
-		_play_in(p, fade_in)
+		_play_in(p, fade_in, from)
 	else:
-		(func(): _play_in(p, fade_in)).call_deferred()
+		(func(): _play_in(p, fade_in, from)).call_deferred()
 
 
-func _play_in(p: AudioStreamPlayer, fade_in: float) -> void:
+func _play_in(p: AudioStreamPlayer, fade_in: float, from: float) -> void:
 	add_child(p)
-	p.play(0.0)   # always from the top
+	p.play(from)
 	var t := create_tween()
 	t.tween_property(p, "volume_linear", db_to_linear(VOLUME_DB), fade_in) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -123,10 +137,3 @@ func _fade_out(p: AudioStreamPlayer, time: float) -> void:
 	var t := create_tween()
 	t.tween_property(p, "volume_linear", 0.0, time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	t.tween_callback(p.queue_free)
-
-
-func _process(_delta: float) -> void:
-	# Near the end of the song: fade it out and bring the next one in.
-	if _cur and _cur.is_inside_tree() and _cur.playing \
-			and _cur.stream.get_length() - _cur.get_playback_position() <= END_FADE:
-		_start(_next_song(), END_FADE, END_FADE)
