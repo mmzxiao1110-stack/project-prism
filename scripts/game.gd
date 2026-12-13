@@ -2204,6 +2204,14 @@ func _keep_stats_sharp() -> void:
 				var vp := _pv_blur.get_viewport_rect().size
 				keep = Rect2(r.position / vp, r.size / vp)
 	(_pv_blur.material as ShaderMaterial).set_shader_parameter("keep", Vector4(keep.position.x, keep.position.y, keep.end.x, keep.end.y))
+	# and the corner glow goes under the level you're on, not over it
+	var over := Rect2()
+	if is_instance_valid(cur) and cur is Board and (cur as Board).state != null:
+		var bd: Board = cur
+		var r := bd.get_global_transform() * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
+		var vp := _pv_blur.get_viewport_rect().size
+		over = Rect2(r.position / vp, r.size / vp)
+	(_pv_blur.material as ShaderMaterial).set_shader_parameter("over", Vector4(over.position.x, over.position.y, over.end.x, over.end.y))
 
 
 ## With "Hide previews" on, only the level you're on shows on the map: the

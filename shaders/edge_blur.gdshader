@@ -9,6 +9,7 @@ uniform float reach = 36.0;    // blur radius in screen pixels, right in a corne
 uniform float band = 0.34;     // how far in from each edge it fades out, in screen heights
 uniform float strength = 1.0;  // 0..1, for fading it in and out
 uniform vec4 keep = vec4(0.0); // a rect (x0, y0, x1, y1 in screen UV) left sharp: the stats
+uniform vec4 over = vec4(0.0); // a rect (screen UV) the glow stays under: the level you're on
 uniform vec4 tint = vec4(0.0); // the top left glow: colour (rgb) and its peak opacity (a)
 uniform float glow_reach = 1.6;  // how far the glow spreads from the top left corner, in screen heights
 
@@ -55,6 +56,9 @@ void fragment() {
 		vec2 mp = p * 2.6;
 		float mist = fbm(mp + vec2(TIME * 0.035, -TIME * 0.02)) * 0.7 + fbm(mp * 1.7 - vec2(TIME * 0.025, TIME * 0.03)) * 0.6;
 		ga = tint.a * light * clamp(0.45 + 0.55 * mist, 0.0, 1.0) * strength;
+		if (over.z > over.x && all(greaterThanEqual(SCREEN_UV, over.xy)) && all(lessThanEqual(SCREEN_UV, over.zw))) {
+			ga = 0.0;
+		}
 	}
 	if (m < 0.01 && ga < 0.004) {
 		discard;
