@@ -158,10 +158,11 @@ var box_a := 1.0:
 		box_a = v
 		if _box:
 			_box.queue_redraw()
-const BOX_GAP := 110.0                      # space between the card and its block, in the board's units
-const BOX_LONG := 6000.0                     # how far the block runs off down and right (past the screen)
-const BOX_SIDE := Color(1, 1, 1, 0.045)      # its right side: barely lighter than the background
-const BOX_FRONT := Color(1, 1, 1, 0.03)      # its front (bottom) side, a touch less
+const BOX_DIR := Vector2(0.57, 0.82)          # which way it runs: down and to the right, steeper than 45 degrees
+const BOX_GAP := 150.0                       # how far along that the block is cut, in the board's units
+const BOX_CLEAR := 70.0                      # and the clear space kept round the card
+const BOX_LONG := 6000.0                     # how far it runs (past the screen)
+const BOX_SIDE := Color(1, 1, 1, 0.035)      # one flat shade, barely lighter than the background
 var _box: Node2D
 var edit_mode := false
 var hover_cell := Vector2i(-1, -1)
@@ -1103,20 +1104,30 @@ func _update_box() -> void:
 		_box.visible = on and box_a > 0.01
 
 
-## The block's two sides, smooth: from a frame a little way out from the card,
-## running off down and to the right past the screen's edge, like a tall tower
-## seen from above.
+## The block: the card's own outline swept down and to the right, cut a little
+## way out, so its edges line up with the card's corners and its cut top is
+## the card's size. Smooth edges; a clear space is kept round the card.
 class BoxSides extends Node2D:
 	func _draw() -> void:
 		var b := get_parent() as Board
 		if b == null or b.state == null:
 			return
-		var r := Rect2(Vector2(b.state.origin) * Board.CELL, b.pixel_size()).grow(Board.BOX_GAP)
-		var d := Vector2(Board.BOX_LONG, Board.BOX_LONG) / maxf(b.scale.x, 0.01)
+		var r := Rect2(Vector2(b.state.origin) * Board.CELL, b.pixel_size())
+		var o := Board.BOX_DIR * Board.BOX_GAP
+		var far := Board.BOX_DIR * Board.BOX_LONG / maxf(b.scale.x, 0.01)
+		var tl := r.position
 		var tr := Vector2(r.end.x, r.position.y)
 		var bl := Vector2(r.position.x, r.end.y)
 		var br := r.end
-		draw_colored_polygon(PackedVector2Array([bl, br, br + d, bl + d]),
-			Color(Board.BOX_FRONT, Board.BOX_FRONT.a * b.box_a))
-		draw_colored_polygon(PackedVector2Array([tr, tr + d, br + d, br]),
-			Color(Board.BOX_SIDE, Board.BOX_SIDE.a * b.box_a))
+		var c := r.grow(Board.BOX_CLEAR)
+		var card := PackedVector2Array([c.position, Vector2(c.end.x, c.position.y), c.end, Vector2(c.position.x, c.end.y)])
+		var a := b.box_a
+		# one flat surface: the card's outline swept off to the bottom right, a single shade
+		var poly := PackedVector2Array([tl + o, tr + o, tr + far, br + far, bl + far, bl + o])
+		_face(poly, card, Color(Board.BOX_SIDE, Board.BOX_SIDE.a * a))
+
+	## a face, less whatever of it lies under the card
+	func _face(poly: PackedVector2Array, card: PackedVector2Array, col: Color) -> void:
+		for part in Geometry2D.clip_polygons(poly, card):
+			if not Geometry2D.is_polygon_clockwise(part):
+				draw_colored_polygon(part, col)
