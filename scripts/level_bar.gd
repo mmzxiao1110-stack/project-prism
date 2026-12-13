@@ -1,6 +1,6 @@
 class_name LevelBar
 extends Node2D
-## The bars under and over a level's preview, tapering off at both ends like the white
+## The bar under a level's preview, tapering off at both ends like the white
 ## barrier lines: green once you've solved it, blue while you haven't. Under a
 ## green bar, on the level you're on (fading in and out as you travel), your
 ## record for the level in white: the fewest moves you beat it
@@ -47,16 +47,14 @@ func _draw() -> void:
 	var y := top + px * GAP
 	var col := SOLVED if solved else UNSOLVED
 	var thick := px * 2.0 * bold
-	# one bar under the level and one over it, like a sandwich
-	for by in [y, -px * GAP]:
-		var a := Vector2(-px * 4.0, by)
-		var b := Vector2(width + px * 4.0, by)
-		for k in STEPS:
-			var t0 := float(k) / STEPS
-			var t1 := float(k + 1) / STEPS
-			var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
-			var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
-			draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
+	var a := Vector2(-px * 4.0, y)
+	var b := Vector2(width + px * 4.0, y)
+	for k in STEPS:
+		var t0 := float(k) / STEPS
+		var t1 := float(k + 1) / STEPS
+		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
+		var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
+		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
 	if not solved or stats_a <= 0.001:
 		return
 	var items := [
