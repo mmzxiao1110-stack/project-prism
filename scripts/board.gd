@@ -162,6 +162,9 @@ var _wait: Array[float] = []   # seconds before each entity starts animating
 var _pl_wait := {}            # character id -> seconds before it starts moving
 var _last_colors := PackedInt32Array()
 var _vis_pl := {}             # character id -> drawn position
+## Cell index -> how big the piece there is drawn (1 = normal, 0 = gone):
+## the reset pop after a won level (see Game._pop_reset).
+var cell_scale := {}
 var _pop_fx: Array = []       # [cell px, age] for each character that popped
 var _hop := 0.0
 var _bump := 0.0
@@ -437,6 +440,17 @@ func _draw() -> void:
 		var id := state.id_map[i]
 		if id == LevelState.EMPTY:
 			continue
+		var cs: float = cell_scale.get(i, 1.0)
+		if cs <= 0.001:
+			continue
+		if cs != 1.0 and state.hold_map[i] != LevelState.PRISM:
+			var c0 := _vis[id] + Vector2(TILE, TILE) * 0.5
+			var sz0 := Vector2(TILE, TILE) * cs
+			var t0: Texture2D = PISTON_TEX[state.piston_map[i]] if state.piston_map[i] != LevelState.EMPTY \
+				else (HOLD_TEX[state.hold_map[i]] if state.hold_map[i] != LevelState.EMPTY else null)
+			if t0 != null:
+				draw_texture_rect(t0, Rect2(c0 - sz0 * 0.5, sz0), false)
+				continue
 		if state.piston_map[i] != LevelState.EMPTY:
 			draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
 		elif state.hold_map[i] == LevelState.PRISM:
@@ -445,7 +459,7 @@ func _draw() -> void:
 			var htex: Texture2D = HOLD_TEX[state.hold_map[i]]
 			draw_texture(htex, _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
 		else:
-			var s := 1.0 + 0.14 * sin(_pop[id] * PI)
+			var s := (1.0 + 0.14 * sin(_pop[id] * PI)) * cs
 			var size := Vector2(TILE, TILE) * s
 			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
 			var col := state.color_map[i]
@@ -477,7 +491,8 @@ func _draw() -> void:
 		var hidden := nova >= 0.0 and nova < NOVA_RISE + NOVA_HIDE   # inside the light
 		for pk in state.players.size():
 			if not hidden:
-				_draw_player(_vis_pl.get(state.player_ids[pk], _cell_px(state.players[pk])))
+				_draw_player(_vis_pl.get(state.player_ids[pk], _cell_px(state.players[pk])),
+					cell_scale.get(state.idx(state.players[pk]), 1.0))
 		_draw_prism_over()
 	if edit_mode:
 		_draw_selection()
@@ -780,7 +795,9 @@ func _draw_pop(at: Vector2, age: float) -> void:
 		draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.9))
 
 
-func _draw_player(vis: Vector2) -> void:
+func _draw_player(vis: Vector2, cs := 1.0) -> void:
+	if cs <= 0.001:
+		return
 	# Pixel perfect: the cat (assets/player_cat.png, 12 x 13) is drawn at 8
 	# screen pixels per sprite pixel and never stretched; it pokes one sprite
 	# pixel above its cell. Animation is whole sprite pixels only: its eyes
@@ -790,6 +807,12 @@ func _draw_player(vis: Vector2) -> void:
 	var pos := (vis + bump_off + Vector2(0, hop_y)).round()
 	var tex := cat_tex(state.facing, _blink > 0.0, _twitch > 0.0)
 	var sz := Vector2(tex.get_width(), tex.get_height())
+	if cs != 1.0:   # popping: scaled about the cell's middle
+		var mid := pos + Vector2(TILE, TILE) * 0.5
+		var r := Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz)
+		r = Rect2(mid + (r.position - mid) * cs, r.size * cs)
+		draw_texture_rect(tex, r, false)
+		return
 	draw_texture_rect(tex, Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz), false)
 
 

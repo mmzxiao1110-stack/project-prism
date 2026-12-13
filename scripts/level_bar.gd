@@ -28,6 +28,13 @@ var stats_a := 0.0:
 		stats_a = v
 		queue_redraw()
 var _fade: Tween
+## How much thicker the bar is drawn (the zoomed out map thickens it so it
+## still reads small).
+var bold := 1.0:
+	set(v):
+		if not is_equal_approx(v, bold):
+			bold = v
+			queue_redraw()
 var _font: Font
 
 
@@ -39,7 +46,7 @@ func _draw() -> void:
 	var px := float(Board.ART_PX)
 	var y := top + px * GAP
 	var col := SOLVED if solved else UNSOLVED
-	var thick := px * 2.0
+	var thick := px * 2.0 * bold
 	var a := Vector2(-px * 4.0, y)
 	var b := Vector2(width + px * 4.0, y)
 	for k in STEPS:
