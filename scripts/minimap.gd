@@ -203,6 +203,10 @@ func _counter(at: Array) -> void:
 	var w_x := _font.get_string_size("x", HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
 	var gap := 16.0
 	var x0 := roundf(cx - (w_x + gap + w_num) * 0.5)
+	# bottom right: as far in from the screen's right edge as from its bottom
+	var vp := get_viewport_rect().size
+	var margin := vp.y - (top + icon + 60.0)
+	x0 = roundf(vp.x - margin - (w_x + gap + w_num))
 	# the prism over the numbers themselves (not the "x" before them)
 	var icon_x := roundf(x0 + w_x + gap + w_num * 0.5 - icon * 0.5)
 	draw_texture_rect(Board.PRISM_ICON, Rect2(Vector2(icon_x, top), Vector2(icon, icon)), false)

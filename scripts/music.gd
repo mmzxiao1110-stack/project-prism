@@ -10,8 +10,9 @@ extends Node
 ##
 ## A new song fades in as the old one fades out. Songs loop. The files are
 ## loudness-matched (about -20 LUFS). It lives on the scene tree's root (like
-## Sfx), so it keeps playing across a scene change. Its own bus ("Music", a big
-## reverb) has its own volume (the Music slider in Settings).
+## Sfx), so it keeps playing across a scene change. Its own bus ("Music", no
+## effects) has its own volume (the Music slider in Settings). The menu plays
+## its song at full speed.
 
 const DIR := "res://assets/music/"
 const MENU_SONG := "cute-real"
@@ -52,22 +53,18 @@ static func _get_node() -> Music:
 	return _node
 
 
-## The music's own bus: a large, wet reverb, into the master (made once).
+## The music's own bus, into the master (made once). No effects: the music
+## plays as it is.
 static func make_bus() -> int:
 	var i := AudioServer.get_bus_index(BUS)
 	if i >= 0:
+		while AudioServer.get_bus_effect_count(i) > 0:
+			AudioServer.remove_bus_effect(i, 0)
 		return i
 	AudioServer.add_bus()
 	i = AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, BUS)
 	AudioServer.set_bus_send(i, "Master")
-	var r := AudioEffectReverb.new()
-	r.room_size = 0.85
-	r.damping = 0.4
-	r.spread = 1.0
-	r.wet = 0.45
-	r.dry = 0.85
-	AudioServer.add_bus_effect(i, r)
 	return i
 
 

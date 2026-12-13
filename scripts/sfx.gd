@@ -25,7 +25,7 @@ extends Node
 ##   screen transitions           05-hold           (the piston's click)
 ##   a won level pops back to its start  63-pop
 ##   restart, popping on a kill   41-top-out
-##   a piece burns on a kill block 45-garbage-land-1
+##   a piece burns on a kill block 41-top-out (the same pop as a Nano)
 ##   a piston shoves the player   42-danger-alarm
 ##   a black wall becomes bedrock 43-garbage-incoming-1
 ##   a bedrock wall comes loose   44-garbage-incoming-6
@@ -176,10 +176,8 @@ static func _holds_changed(m0: Dictionary, m1: Dictionary) -> Vector2i:
 
 static func _common(m0: Dictionary, m1: Dictionary, ch: Vector2i, s: LevelState = null) -> void:
 	if s != null:
-		if s.dead and not bool(m0.get("dead", false)):
-			play("41-top-out")         # popped on a kill block
-		if not s.burned_cells.is_empty():
-			play("45-garbage-land-1")  # something burned
+		if not s.popped_cells.is_empty() or not s.burned_cells.is_empty() or (s.dead and not bool(m0.get("dead", false))):
+			play("41-top-out")         # a Nano popped, or a kill block destroyed something: the same pop
 	if ch.y > 0 and ch.x == 0:
 		play("45-garbage-land-1" if ch.y == 1 else "46-garbage-land-8")
 	if m1["rock"] > m0["rock"]:
