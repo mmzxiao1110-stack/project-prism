@@ -2914,10 +2914,10 @@ func _open_in_editor(i: int) -> void:
 
 # ---------------------------------------------------------- status bar
 ## Line corners in the map screen's top left and bottom right: green once the
-## level you're on is solved, blue while it isn't, tapering off along the
+## level you're on is solved, white while it isn't, tapering off along the
 ## edges. Their colour follows you as you travel.
 var _status_bar: StatusBar
-var _status_col := Color(LevelBar.UNSOLVED, 0.0)
+var _status_col := Color(1, 1, 1, 0)
 
 
 func _update_status_bar(delta: float) -> void:
@@ -2930,7 +2930,7 @@ func _update_status_bar(delta: float) -> void:
 	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
 		var m: Dictionary = maps[map_index]
 		var n: Dictionary = m["nodes"][_pv_node]
-		want = LevelBar.SOLVED if completed.has("%s/%s" % [m["id"], n["id"]]) else LevelBar.UNSOLVED
+		want = LevelBar.SOLVED if completed.has("%s/%s" % [m["id"], n["id"]]) else Color.WHITE
 	var k := 1.0 - exp(-delta * 6.0)
 	_status_col = _status_col.lerp(want, k)
 	# the small corners on the level you're on: where its board is on screen
