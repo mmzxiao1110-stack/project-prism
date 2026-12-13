@@ -3237,6 +3237,10 @@ class StatusBar extends Control:
 	const SMALL_THICK := 2   # the board's corners
 	const SMALL_LEN := 76    # pixels along each side
 	const GAP := 8           # pixels between the board and its corners: as far as the screen's corners are from its edges (INSET)
+	const GLOW := Color("8ccda0")   # the glow: the solved green
+	const GLOW_A := 0.55
+	const BIG_GLOW := 16.0          # art pixels wide
+	const SMALL_GLOW := 9.0
 	var col := Color(0, 0, 0, 0)
 	## The level you're on, on screen (this control's space), and how much its
 	## corners show.
@@ -3260,14 +3264,61 @@ class StatusBar extends Control:
 		if screen_a > 0.002:
 			var tl := _snap(ft, Vector2(INSET, INSET))
 			var br := _snap(ft, size - Vector2(INSET, INSET))
-			_corner(tl, 1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
-			_corner(br, -1.0, int(roundf(BIG_X / p)), int(roundf(BIG_Y / p)), BIG_THICK, p, c)
+			var nx := int(roundf(BIG_X / p))
+			var ny := int(roundf(BIG_Y / p))
+			var ga := col.a * screen_a
+			_glow(tl, 1.0, nx, ny, BIG_THICK, 1.0, BIG_GLOW, p, ga)    # into the screen
+			_glow(br, -1.0, nx, ny, BIG_THICK, 1.0, BIG_GLOW, p, ga)
+			_corner(tl, 1.0, nx, ny, BIG_THICK, p, c)
+			_corner(br, -1.0, nx, ny, BIG_THICK, p, c)
 		# the board's
 		if board_a > 0.002 and board_rect.size.x > 0.0:
 			var bc := Color(col, col.a * board_a)
 			var off := Vector2(p, p) * (GAP + SMALL_THICK)
-			_corner(_snap(ft, board_rect.position - off), 1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
-			_corner(_snap(ft, board_rect.end + off), -1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
+			var btl := _snap(ft, board_rect.position - off)
+			var bbr := _snap(ft, board_rect.end + off)
+			_glow(btl, 1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, -1.0, SMALL_GLOW, p, col.a * board_a)   # away from the board
+			_glow(bbr, -1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, -1.0, SMALL_GLOW, p, col.a * board_a)
+			_corner(btl, 1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
+			_corner(bbr, -1.0, SMALL_LEN, SMALL_LEN, SMALL_THICK, p, bc)
+
+	## A soft green glow on one side of a corner's two arms: `side` 1 on the
+	## inside of the corner (the screen's corners: towards the middle), -1 on
+	## the outside (the board's: away from the board). `g` pixels wide, fading
+	## out across and along the arm the way the line thins.
+	func _glow(at: Vector2, d: float, nx: int, ny: int, thick: int, side: float, g: float, p: float, a: float) -> void:
+		if a <= 0.002:
+			return
+		_glow_arm(at, d, true, nx, thick, side, g, p, a)
+		_glow_arm(at, d, false, ny, thick, side, g, p, a)
+		if side < 0.0:   # round the outside of the corner itself off
+			var c := Color(GLOW, a * GLOW_A)
+			var z := Color(GLOW, 0.0)
+			draw_polygon(PackedVector2Array([at, at + Vector2(-g, 0) * p * d, at + Vector2(-g, -g) * p * d * 0.7, at + Vector2(0, -g) * p * d]),
+				PackedColorArray([c, z, z, z]))
+
+	func _glow_arm(at: Vector2, d: float, along_x: bool, n: int, thick: int, side: float, g: float, p: float, a: float) -> void:
+		const SEG := 24
+		# the inside glow of the second arm starts below the first arm's
+		var from := 0.0
+		if side > 0.0 and not along_x:
+			from = thick + g
+		var pt := func(i: float, w: float) -> Vector2:
+			var v := Vector2(i, w) if along_x else Vector2(w, i)
+			return at + v * p * d
+		for s in SEG:
+			var i0 := lerpf(from, n, float(s) / SEG)
+			var i1 := lerpf(from, n, float(s + 1) / SEG)
+			var f0 := pow(clampf(1.0 - i0 / n, 0.0, 1.0), 0.8)
+			var f1 := pow(clampf(1.0 - i1 / n, 0.0, 1.0), 0.8)
+			var t0 := maxf(1.0, ceilf(thick * f0 - 0.001))
+			var near0 := t0 if side > 0.0 else 0.0
+			var far0 := near0 + g * side
+			var c0 := Color(GLOW, a * GLOW_A * f0)
+			var c1 := Color(GLOW, a * GLOW_A * f1)
+			var z := Color(GLOW, 0.0)
+			draw_polygon(PackedVector2Array([pt.call(i0, near0), pt.call(i1, near0), pt.call(i1, far0), pt.call(i0, far0)]),
+				PackedColorArray([c0, c1, z, z]))
 
 	## A point moved onto the real window's pixel grid.
 	func _snap(ft: Transform2D, at: Vector2) -> Vector2:
