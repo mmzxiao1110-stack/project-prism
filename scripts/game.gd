@@ -2069,6 +2069,8 @@ var _pv_zooming: Node = null
 ## level's own (a 7 x 5 level's): they're the same size on every level.
 const STATS_AT := 0.75
 var _pv_arrows: PreviewArrows   # ...with arrows where the hidden levels are
+var _arrows_node := -1   # the level the arrows are showing round (lags _pv_node while they fade)
+const ARROWS_FADE := 6.0   # the arrows fade in or out in 1/6 s
 var map_blur := true         # setting: blur the map's edges, or lift the levels instead
 var _blur_v := 0.0           # how far the previews are "on" (fades with the zooms)
 var _blur_mix := 1.0         # 1 = blur, 0 = lift (animates on the toggle)
@@ -2226,11 +2228,18 @@ func _fade_other_previews(delta: float) -> void:
 	# previews can linger a moment
 	var on := screen == Screen.MAP and is_instance_valid(overworld) \
 		and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
-	_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * 4.0)
-	if not on:
+	# Switching levels, the arrows fade out with the level you left (moving
+	# with it), then fade back in round the one you've arrived at.
+	if _arrows_node != _pv_node:
+		_pv_arrows.strength = move_toward(_pv_arrows.strength, 0.0, delta * ARROWS_FADE)
+		if _pv_arrows.strength <= 0.001 or not _pv_items.has(_arrows_node) or not is_instance_valid(_pv_items[_arrows_node]):
+			_arrows_node = _pv_node
+	else:
+		_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * ARROWS_FADE)
+	if not on or not _pv_items.has(_arrows_node) or not is_instance_valid(_pv_items[_arrows_node]):
 		return
-	# the level you're on, on screen, and the ways its roads lead
-	var cur = _pv_items[_pv_node]
+	# the level the arrows are on, on screen, and the ways its roads lead
+	var cur = _pv_items[_arrows_node]
 	if cur is Board:
 		var b: Board = cur
 		_pv_arrows.level_rect = b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
@@ -2240,8 +2249,8 @@ func _fade_other_previews(delta: float) -> void:
 	_pv_arrows.bottom_y = _sky_button.get_global_rect().get_center().y  # and with the Background button
 	var dirs := {}
 	var at := {}
-	var here := overworld.slot_of(_pv_node)
-	for j in overworld.linked(_pv_node):
+	var here := overworld.slot_of(_arrows_node)
+	for j in overworld.linked(_arrows_node):
 		var dv := overworld.slot_of(j) - here
 		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
 		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
