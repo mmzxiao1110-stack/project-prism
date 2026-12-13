@@ -1,7 +1,7 @@
 class_name LevelBar
 extends Node2D
-## Under a level's preview (no line any more: a solved level glows green in
-## the screen's top left instead), on the level you're on (fading in and out as you travel), your
+## Under a level's preview (no line here: the status bar is at the bottom of
+## the screen instead), on the level you're on (fading in and out as you travel), your
 ## record for the level in white: the fewest moves you beat it
 ## in, and your attempts (times started from the beginning), resets, undos and
 ## inputs. Drawn in the board's own space.

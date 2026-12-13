@@ -305,7 +305,7 @@ func _show_title_text(text: String, sub: String) -> void:
 func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
-	_glow_corner(delta)
+	_update_status_bar(delta)
 	_menu_process(delta)
 	_map_bg_process(delta)
 	_fade_sky(delta)
@@ -2204,16 +2204,6 @@ func _keep_stats_sharp() -> void:
 				var vp := _pv_blur.get_viewport_rect().size
 				keep = Rect2(r.position / vp, r.size / vp)
 	(_pv_blur.material as ShaderMaterial).set_shader_parameter("keep", Vector4(keep.position.x, keep.position.y, keep.end.x, keep.end.y))
-	# and the corner glow goes under the level you're on, not over it
-	var over := Rect2()
-	if is_instance_valid(cur) and cur is Board and (cur as Board).state != null:
-		var bd: Board = cur
-		var r := bd.get_global_transform() * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
-		var vp := _pv_blur.get_viewport_rect().size
-		over = Rect2(r.position / vp, r.size / vp)
-		(_pv_blur.material as ShaderMaterial).set_shader_parameter("over_cells", bd.pixel_size() / Board.CELL)
-		(_pv_blur.material as ShaderMaterial).set_shader_parameter("tile_frac", float(Board.TILE) / Board.CELL)
-	(_pv_blur.material as ShaderMaterial).set_shader_parameter("over", Vector4(over.position.x, over.position.y, over.end.x, over.end.y))
 
 
 ## With "Hide previews" on, only the level you're on shows on the map: the
@@ -2922,21 +2912,63 @@ func _open_in_editor(i: int) -> void:
 	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
 
 
-const CORNER_GLOW := Color("4fe03a")   # a solved level's glow: vibrant leaf green
-const CORNER_GLOW_A := 0.32            # its opacity right in the corner
-var _corner_glow := 0.0
+# ---------------------------------------------------------- status bar
+## A big bar along the bottom of the screen on the map: green once the level
+## you're on is solved, blue while it isn't, tapering off at both ends like the
+## barrier lines. Its colour follows you as you travel.
+var _status_bar: StatusBar
+var _status_col := Color(LevelBar.UNSOLVED, 0.0)
 
 
-## A solved level glows green from the screen's top left corner (under the
-## title), fading in and out as you travel.
-func _glow_corner(delta: float) -> void:
-	if _pv_blur == null:
+func _update_status_bar(delta: float) -> void:
+	if _pv_ui == null:
 		return
-	var want := 0.0
+	if _status_bar == null:
+		_status_bar = StatusBar.new()
+		_pv_ui.add_child(_status_bar)
+	var want := Color(_status_col, 0.0)
 	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
 		var m: Dictionary = maps[map_index]
 		var n: Dictionary = m["nodes"][_pv_node]
-		if completed.has("%s/%s" % [m["id"], n["id"]]):
-			want = CORNER_GLOW_A
-	_corner_glow = lerpf(_corner_glow, want, 1.0 - exp(-delta * 5.0))
-	(_pv_blur.material as ShaderMaterial).set_shader_parameter("tint", Vector4(CORNER_GLOW.r, CORNER_GLOW.g, CORNER_GLOW.b, _corner_glow))
+		want = LevelBar.SOLVED if completed.has("%s/%s" % [m["id"], n["id"]]) else LevelBar.UNSOLVED
+	var k := 1.0 - exp(-delta * 6.0)
+	_status_col = _status_col.lerp(want, k)
+	if not _status_col.is_equal_approx(_status_bar.col):
+		_status_bar.col = _status_col
+		_status_bar.queue_redraw()
+
+
+class StatusBar extends Control:
+	const STEPS := 96
+	const SPAN := 0.86     # of the screen's width
+	const THICK := 18.0    # in the middle, in the 1920 wide screen's pixels
+	const BOTTOM := 40.0   # up from the screen's bottom edge
+	var col := Color(0, 0, 0, 0)
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	## One smooth shape, thickest in the middle and tapering to points at the
+	## ends, with an antialiased edge.
+	func _draw() -> void:
+		if col.a <= 0.002:
+			return
+		var w := size.x * SPAN
+		var y := size.y - BOTTOM
+		var x0 := (size.x - w) * 0.5
+		var top := PackedVector2Array()
+		var bot := PackedVector2Array()
+		for k in STEPS + 1:
+			var t := float(k) / STEPS
+			var tm := absf(t * 2.0 - 1.0)
+			var h := THICK * 0.5 * sqrt(maxf(0.0, 1.0 - tm * tm))
+			top.append(Vector2(x0 + w * t, y - h))
+			bot.append(Vector2(x0 + w * t, y + h))
+		bot.reverse()
+		var poly := top + bot
+		var c := Color(col, col.a * 0.95)
+		draw_colored_polygon(poly, c)
+		poly.append(poly[0])
+		draw_polyline(poly, c, 1.0, true)
