@@ -10,7 +10,7 @@ extends Node2D
 const SOLVED := Color("8ccda0")   # light green: the slime block's
 const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
-const GAP_RING := 23.0        # with the status outline on: the stats clear of it and its shadow
+const GAP_RING := 20.0        # with the status outline on: the stats clear of it and its shadow
 const STEPS := 32
 const COL_W := 196.0          # each stat's column
 
@@ -51,13 +51,14 @@ func _draw() -> void:
 	var a := Vector2(-px * 4.0, y)
 	var b := Vector2(width + px * 4.0, y)
 	var par := get_parent() as Board
-	# with the status outline on, it stands in for the bar
-	for k in (0 if par != null and par.ring else STEPS):
+	# with the status outline on, the level you're on has it instead of the bar
+	var bar_a := 1.0 - par.lift * par.card_a if par != null and par.ring and par.card else 1.0
+	for k in (STEPS if bar_a > 0.01 else 0):
 		var t0 := float(k) / STEPS
 		var t1 := float(k + 1) / STEPS
 		var tm := absf((t0 + t1) - 1.0)                      # 0 in the middle, 1 at the ends
 		var taper := sqrt(maxf(0.0, 1.0 - tm * tm))
-		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper), maxf(1.0, thick * taper))
+		draw_line(a.lerp(b, t0), a.lerp(b, t1), Color(col, 0.95 * taper * bar_a), maxf(1.0, thick * taper))
 	if not solved or stats_a <= 0.001:
 		return
 	var items := [
@@ -88,7 +89,8 @@ func stats_rect() -> Rect2:
 ## The bar's height: lower when the board has its status outline.
 func _y() -> float:
 	var b := get_parent() as Board
-	return top + float(Board.ART_PX) * (GAP_RING if b != null and b.ring else GAP)
+	var t := b.lift * b.card_a if b != null and b.ring and b.card else 0.0
+	return top + float(Board.ART_PX) * lerpf(GAP, GAP_RING, t)
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:

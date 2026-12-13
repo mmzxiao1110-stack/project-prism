@@ -250,6 +250,7 @@ func _show_level(node: Dictionary) -> void:
 	board = Board.new()
 	board.add_to_group("level_board")
 	board.lift = 1.0   # the level you're in stands up, like the one you're on
+	board.card_a = 0.0 # but has no shadow or outline in play
 	_apply_grid(board)
 	board.collected = completed.has(str(node.get("key", node["id"])))   # solved before: the prism's outline
 	_stat("attempts")   # every start from the beginning (restarts too)
@@ -2225,6 +2226,8 @@ func _fade_other_previews(delta: float) -> void:
 		it.modulate = Color(v, v, v, it.modulate.a)
 		# the level you're on lifts; the others settle down
 		if it is Board:
+			if it.self_modulate.a > 0.99:   # (once a board zoomed out of has landed)
+				(it as Board).card_a = 1.0
 			(it as Board).lift = lerpf((it as Board).lift, 1.0 if i == _pv_node else 0.0, 1.0 - exp(-delta * 9.0))
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
@@ -2761,6 +2764,8 @@ func _zoom_into_level(node: Dictionary) -> void:
 	_pv_zooming = pvb
 	var to_pos := board.position
 	var to_sc := board.scale.x
+	board.card_a = 1.0   # the preview's shadow and outline fade as it zooms in
+	create_tween().tween_property(board, "card_a", 0.0, LEVEL_ZOOM).set_ease(Tween.EASE_IN)
 	var from_pos := w.position + w.scale.x * pvb.position
 	var from_sc := w.scale.x * pvb.scale.x
 	var b := board
@@ -2803,6 +2808,8 @@ func _zoom_out_of_level() -> void:
 	var w := _pv_world
 	var pvb := _pv_board
 	pvb.self_modulate.a = 0.0   # the old board stands in for its tiles until it lands (its bar shows)
+	pvb.card_a = 0.0            # and for its shadow and outline, fading in
+	create_tween().tween_property(old, "card_a", 1.0, LEVEL_ZOOM).set_ease(Tween.EASE_OUT)
 	_pv_zooming = pvb
 	var to_pos := w.position + w.scale.x * pvb.position
 	var to_sc := w.scale.x * pvb.scale.x

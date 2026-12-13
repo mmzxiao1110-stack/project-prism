@@ -155,12 +155,16 @@ var card := false:
 var lift := 0.0:
 	set(v):
 		lift = v
-		if _shadow:
-			_shadow.queue_redraw()
-const LIFT_REST := 20.0   # the shadow's offset, in the board's units, resting
-const LIFT_UP := 36.0     # and lifted
-const SHADOW_COL := Color(0.05, 0.05, 0.065, 0.2)   # dark grey: each of its 4 layers
-const SHADOW_EDGE := 3    # art pixels of lighter edge, blending into the background
+		for c in get_children():
+			if c is LevelBar:
+				c.queue_redraw()   # its bar gives way to the status outline
+## How much the card shows (its shadow and status outline): a level you're
+## playing has neither; they fade as you zoom in and out.
+var card_a := 1.0
+const LIFT_REST := 12.0   # the shadow's offset, in the board's units, resting
+const LIFT_UP := 24.0     # and lifted
+const SHADOW_COL := Color(0.05, 0.05, 0.065, 0.6)   # dark grey
+const SHADOW_EDGE := 3    # art pixels of dithered edge, blending into the background
 var _shadow: Node2D
 ## Around the level's tiles, a line in its status colour: green once it's
 ## solved (collected), blue while not (the Settings' "Status outline").
@@ -437,7 +441,7 @@ func _draw() -> void:
 		for y in state.height:
 			for x in state.width:
 				draw_texture(TEX_GRID, _cell_px(Vector2i(x, y)))
-	if ring and not state.infinite:
+	if ring and card and not state.infinite and card_a * lift > 0.01:
 		_draw_status_ring()
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
@@ -526,11 +530,12 @@ const RING_W := 16.0     # the status outline's thickness
 const RING_GAP := 16.0   # between it and the card's lifted shadow
 
 
-## The status outline: green or blue, around the level and its shadow (as far
-## as the shadow reaches when lifted, on every side).
+## The status outline: green or blue, around the level you're on and its
+## shadow (as far as the shadow reaches when lifted, on every side).
 func _draw_status_ring() -> void:
 	var c := card_rect()
-	draw_rect(c.grow(LIFT_UP + RING_GAP + RING_W * 0.5), LevelBar.SOLVED if collected else LevelBar.UNSOLVED, false, RING_W)
+	var col := LevelBar.SOLVED if collected else LevelBar.UNSOLVED
+	draw_rect(c.grow(LIFT_UP + RING_GAP + RING_W * 0.5), Color(col, card_a * lift), false, RING_W)
 
 
 ## The card's edges, in the board's space: the glass panel's.
@@ -553,25 +558,52 @@ func _update_shadow() -> void:
 ## screen pixels, its edges 3 art pixels lighter, step by step. Only where the card
 ## doesn't cover it.
 class CardShadow extends Node2D:
+	var _key := []
+
 	func _process(_d: float) -> void:
-		queue_redraw()   # screen pixels: redrawn as the camera moves
+		# screen pixels: redrawn when the camera, the lift or the fade moves
+		var b := get_parent() as Board
+		var key := [get_global_transform_with_canvas(), b.lift, b.card_a, b.pixel_size()]
+		if key != _key:
+			_key = key
+			queue_redraw()
 
 	func _draw() -> void:
 		var b := get_parent() as Board
-		if b == null or b.state == null:
+		if b == null or b.state == null or b.card_a <= 0.01:
 			return
 		var xf := get_global_transform_with_canvas()
 		var c := xf * b.card_rect()
 		var p0 := c.position.round()
 		c = Rect2(p0, c.end.round() - p0)
-		var d := maxf(2.0, roundf(lerpf(Board.LIFT_REST, Board.LIFT_UP, b.lift) * xf.get_scale().x))
+		var ep := maxf(1.0, roundf(Board.ART_PX * xf.get_scale().x))   # one art pixel, on screen
+		# the offset, in whole art pixels
+		var d := maxf(1.0, roundf(lerpf(Board.LIFT_REST, Board.LIFT_UP, b.lift) / Board.ART_PX)) * ep
 		draw_set_transform_matrix(xf.affine_inverse())
 		var s := Rect2(c.position + Vector2(d, d), c.size)
-		var col := Board.SHADOW_COL
-		var ep := maxf(1.0, roundf(Board.ART_PX * xf.get_scale().x))   # one art pixel, on screen
-		for k in Board.SHADOW_EDGE + 1:
-			for part in _minus(s.grow(-k * ep), c):
-				draw_rect(part, col)
+		var col := Color(Board.SHADOW_COL, Board.SHADOW_COL.a * b.card_a)
+		var e := Board.SHADOW_EDGE
+		# the solid middle
+		for part in _minus(s.grow(-e * ep), c):
+			draw_rect(part, col)
+		# the edge: art pixels, dithered thinner towards the outside
+		var nx := int(ceilf(s.size.x / ep))
+		var ny := int(ceilf(s.size.y / ep))
+		for iy in ny:
+			var edge_y := mini(iy, ny - 1 - iy)
+			for ix in nx:
+				var k := mini(mini(ix, nx - 1 - ix), edge_y)
+				if k >= e:
+					continue
+				if BAYER[(iy & 1) * 2 + (ix & 1)] > k:
+					continue   # band k keeps k+1 of every 4 pixels
+				var cell := Rect2(s.position + Vector2(ix, iy) * ep, Vector2(ep, ep)).intersection(s)
+				if c.encloses(cell):
+					continue
+				for part in _minus(cell, c):
+					draw_rect(part, col)
+
+	const BAYER := [0, 2, 3, 1]
 
 	## a minus b, as up to 4 rectangles
 	static func _minus(a: Rect2, b: Rect2) -> Array[Rect2]:
