@@ -728,7 +728,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_ov_settle(OV_TIME)
 			get_viewport().set_input_as_handled()
 			return
-		Sfx.play("51-forfeit")
+		Sfx.play("64-click-low")
 		if screen == Screen.LEVEL:
 			if not _community_level.is_empty():
 				_go(func(): _show_community())
@@ -880,11 +880,11 @@ func _open_menu() -> void:
 		items.append(["Restart", func(): _restart()])
 		if not _community_level.is_empty():
 			items.append(["Back to online levels", func():
-				Sfx.play("51-forfeit")
+				Sfx.play("64-click-low")
 				_go(func(): _show_community())])
 		else:
 			items.append(["Back to the map", func():
-				Sfx.play("51-forfeit")
+				Sfx.play("64-click-low")
 				_go(func(): _show_map(map_index))])
 	items.append(["Main menu", func(): _go(func(): _show_title())])
 	_set_menu(items, false)
@@ -926,16 +926,16 @@ func _refresh_menu() -> void:
 func _menu_key(k: InputEventKey) -> void:
 	match k.keycode:
 		KEY_W, KEY_UP:
-			Sfx.play("50-menu-pick")
+			Sfx.play("60-click")
 			menu_index = (menu_index - 1 + menu_items.size()) % menu_items.size()
 			_refresh_menu()
 		KEY_S, KEY_DOWN:
-			Sfx.play("50-menu-pick")
+			Sfx.play("60-click")
 			menu_index = (menu_index + 1) % menu_items.size()
 			_refresh_menu()
 		KEY_E, KEY_SPACE, KEY_ENTER:
 			if not k.echo:
-				Sfx.play("50-menu-pick")
+				Sfx.play("60-click")
 				var cb: Callable = menu_items[menu_index][1]
 				if screen != Screen.TITLE:
 					_close_menu()
@@ -1046,7 +1046,7 @@ func _menu_button(text: String, cb: Callable, size: Vector2, font_size: int, acc
 			return
 		cb.call()
 		if not WaveTransition.busy:   # (a screen change clicks for itself)
-			Sfx.play("05-hold"))      # the piston's click
+			Sfx.play("60-click"))     # a menu click
 	return b
 
 
@@ -1254,6 +1254,15 @@ func _build_settings() -> void:
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
+	_click_switches(box)
+
+
+## Every switch in the Settings clicks: higher switching on, lower switching off.
+func _click_switches(n: Node) -> void:
+	for c in n.get_children():
+		if c is CheckButton:
+			(c as CheckButton).toggled.connect(func(on: bool): Sfx.play("60-click" if on else "64-click-low"))
+		_click_switches(c)
 
 
 ## A level's board: the grid, or (with No grid on) the frosted glass panel alone.
@@ -2240,7 +2249,7 @@ func _fade_other_previews(delta: float) -> void:
 
 const EDGE_TINT := 0.1                 # how strongly the edge blur glows with the level's status
 const HARD_COL := Color("ff8f9a")       # a hard level's (unsolved) edge glow
-const SOLVED_GLOW := Color("8cffad")    # a solved level's: very light, rich green
+const SOLVED_GLOW := Color("d4fcd2")    # a solved level's: very light, rich green
 var _edge_tint := Color(0, 0, 0, 0)
 
 
