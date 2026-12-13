@@ -8,7 +8,7 @@ extends Node2D
 ## inputs. Drawn in the board's own space.
 
 const SOLVED := Color("8ccda0")   # light green: the slime block's
-const UNSOLVED := Color("93b6dc")   # soft blue, as light as the green
+const UNSOLVED := Color("6aaeff")
 const GAP := 9.0              # art pixels between the board and the bar
 const STEPS := 32
 const COL_W := 196.0          # each stat's column
