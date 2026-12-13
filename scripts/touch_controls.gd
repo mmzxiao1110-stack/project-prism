@@ -106,7 +106,14 @@ func _let_go(key: Key) -> void:
 		_send(key, false)
 
 
+var _last_tap := {}   # key -> ticks of its last tap (one touch can fire a button twice)
+
+
 func _tap(key: Key) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_last_tap.get(key, -100000)) < 450:
+		return
+	_last_tap[key] = now
 	_send(key, true)
 	_send(key, false)
 

@@ -57,6 +57,8 @@ var menu_box: VBoxContainer
 var menu_items: Array = []     # [label, callable]
 var menu_index := 0
 var menu_open := false
+var _left_level_at := -100000   # ticks when Esc last left a level for the map
+const LEAVE_GUARD_MS := 1200
 var title_screen: Control
 var title_buttons: VBoxContainer   # Play, Editor, Online, Quit, Settings
 var play_button: Button
@@ -781,8 +783,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_ov_settle(OV_TIME)
 			get_viewport().set_input_as_handled()
 			return
+		# Leaving a level: a second Esc right after it (a double tap, or one
+		# touch firing the Back button twice) must not go on to the main menu.
+		if screen == Screen.MAP and Time.get_ticks_msec() - _left_level_at < LEAVE_GUARD_MS:
+			get_viewport().set_input_as_handled()
+			return
 		Sfx.play("64-click-low")
 		if screen == Screen.LEVEL:
+			_left_level_at = Time.get_ticks_msec()
 			if not _community_level.is_empty():
 				_go(func(): _show_community())
 			elif previewing and board != null:
