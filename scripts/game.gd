@@ -996,8 +996,6 @@ func _build_fx() -> void:
 	name_l.add_theme_font_override("font", font)
 	name_l.add_theme_font_size_override("font_size", 150)
 	name_l.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0))
-	name_l.add_theme_color_override("font_shadow_color", Color(0.42, 0.42, 0.46, 0.75))
-	name_l.add_theme_constant_override("shadow_offset_y", 8)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	name_l.set_anchors_preset(Control.PRESET_TOP_WIDE)
