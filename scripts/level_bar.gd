@@ -82,10 +82,10 @@ func stats_rect() -> Rect2:
 	return Rect2(width * 0.5 - COL_W * 2.5 * k, y + 40.0 * k, COL_W * 5.0 * k, 74.0 * k)
 
 
-## Art pixels down to the bar: past the level's grey block, if it stands on one.
+## Art pixels down to the bar.
 func _gap() -> float:
 	var b := get_parent() as Board
-	return GAP + (Board.BOX_DEPTH if b != null and b.box else 0)
+	return GAP
 
 
 func _text(s: String, at: Vector2, size: int, col: Color) -> void:

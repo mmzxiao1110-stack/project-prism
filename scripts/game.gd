@@ -2220,6 +2220,9 @@ func _fade_other_previews(delta: float) -> void:
 		var lit := DARK_PV if dark_previews and i != _pv_node else 1.0
 		var v := move_toward(it.modulate.r, lit, delta * 3.0)
 		it.modulate = Color(v, v, v, it.modulate.a)
+		# only the level you're on stands on its block (it fades as you travel)
+		if it is Board:
+			(it as Board).box_a = move_toward((it as Board).box_a, 1.0 if i == _pv_node else 0.0, delta * 4.0)
 		it.visible = it.modulate.a > 0.001
 	if _pv_arrows == null:
 		return
@@ -2294,6 +2297,7 @@ func _preview_build() -> void:
 			_pv_world.add_child(b)
 			b.fit_level(Rect2(c - cell * 0.5, cell), 1.0)
 			_pv_items[i] = b
+			b.box_a = 1.0 if i == _pv_node else 0.0
 			var key := "%s/%s" % [m["id"], n["id"]]
 			b.collected = completed.has(key)
 			var lb := LevelBar.new()
