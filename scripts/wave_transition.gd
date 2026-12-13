@@ -10,7 +10,6 @@ extends CanvasLayer
 const IN_MS := 260.0
 const HOLD_MS := 60.0
 const OUT_MS := 320.0
-const SOUND := preload("res://assets/sfx/wave.ogg")
 
 static var busy := false
 
@@ -38,12 +37,7 @@ func _ready() -> void:
 	_sky.mouse_filter = Control.MOUSE_FILTER_STOP   # nothing gets clicked while it plays
 	add_child(_sky)
 	_cover(0.0)
-	var snd := AudioStreamPlayer.new()
-	snd.stream = SOUND
-	snd.volume_db = -18.0   # levelled with the sound effects (see Sfx.VOLUME)
-	snd.pitch_scale = 1.5   # a quicker splash for the quicker tide
-	add_child(snd)
-	snd.play()
+	Sfx.play("07-hard-drop")   # the piston extending, as in play
 
 
 func _cover(v: float) -> void:
