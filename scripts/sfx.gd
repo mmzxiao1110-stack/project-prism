@@ -32,7 +32,8 @@ extends Node
 ##   one hold lets go             45-garbage-land-1
 ##   several holds let go         46-garbage-land-8
 ##   a piston moves the prism     47-key-preview
-##   buttons and menus            50-menu-pick
+##   menus: move, pick, switch on 60-click
+##   menus: back, switch off      64-click-low
 ##   leave play / the level       51-forfeit
 
 const NAMES := [
@@ -43,7 +44,7 @@ const NAMES := [
 	"30-all-clear", "41-top-out",
 	"42-danger-alarm", "43-garbage-incoming-1", "44-garbage-incoming-6",
 	"45-garbage-land-1", "46-garbage-land-8", "47-key-preview", "50-menu-pick",
-	"51-forfeit", "61-solve", "63-pop",
+	"51-forfeit", "61-solve", "63-pop", "60-click", "64-click-low",
 ]
 ## Per-sound volume (dB), measured with ffmpeg volumedetect so every sound
 ## plays at about the same loudness (mean -38 dB), and no peak goes above
@@ -78,6 +79,8 @@ const VOLUME := {
 	"51-forfeit": -13.1,
 	"61-solve": -12.0,
 	"63-pop": -10.0,
+	"60-click": -6.0,
+	"64-click-low": -6.0,
 }
 
 static var minor := false  # play the minor-key versions where there are some
