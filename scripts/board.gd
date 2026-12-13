@@ -163,9 +163,8 @@ var lift := 0.0:
 var card_a := 1.0
 const LIFT_REST := 12.0   # the shadow's offset, in the board's units, resting
 const LIFT_UP := 24.0     # and lifted
-const SHADOW_COL := Color(0.05, 0.05, 0.065, 0.6)   # dark grey
-const SHADOW_EDGE := 3    # art pixels of dithered edge, blending into the background
-var _shadow: Node2D
+const SHADOW_OPACITY := 0.3   # the frosted shadow's (the glass shader's own)
+var _shadow: ColorRect
 ## Around the level's tiles, a line in its status colour: green once it's
 ## solved (collected), blue while not (the Settings' "Status outline").
 var ring := false
@@ -544,84 +543,28 @@ func card_rect() -> Rect2:
 
 
 func _update_shadow() -> void:
-	var on := card and state != null and not state.infinite
+	var on := card and state != null and not state.infinite and card_a > 0.01
 	if on and _shadow == null:
-		_shadow = CardShadow.new()
+		_shadow = ColorRect.new()
 		_shadow.show_behind_parent = true
+		_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://shaders/frosted_glass.gdshader")
+		_shadow.material = mat
 		add_child(_shadow)
-		move_child(_shadow, 0)
-	if _shadow:
-		_shadow.visible = on
-
-
-## The card's shadow: the card's shape, down and to the right, drawn in whole
-## screen pixels, its edges 3 art pixels lighter, step by step. Only where the card
-## doesn't cover it.
-class CardShadow extends Node2D:
-	var _key := []
-
-	func _process(_d: float) -> void:
-		# screen pixels: redrawn when the camera, the lift or the fade moves
-		var b := get_parent() as Board
-		var key := [get_global_transform_with_canvas(), b.lift, b.card_a, b.pixel_size()]
-		if key != _key:
-			_key = key
-			queue_redraw()
-
-	func _draw() -> void:
-		var b := get_parent() as Board
-		if b == null or b.state == null or b.card_a <= 0.01:
-			return
-		var xf := get_global_transform_with_canvas()
-		var c := xf * b.card_rect()
-		var p0 := c.position.round()
-		c = Rect2(p0, c.end.round() - p0)
-		var ep := maxf(1.0, roundf(Board.ART_PX * xf.get_scale().x))   # one art pixel, on screen
-		# the offset, in whole art pixels
-		var d := maxf(1.0, roundf(lerpf(Board.LIFT_REST, Board.LIFT_UP, b.lift) / Board.ART_PX)) * ep
-		draw_set_transform_matrix(xf.affine_inverse())
-		var s := Rect2(c.position + Vector2(d, d), c.size)
-		var col := Color(Board.SHADOW_COL, Board.SHADOW_COL.a * b.card_a)
-		var e := Board.SHADOW_EDGE
-		# the solid middle
-		for part in _minus(s.grow(-e * ep), c):
-			draw_rect(part, col)
-		# the edge: art pixels, dithered thinner towards the outside
-		var nx := int(ceilf(s.size.x / ep))
-		var ny := int(ceilf(s.size.y / ep))
-		for iy in ny:
-			var edge_y := mini(iy, ny - 1 - iy)
-			for ix in nx:
-				var k := mini(mini(ix, nx - 1 - ix), edge_y)
-				if k >= e:
-					continue
-				if BAYER[(iy & 1) * 2 + (ix & 1)] > k:
-					continue   # band k keeps k+1 of every 4 pixels
-				var cell := Rect2(s.position + Vector2(ix, iy) * ep, Vector2(ep, ep)).intersection(s)
-				if c.encloses(cell):
-					continue
-				for part in _minus(cell, c):
-					draw_rect(part, col)
-
-	const BAYER := [0, 2, 3, 1]
-
-	## a minus b, as up to 4 rectangles
-	static func _minus(a: Rect2, b: Rect2) -> Array[Rect2]:
-		var out: Array[Rect2] = []
-		if not a.intersects(b):
-			out.append(a)
-			return out
-		if b.position.y > a.position.y:
-			out.append(Rect2(a.position.x, a.position.y, a.size.x, b.position.y - a.position.y))
-		if b.end.y < a.end.y:
-			out.append(Rect2(a.position.x, b.end.y, a.size.x, a.end.y - b.end.y))
-		var y0 := maxf(a.position.y, b.position.y)
-		var y1 := minf(a.end.y, b.end.y)
-		if b.position.x > a.position.x:
-			out.append(Rect2(a.position.x, y0, b.position.x - a.position.x, y1 - y0))
-		if b.end.x < a.end.x:
-			out.append(Rect2(b.end.x, y0, a.end.x - b.end.x, y1 - y0))
-		return out
+		move_child(_shadow, 0)   # under the board's own glass
+	if _shadow == null:
+		return
+	_shadow.visible = on
+	if not on:
+		return
+	# The card's shadow: a frosted glass panel the card's size, down and to the
+	# right by whole art pixels, further as the card lifts.
+	var d := roundf(lerpf(LIFT_REST, LIFT_UP, lift) / ART_PX) * ART_PX
+	var r := card_rect()
+	_shadow.position = r.position + Vector2(d, d)
+	_shadow.size = r.size
+	(_shadow.material as ShaderMaterial).set_shader_parameter("opacity", SHADOW_OPACITY * card_a)
 
 
 ## Free roam has no edges, so the grid covers whatever is on screen.
