@@ -1,8 +1,8 @@
 class_name PreviewArrows
 extends Node2D
-## With "Hide previews" on, the map shows only the level you're on; these
-## pixel double chevrons (>> << and up and down) stand in for the hidden
-## levels beside it, one on each side a road leads to.
+## Pixel double chevrons (>> << and up and down) by the level you're on, one
+## on each side a road leads to (with "Hide previews" on they stand in for
+## the hidden levels, out by the screen's edges).
 ## Dim when the level that way is still locked.
 
 const PX := 12.0             # one pixel of the chevrons, in screen pixels
@@ -20,6 +20,7 @@ var level_rect := Rect2()    # the level you're on, on screen
 var top_y := 0.0             # the up arrows' middle: level with the title
 var bottom_y := 0.0          # the down arrows' middle: level with the Background button
 var dirs := {}               # Vector2i direction -> true if open, false if locked
+var at := {}                 # Vector2i direction -> a set place for its arrows (else the screen's edge)
 var strength := 0.0:
 	set(v):
 		strength = v
@@ -48,6 +49,8 @@ func _draw() -> void:
 				c = Vector2(r.get_center().x, top_y)
 			_:
 				c = Vector2(r.get_center().x, bottom_y)
+		if at.has(d):
+			c = at[d]
 		_chevrons(c, d, Color(1, 1, 1, a))
 
 

@@ -2224,7 +2224,7 @@ func _fade_other_previews(delta: float) -> void:
 		return
 	# only on the map: in a level the map (overworld) is gone, though its
 	# previews can linger a moment
-	var on := hide_previews and screen == Screen.MAP and is_instance_valid(overworld) \
+	var on := screen == Screen.MAP and is_instance_valid(overworld) \
 		and _pv_items.has(_pv_node) and is_instance_valid(_pv_items[_pv_node])
 	_pv_arrows.strength = move_toward(_pv_arrows.strength, 1.0 if on else 0.0, delta * 4.0)
 	if not on:
@@ -2239,12 +2239,31 @@ func _fade_other_previews(delta: float) -> void:
 	_pv_arrows.top_y = _minimap.row_y                                  # level with the title
 	_pv_arrows.bottom_y = _sky_button.get_global_rect().get_center().y  # and with the Background button
 	var dirs := {}
+	var at := {}
 	var here := overworld.slot_of(_pv_node)
 	for j in overworld.linked(_pv_node):
 		var dv := overworld.slot_of(j) - here
 		var d := Vector2i(signi(dv.x), 0) if absi(dv.x) >= absi(dv.y) else Vector2i(0, signi(dv.y))
 		dirs[d] = dirs.get(d, false) or overworld.is_open(j)
+		# with the neighbours showing, left and right arrows sit in the gap
+		# between this level and that one
+		if not hide_previews and d.y == 0 and _pv_items.has(j) and is_instance_valid(_pv_items[j]):
+			var nr := _pv_global_rect(_pv_items[j])
+			var r := _pv_arrows.level_rect
+			var x := (r.end.x + nr.position.x) * 0.5 if d.x > 0 else (r.position.x + nr.end.x) * 0.5
+			at[d] = Vector2(x, r.get_center().y)
 	_pv_arrows.dirs = dirs
+	_pv_arrows.at = at
+
+
+## A preview's rect on screen.
+func _pv_global_rect(it) -> Rect2:
+	if it is Board and (it as Board).state != null:
+		var b: Board = it
+		return b.get_global_transform() * Rect2(Vector2(b.state.origin * Board.CELL), b.pixel_size())
+	if it is Control:
+		return (it as Control).get_global_rect()
+	return Rect2((it as Node2D).global_position, Vector2.ZERO)
 
 
 func _set_blur_mix(v: float) -> void:
@@ -2342,12 +2361,6 @@ func _preview_build() -> void:
 			_pv_world.add_child(l)
 			_pv_items[i] = l
 	_pv_open_before.clear()
-	# the roads between the levels, as on the minimap, under the levels (and
-	# over the backdrop, whose chunks go in at the bottom)
-	var roads := PreviewRoads.new()
-	roads.game = self
-	_pv_world.add_child(roads)
-	_pv_world.move_child(roads, 0)
 	_build_map_bg()
 	_apply_pv_fx()
 	_fade_other_previews(1000.0)   # start already faded, no flash
@@ -3028,124 +3041,3 @@ class StatusBar extends Control:
 		if f < maxf(0.12, 10.0 / n):   # the last stretch (at least ten pixels): dashed
 			return 1 if (n - 1 - i) % 4 < 2 else 0   # dashes two pixels long, two apart
 		return clampi(ceili(thick * pow(f, 0.8) - 0.001), 1, thick)
-
-
-## The roads between the map's levels, drawn between their previews the way
-## the minimap draws them: solid or dotted, white where both ends are open,
-## faint where they aren't, green between finished levels; hard levels' jumps
-## aren't drawn. Each stops a little way short of the levels it joins.
-## Pixel art, snapped to the real window's pixels (every pixel the same size),
-## thickest in the middle and tapering to a pixel at each end; dotted roads
-## are dashes two pixels long, two apart.
-class PreviewRoads extends Node2D:
-	const PX := 3.0         # an art pixel, in the map's units
-	const THICK := 3        # pixels thick in the middle
-	const GAP := 28.0       # between a road's end and the level
-	var game: Node
-	var _last := Transform2D()
-
-	func _process(_delta: float) -> void:
-		# redrawn as the map moves, so it stays on the real pixels
-		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
-		if ft != _last:
-			_last = ft
-			queue_redraw()
-
-	func _draw() -> void:
-		var g = game
-		if g == null or g.overworld == null:
-			return
-		var ft := get_viewport().get_final_transform() * get_global_transform_with_canvas()
-		var real := maxf(1.0, roundf(PX * ft.get_scale().x))   # one art pixel, in real pixels
-		var m: Dictionary = g.maps[g.map_index]
-		var ow: Overworld = g.overworld
-		for r in m.get("roads", []):
-			var a := Campaign.node_index(m, r["a"])
-			var b := Campaign.node_index(m, r["b"])
-			if a < 0 or b < 0 or _kind(m, a) == "hard" or _kind(m, b) == "hard":
-				continue
-			var col := Color(1, 1, 1, 1.0 if ow.is_open(a) and ow.is_open(b) else Minimap.FAINT)
-			if _finished(m, ow, a) and _finished(m, ow, b):
-				col = LevelBar.SOLVED
-			var p: Vector2 = g._pv_center(a)
-			var q: Vector2 = g._pv_center(b)
-			# a road that turns runs across first, then down (as on the minimap)
-			var corner := Vector2(q.x, p.y)
-			var first := (corner - p) if p.x != q.x else (q - p)
-			var last := (q - corner) if p.y != q.y else (q - p)
-			var pa := p + first.normalized() * _trim(g, a, p, first.normalized())
-			var qb := q - last.normalized() * _trim(g, b, q, -last.normalized())
-			var pts := [pa, corner, qb] if (p.x != q.x and p.y != q.y) else [pa, qb]
-			_road(ft, real, pts, str(r.get("style", "solid")) == "dotted", col)
-
-	## A road through points (in the map's units), in art pixels on the real
-	## window's grid.
-	func _road(ft: Transform2D, real: float, pts: Array, dotted: bool, col: Color) -> void:
-		var cells: Array[Vector2i] = []
-		var dirs: Array[Vector2i] = []
-		for k in pts.size() - 1:
-			var c0 := _cell(ft, real, pts[k])
-			var c1 := _cell(ft, real, pts[k + 1])
-			var d := Vector2i(signi(c1.x - c0.x), signi(c1.y - c0.y))
-			if d == Vector2i.ZERO:
-				continue
-			var c := c0
-			while c != c1:
-				if cells.is_empty() or cells[-1] != c:
-					cells.append(c)
-					dirs.append(d)
-				c += d
-		var n := cells.size()
-		if n < 2:
-			return
-		var inv := ft.affine_inverse()
-		for k in n:
-			if dotted and k % 4 >= 2:
-				continue
-			var t := ((k - k % 4 + 1.0) if dotted else (k + 0.5)) / n   # (a dash is all one thickness)
-			# odd thicknesses only, so it tapers evenly on both sides
-			var th := 1 + 2 * clampi(roundi((THICK - 1) * 0.5 * pow(sin(PI * t), 0.7)), 0, (THICK - 1) / 2)
-			var side := Vector2i(-dirs[k].y, dirs[k].x).abs()
-			for j in th:
-				var o := j - (th - 1) / 2
-				var cell := cells[k] + side * o
-				var rr := Rect2(Vector2(cell) * real, Vector2(real, real))
-				draw_rect(inv * rr, col)
-
-	## The art pixel (on the real window's grid) a point is in.
-	func _cell(ft: Transform2D, real: float, at: Vector2) -> Vector2i:
-		var w := ft * at
-		return Vector2i(floori(w.x / real), floori(w.y / real))
-
-	## How far from level i's middle (c) a road leaving it along dir starts.
-	func _trim(g, i: int, c: Vector2, dir: Vector2) -> float:
-		var it = g._pv_items.get(i)
-		var half: Vector2 = g.get_viewport_rect().size * g.PV_CELL * 0.3
-		var r := Rect2(c - half, half * 2.0)
-		if is_instance_valid(it) and it is Board and (it as Board).state != null:
-			var bd: Board = it
-			r = bd.transform * Rect2(Vector2(bd.state.origin) * Board.CELL, bd.pixel_size())
-			for ch in bd.get_children():
-				if ch is LevelBar:   # (and below the stats under it)
-					r = r.merge(bd.transform * ((ch as LevelBar).transform * (ch as LevelBar).stats_rect()))
-		var edge := 0.0
-		if dir.x > 0.5:
-			edge = r.end.x - c.x
-		elif dir.x < -0.5:
-			edge = c.x - r.position.x
-		elif dir.y > 0.5:
-			edge = r.end.y - c.y
-		else:
-			edge = c.y - r.position.y
-		return maxf(0.0, edge) + GAP
-
-	func _kind(m: Dictionary, i: int) -> String:
-		return str(m["nodes"][i].get("kind", "main"))
-
-	func _finished(m: Dictionary, ow: Overworld, i: int) -> bool:
-		match _kind(m, i):
-			"start":
-				return true
-			"end":
-				return ow.is_open(i)
-		return ow.is_done(i)
