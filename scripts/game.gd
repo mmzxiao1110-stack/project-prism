@@ -307,6 +307,7 @@ func _show_title_text(text: String, sub: String) -> void:
 func _process(delta: float) -> void:
 	_game_time += delta
 	_fade_other_previews(delta)
+	_glow_corner(delta)
 	_menu_process(delta)
 	_map_bg_process(delta)
 	_fade_sky(delta)
@@ -2922,3 +2923,23 @@ func _open_in_editor(i: int) -> void:
 	Campaign.save_map(m)
 	Campaign.edit_return = {"map": map_index, "node": str(n["id"]), "path": path, "preview": previewing}
 	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
+
+
+const CORNER_GLOW := Color("d4fcd2")   # a solved level's glow: very light, rich green
+const CORNER_GLOW_A := 0.5             # its opacity right in the corner
+var _corner_glow := 0.0
+
+
+## A solved level glows green from the screen's top left corner (under the
+## title), fading in and out as you travel.
+func _glow_corner(delta: float) -> void:
+	if _pv_blur == null:
+		return
+	var want := 0.0
+	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
+		var m: Dictionary = maps[map_index]
+		var n: Dictionary = m["nodes"][_pv_node]
+		if completed.has("%s/%s" % [m["id"], n["id"]]):
+			want = CORNER_GLOW_A
+	_corner_glow = lerpf(_corner_glow, want, 1.0 - exp(-delta * 5.0))
+	(_pv_blur.material as ShaderMaterial).set_shader_parameter("tint", Vector4(CORNER_GLOW.r, CORNER_GLOW.g, CORNER_GLOW.b, _corner_glow))

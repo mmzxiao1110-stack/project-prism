@@ -159,8 +159,7 @@ var box_a := 1.0:
 		if _box:
 			_box.queue_redraw()
 const BOX_DIR := Vector2(0.57, 0.82)          # which way it runs: down and to the right, steeper than 45 degrees
-const BOX_GAP := 150.0                       # how far along that the block is cut, in the board's units
-const BOX_CLEAR := 70.0                      # and the clear space kept round the card
+const BOX_CLEAR := 70.0                      # clear gap between the card's bottom right corner and the strip's cut
 const BOX_LONG := 6000.0                     # how far it runs (past the screen)
 const BOX_SIDE := Color(1, 1, 1, 0.035)      # one flat shade, barely lighter than the background
 var _box: Node2D
@@ -1113,21 +1112,20 @@ class BoxSides extends Node2D:
 		if b == null or b.state == null:
 			return
 		var r := Rect2(Vector2(b.state.origin) * Board.CELL, b.pixel_size())
-		var o := Board.BOX_DIR * Board.BOX_GAP
-		var far := Board.BOX_DIR * Board.BOX_LONG / maxf(b.scale.x, 0.01)
-		var tl := r.position
 		var tr := Vector2(r.end.x, r.position.y)
 		var bl := Vector2(r.position.x, r.end.y)
 		var br := r.end
-		var c := r.grow(Board.BOX_CLEAR)
-		var card := PackedVector2Array([c.position, Vector2(c.end.x, c.position.y), c.end, Vector2(c.position.x, c.end.y)])
-		var a := b.box_a
-		# one flat surface: the card's outline swept off to the bottom right, a single shade
-		var poly := PackedVector2Array([tl + o, tr + o, tr + far, br + far, bl + far, bl + o])
-		_face(poly, card, Color(Board.BOX_SIDE, Board.BOX_SIDE.a * a))
-
-	## a face, less whatever of it lies under the card
-	func _face(poly: PackedVector2Array, card: PackedVector2Array, col: Color) -> void:
-		for part in Geometry2D.clip_polygons(poly, card):
-			if not Geometry2D.is_polygon_clockwise(part):
-				draw_colored_polygon(part, col)
+		# A flat strip, like paper: its two long edges run back into the card's
+		# top right and bottom left corners, and it's cut square across (parallel
+		# to that diagonal) a clear gap beyond the card's bottom right corner, so
+		# the cut ends in two sharp points.
+		var d := Board.BOX_DIR.normalized()
+		var diag := (bl - tr).normalized()
+		var n := Vector2(-diag.y, diag.x)
+		if n.dot(br - tr) < 0.0:
+			n = -n
+		var reach := n.dot(br - tr) + Board.BOX_CLEAR
+		var k := reach / maxf(d.dot(n), 0.05)
+		var far := d * Board.BOX_LONG / maxf(b.scale.x, 0.01)
+		var poly := PackedVector2Array([tr + d * k, tr + far, br + far, bl + far, bl + d * k])
+		draw_colored_polygon(poly, Color(Board.BOX_SIDE, Board.BOX_SIDE.a * b.box_a))
