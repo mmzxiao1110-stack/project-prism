@@ -100,6 +100,7 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
+	Music.stop()   # no music in the editor
 	RenderingServer.set_default_clear_color(UITheme.BG)
 	var bg_layer := CanvasLayer.new()
 	bg_layer.layer = -10
@@ -285,8 +286,9 @@ func _on_roam_toggled(on: bool) -> void:
 			_toast("Too big for a fixed board (%d × %d, the limit is %d × %d)" % [w, h, LevelData.MAX_W, LevelData.MAX_H])
 			return
 		_push_undo()
-		var cw := clampi(w + 4, LevelData.MIN_W, LevelData.MAX_W)
-		var ch := clampi(h + 4, LevelData.MIN_H, LevelData.MAX_H)
+		# the smallest board that holds everything
+		var cw := clampi(w, LevelData.MIN_W, LevelData.MAX_W)
+		var ch := clampi(h, LevelData.MIN_H, LevelData.MAX_H)
 		var x0 := 0 if r.is_empty() else int(r[0]) - (cw - w) / 2
 		var y0 := 0 if r.is_empty() else int(r[1]) - (ch - h) / 2
 		level = LevelData.cropped(level, x0, y0, cw, ch)
