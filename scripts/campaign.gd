@@ -52,7 +52,8 @@ static func blank(id: String, title: String, order: int, theme: String) -> Dicti
 ## Every map in the folder, in order. The first time (no maps yet) the
 ## six default maps are made.
 static func load_maps() -> Array:
-	DirAccess.make_dir_recursive_absolute(DIR)
+	if not OS.has_feature("template"):   # (an exported game can't write its own files)
+		DirAccess.make_dir_recursive_absolute(DIR)
 	var maps := []
 	for file in DirAccess.get_files_at(DIR):
 		if not file.ends_with(".json"):
@@ -116,7 +117,8 @@ static func _clean(m: Dictionary) -> void:
 
 
 static func save_map(m: Dictionary) -> void:
-	DirAccess.make_dir_recursive_absolute(DIR)
+	if not OS.has_feature("template"):   # (an exported game can't write its own files)
+		DirAccess.make_dir_recursive_absolute(DIR)
 	var f := FileAccess.open(path_of(m), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(m, "\t"))

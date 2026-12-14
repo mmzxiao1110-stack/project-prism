@@ -10,9 +10,11 @@ config_version=5
 
 [application]
 
-config/name="TESERRA"
+config/name="TESERRA Demo"
 config/description="A colour-cycling block puzzle and level editor."
 config/version="0.1"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="TESERRA Demo"
 run/main_scene="res://scenes/game.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"

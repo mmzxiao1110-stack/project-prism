@@ -853,11 +853,6 @@ func _map_key(k: InputEventKey) -> void:
 	if k.keycode == KEY_F and not k.echo and not _map_title.has_focus():
 		_preview_open(true)
 		return
-	if k.keycode == KEY_TAB and not k.echo:
-		_set_map_editing(not map_editing)
-		if not map_editing:
-			_preview_open(true)
-		return
 	if map_editing:
 		return
 	var d := _dir_of(k)
@@ -1080,7 +1075,7 @@ func _build_fx() -> void:
 	name_l.offset_top = 190
 	title_screen.add_child(name_l)
 	var ver_l := Label.new()   # the version, under the title
-	ver_l.text = "BETA  v%s" % str(ProjectSettings.get_setting("application/config/version", "0.1"))
+	ver_l.text = "DEMO  v%s" % str(ProjectSettings.get_setting("application/config/version", "0.1"))
 	ver_l.add_theme_font_override("font", font)
 	ver_l.add_theme_font_size_override("font_size", 24)
 	ver_l.add_theme_color_override("font_color", Color("8c8c99"))
@@ -1993,6 +1988,7 @@ func _map_download(b: Button) -> void:
 
 
 func _set_map_editing(on: bool) -> void:
+	on = false   # the demo has no map editor
 	map_editing = on
 	_slot_menu.visible = false
 	_pick_panel.visible = false
@@ -2872,11 +2868,6 @@ func _preview_key(k: InputEventKey) -> void:
 	if k.keycode == KEY_F and not k.echo:
 		if map_editing:
 			_preview_close()   # to the map's layout (only to edit it)
-		return
-	if k.keycode == KEY_TAB and not k.echo:
-		_set_map_editing(not map_editing)
-		# Leaving edit mode can send the cat back to an open level: show that one.
-		_preview_open(false)
 		return
 	var d := _dir_of(k)
 	if bg_on_keys and not k.echo and (d != Vector2i.ZERO or k.keycode == KEY_E):
