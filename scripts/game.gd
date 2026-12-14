@@ -1768,7 +1768,8 @@ func _build_map_editor() -> void:
 	_map_bar_button(row2, "Delete map", _delete_map, "Click twice to delete this map")
 	_map_bar_button(row2, "Move ◂", func(_b): _move_map(-1), "Swap this map with the one before")
 	_map_bar_button(row2, "Move ▸", func(_b): _move_map(1), "Swap this map with the one after")
-	_map_theme_button = _map_bar_button(row2, "", func(_b): _cycle_theme(), "Change the map's background")
+	_map_theme_button = _map_bar_button(row2, "", func(_b): _cycle_theme(), "")
+	_map_theme_button.visible = false   # no background choice in the map editor
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(spacer2)
@@ -2002,6 +2003,7 @@ func _set_map_editing(on: bool) -> void:
 		if not on:
 			overworld.reset_view()
 			overworld.setup(maps[map_index], completed, overworld.player)
+	sky.set_preset("dark" if on else _map_theme())   # editing: plain dark grey behind the map
 	_refresh_map_editor()
 
 
@@ -2012,7 +2014,7 @@ func _refresh_map_editor() -> void:
 		if not _map_title.has_focus():
 			_map_title.text = str(maps[map_index].get("title", ""))
 		_map_count.text = "Map %d / %d" % [map_index + 1, maps.size()]
-		_map_theme_button.text = "Theme: %s" % str(maps[map_index].get("theme", "dream")).capitalize()
+		_map_theme_button.visible = false
 	if not show:
 		_slot_menu.visible = false
 

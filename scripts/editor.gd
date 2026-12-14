@@ -57,7 +57,7 @@ var play_btn: Button
 var file_actions: HBoxContainer
 var play_actions: HBoxContainer
 var left_panel: PanelContainer
-var board_popup: PopupPanel   # the Board settings (size, free roam, grid, background), from the top row
+var board_popup: PopupPanel   # the Board settings (size, free roam, grid), from the top row
 var _board_btn: Button
 var tool_grid_root: VBoxContainer
 var _tool_scroll: ScrollContainer
@@ -74,7 +74,6 @@ var _panning := false
 const ROT_CW := [2, 3, 1, 0]
 const ROT_CCW := [3, 2, 0, 1]
 var grid_toggle: CheckButton
-var bg_option: OptionButton
 var status_left: Label
 var status_right: Label
 var toast: PanelContainer
@@ -1692,18 +1691,13 @@ func _load_settings() -> void:
 	board.show_grid = grid_toggle.button_pressed
 	level_folder = str(cfg.get_value("files", "folder", ""))
 	dock = str(cfg.get_value("view", "dock", "left"))
-	var preset: String = cfg.get_value("view", "background", "aquarium")
-	var i := PixelSky.PRESET_ORDER.find(preset)
-	if i != -1:
-		bg_option.select(i)
-		sky.set_preset(preset)
+	sky.set_preset("dark")   # the editor's background: always dark grey
 
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(LevelData.SETTINGS_PATH)  # keep the game's and community's sections
 	cfg.set_value("view", "grid", board.show_grid)
-	cfg.set_value("view", "background", sky.preset)
 	cfg.set_value("files", "folder", level_folder)
 	cfg.set_value("view", "dock", dock)
 	cfg.save(LevelData.SETTINGS_PATH)
@@ -1712,11 +1706,6 @@ func _save_settings() -> void:
 func _on_grid_toggled(on: bool) -> void:
 	board.show_grid = on
 	board.queue_redraw()
-	_save_settings()
-
-
-func _on_background_selected(i: int) -> void:
-	sky.set_preset(PixelSky.PRESET_ORDER[i])
 	_save_settings()
 
 
@@ -1819,7 +1808,7 @@ func _build_top_bar(root: Control) -> void:
 	file_actions.add_theme_constant_override("separation", 8)
 	file_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(file_actions)
-	_board_btn = _button("Board", show_board_settings, "Board size, free roam, grid and background")
+	_board_btn = _button("Board", show_board_settings, "Board size, free roam and grid")
 	file_actions.add_child(_board_btn)
 	file_actions.add_child(_button("New", new_level, "Start a blank level   [Ctrl+N]"))
 	file_actions.add_child(_button("Keys", show_keys, "Every keyboard shortcut"))
@@ -1904,14 +1893,6 @@ func _build_right_panel(root: Control) -> void:
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
-	view_card.add_child(_label("Background", 14, UITheme.MUTED))
-	bg_option = OptionButton.new()
-	bg_option.focus_mode = Control.FOCUS_NONE
-	bg_option.custom_minimum_size.y = 42
-	for preset in PixelSky.PRESET_ORDER:
-		bg_option.add_icon_item(_dot_icon(Color(PixelSky.PRESETS[preset]["you"]), Color(PixelSky.PRESETS[preset]["special"])), preset.capitalize())
-	bg_option.item_selected.connect(_on_background_selected)
-	view_card.add_child(bg_option)
 
 
 func _build_status_bar(root: Control) -> void:
@@ -2315,7 +2296,7 @@ func _place_tool_bar() -> void:
 	left_panel.add_theme_stylebox_override("panel", s)
 
 
-## The Board button: size, free roam, grid and background, in a drop-down.
+## The Board button: size, free roam and grid, in a drop-down.
 func show_board_settings() -> void:
 	var at := _board_btn.global_position + Vector2(0, _board_btn.size.y + 6)
 	board_popup.reset_size()
