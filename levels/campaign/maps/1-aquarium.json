@@ -6,222 +6,15 @@
 			"kind": "start",
 			"slot": [
 				0,
-				7
+				5
 			]
 		},
 		{
 			"id": "end",
 			"kind": "end",
 			"slot": [
-				6,
-				2
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a1.json",
-			"id": "a1",
-			"kind": "main",
-			"slot": [
-				1,
-				7
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a2.json",
-			"id": "a2",
-			"kind": "main",
-			"slot": [
-				2,
-				7
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a3.json",
-			"id": "a3",
-			"kind": "main",
-			"slot": [
-				3,
-				7
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a4.json",
-			"id": "a4",
-			"kind": "main",
-			"slot": [
-				3,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a5.json",
-			"id": "a5",
-			"kind": "main",
-			"slot": [
-				3,
-				5
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a6.json",
-			"id": "a6",
-			"kind": "main",
-			"slot": [
-				3,
-				4
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a7.json",
-			"id": "a7",
-			"kind": "main",
-			"slot": [
-				3,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a8.json",
-			"id": "a8",
-			"kind": "main",
-			"slot": [
-				3,
-				2
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a9.json",
-			"id": "a9",
-			"kind": "main",
-			"slot": [
-				4,
-				2
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/a10.json",
-			"id": "a10",
-			"kind": "main",
-			"slot": [
-				5,
-				2
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/b1.json",
-			"id": "b1",
-			"kind": "main",
-			"slot": [
-				4,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/b2.json",
-			"id": "b2",
-			"kind": "main",
-			"slot": [
-				5,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/b3.json",
-			"id": "b3",
-			"kind": "main",
-			"slot": [
-				6,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/b4.json",
-			"id": "b4",
-			"kind": "main",
-			"slot": [
 				7,
-				6
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t1.json",
-			"id": "t1",
-			"kind": "side",
-			"slot": [
-				2,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t2.json",
-			"id": "t2",
-			"kind": "side",
-			"slot": [
-				1,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t3.json",
-			"id": "t3",
-			"kind": "main",
-			"slot": [
-				0,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/t4.json",
-			"id": "t4",
-			"kind": "main",
-			"slot": [
-				0,
 				2
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g1.json",
-			"id": "g1",
-			"kind": "main",
-			"slot": [
-				4,
-				1
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g2.json",
-			"id": "g2",
-			"kind": "main",
-			"slot": [
-				4,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g3.json",
-			"id": "g3",
-			"kind": "main",
-			"slot": [
-				5,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/g4.json",
-			"id": "g4",
-			"kind": "main",
-			"slot": [
-				6,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/aquarium/x1.json",
-			"id": "x1",
-			"kind": "main",
-			"slot": [
-				6,
-				4
 			]
 		},
 		{
@@ -229,16 +22,152 @@
 			"id": "n1",
 			"kind": "main",
 			"slot": [
-				3,
-				1
+				1,
+				4
 			]
 		},
 		{
+			"file": "res://levels/campaign/aquarium/n2.json",
 			"id": "n2",
 			"kind": "main",
 			"slot": [
-				6,
+				1,
 				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n4.json",
+			"id": "n4",
+			"kind": "main",
+			"slot": [
+				2,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n10.json",
+			"id": "n10",
+			"kind": "main",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n3.json",
+			"id": "n3",
+			"kind": "main",
+			"slot": [
+				1,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n6.json",
+			"id": "n6",
+			"kind": "main",
+			"slot": [
+				3,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n14.json",
+			"id": "n14",
+			"kind": "main",
+			"slot": [
+				6,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n5.json",
+			"id": "n5",
+			"kind": "main",
+			"slot": [
+				3,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n7.json",
+			"id": "n7",
+			"kind": "main",
+			"slot": [
+				3,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n8.json",
+			"id": "n8",
+			"kind": "main",
+			"slot": [
+				4,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n9.json",
+			"id": "n9",
+			"kind": "main",
+			"slot": [
+				3,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n11.json",
+			"id": "n11",
+			"kind": "main",
+			"slot": [
+				5,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n12.json",
+			"id": "n12",
+			"kind": "main",
+			"slot": [
+				5,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n13.json",
+			"id": "n13",
+			"kind": "main",
+			"slot": [
+				5,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n15.json",
+			"id": "n15",
+			"kind": "main",
+			"slot": [
+				1,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n16.json",
+			"id": "n16",
+			"kind": "hard",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/aquarium/n17.json",
+			"id": "n17",
+			"kind": "main",
+			"slot": [
+				4,
+				4
 			]
 		}
 	],
@@ -247,137 +176,92 @@
 	"roads": [
 		{
 			"a": "start",
-			"b": "a1",
+			"b": "n15",
 			"style": "solid"
 		},
 		{
-			"a": "a1",
-			"b": "a2",
+			"a": "n15",
+			"b": "n1",
 			"style": "solid"
 		},
 		{
-			"a": "a2",
-			"b": "a3",
+			"a": "n1",
+			"b": "n2",
 			"style": "solid"
 		},
 		{
-			"a": "a3",
-			"b": "a4",
+			"a": "n2",
+			"b": "n3",
 			"style": "solid"
 		},
 		{
-			"a": "a4",
-			"b": "a5",
+			"a": "n3",
+			"b": "n4",
 			"style": "solid"
 		},
 		{
-			"a": "a5",
-			"b": "a6",
+			"a": "n4",
+			"b": "n6",
 			"style": "solid"
 		},
 		{
-			"a": "a6",
-			"b": "a7",
+			"a": "n6",
+			"b": "n5",
 			"style": "solid"
 		},
 		{
-			"a": "a7",
-			"b": "a8",
+			"a": "n5",
+			"b": "n7",
 			"style": "solid"
 		},
 		{
-			"a": "a8",
-			"b": "a9",
+			"a": "n7",
+			"b": "n9",
 			"style": "solid"
 		},
 		{
-			"a": "a9",
-			"b": "a10",
+			"a": "n9",
+			"b": "n8",
 			"style": "solid"
 		},
 		{
-			"a": "a10",
+			"a": "n8",
+			"b": "n10",
+			"style": "solid"
+		},
+		{
+			"a": "n10",
+			"b": "n11",
+			"style": "solid"
+		},
+		{
+			"a": "n11",
+			"b": "n12",
+			"style": "solid"
+		},
+		{
+			"a": "n12",
+			"b": "n13",
+			"style": "solid"
+		},
+		{
+			"a": "n13",
+			"b": "n14",
+			"style": "solid"
+		},
+		{
+			"a": "n14",
 			"b": "end",
 			"style": "solid"
 		},
 		{
-			"a": "a4",
-			"b": "b1",
+			"a": "n10",
+			"b": "n16",
 			"style": "dotted"
 		},
 		{
-			"a": "b1",
-			"b": "b2",
-			"style": "dotted"
-		},
-		{
-			"a": "b2",
-			"b": "b3",
-			"style": "dotted"
-		},
-		{
-			"a": "b3",
-			"b": "b4",
-			"style": "dotted"
-		},
-		{
-			"a": "b4",
-			"b": "x1",
-			"style": "dotted"
-		},
-		{
-			"a": "a7",
-			"b": "t1",
-			"style": "dotted"
-		},
-		{
-			"a": "t1",
-			"b": "t2",
-			"style": "dotted"
-		},
-		{
-			"a": "t2",
-			"b": "t3",
-			"style": "dotted"
-		},
-		{
-			"a": "t3",
-			"b": "t4",
-			"style": "dotted"
-		},
-		{
-			"a": "t4",
-			"b": "x1",
-			"style": "dotted"
-		},
-		{
-			"a": "a9",
-			"b": "g1",
-			"style": "dotted"
-		},
-		{
-			"a": "g1",
-			"b": "g2",
-			"style": "dotted"
-		},
-		{
-			"a": "g2",
-			"b": "g3",
-			"style": "dotted"
-		},
-		{
-			"a": "g3",
-			"b": "g4",
-			"style": "dotted"
-		},
-		{
-			"a": "g4",
-			"b": "x1",
-			"style": "dotted"
-		},
-		{
-			"a": "g1",
-			"b": "n1",
+			"a": "n8",
+			"b": "n17",
 			"style": "dotted"
 		}
 	],
