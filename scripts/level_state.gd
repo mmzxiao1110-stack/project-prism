@@ -684,7 +684,8 @@ func _move_group(group: Array[int], d: int) -> void:
 
 ## A teleport block that was just pushed onto cell `at` zooms on in direction
 ## d until the next cell holds anything (a piece, a character, a belt) or the
-## board ends. It never pushes what it stops against.
+## board ends. It never pushes what it stops against. A kill block doesn't
+## stop it: the two break each other.
 func _zoom(at: int, d: int) -> void:
 	var c := cell(at)
 	var start := c
@@ -693,6 +694,15 @@ func _zoom(at: int, d: int) -> void:
 		if not in_bounds(nxt) or char_at(nxt) != -1:
 			break
 		var ni := idx(nxt)
+		if color_map[ni] == KILL:
+			# Dashing into a kill block (on or off) breaks both: a kill block
+			# never stops a teleport block.
+			if c != start:
+				zoom_trails.append([start, c])
+			_burn(ni)
+			_burn(idx(c))
+			_update_kill()
+			return
 		if occupied(ni) or is_z_floor(ni):
 			break
 		_move_piece(idx(c), ni)
