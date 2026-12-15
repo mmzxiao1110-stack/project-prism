@@ -55,7 +55,9 @@ O2  Observers see wires that other observers switch. When a pulse, a flip
     with no pistons: a powered red block is the clock (it changes colour on
     every E), each bit is an Index, and an inverting Relay turns the
     falling edge of one bit into the rising edge that flips the next. Nulls
-    stop the wires between them changing colour.
+    stop the wires between them changing colour. It is one row, 22 x 3,
+    read right to left: clock, then per bit Index, its power block (the
+    bit), a wire, the inverting Relay, its power block, a wire.
 
 
 BLINKER (was the sensor)  - the observer sign in dark blue (block 11; old AND 16 loads as 11)
