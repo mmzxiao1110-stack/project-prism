@@ -465,8 +465,9 @@ func try_move(dir: Vector2i) -> bool:
 	if dead or players.is_empty():
 		return false
 	ensure_margin()
+	if not _carry:
+		_begin_step()   # else keep the look from before the last update: a change it made isn't lost (O2)
 	_carry = false
-	_begin_step()
 	anim_stage.clear()
 	_stage = 0
 	burned_cells.clear()
@@ -546,8 +547,9 @@ func _step(dir: Vector2i) -> bool:
 func interact() -> void:
 	if dead:
 		return
+	if not _carry:
+		_begin_step()   # else keep the look from before the last update: a change it made isn't lost (O2)
 	_carry = false
-	_begin_step()
 	burned_cells.clear()
 	anim_stage.clear()
 	_stage = 0

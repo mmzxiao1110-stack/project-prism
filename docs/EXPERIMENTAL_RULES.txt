@@ -49,15 +49,16 @@ O1  Only ON coloured blocks trigger an observer. A red or blue block that's
 O2  Observers see wires that other observers switch. When a pulse, a flip
     or a Relay turns a power block on or off, the wire it powers turns on
     or off, and an observer watching that wire sees the change in the next
-    round (it appears / disappears, O1). So observers chain: e.g. an Index
-    flipping on a wire that another Index switches. The E counter in
-    levels/machines/e-counter.json counts E presses in binary this way
-    with no pistons: a powered red block is the clock (it changes colour on
-    every E), each bit is an Index, and an inverting Relay turns the
-    falling edge of one bit into the rising edge that flips the next. Nulls
-    stop the wires between them changing colour. It is one row, 22 x 3,
-    read right to left: clock, then per bit Index, its power block (the
-    bit), a wire, the inverting Relay, its power block, a wire.
+    round (it appears / disappears, O1). Pressing E or moving before that
+    round keeps the change: it is seen then, never lost. So observers
+    chain. The E counter in levels/machines/e-counter.json (4 x 12) counts
+    E presses in binary with no pistons and no Relays: a powered red block
+    at the bottom is the clock (it changes colour on every E); each bit is
+    a wire watched by two Index blocks, a plain one whose power block on the
+    left is the bit (lit = 1, b3 at the top) and one inverted by a null
+    whose power block feeds the next bit's wire, so a bit going 1 -> 0 is
+    the rising edge that flips the next. Nulls stop those wires changing
+    colour. Each bit adds one round (0.1 s) of carry.
 
 
 BLINKER (was the sensor)  - the observer sign in dark blue (block 11; old AND 16 loads as 11)
