@@ -14,6 +14,7 @@ import shutil
 import sys
 
 DIRS = [(1, 0), (0, -1), (0, 1), (-1, 0)]
+SLOTS = 8   # the map grid's size (Campaign.SLOTS)
 
 
 def free_path(taken, start, n):
@@ -22,8 +23,8 @@ def free_path(taken, start, n):
     best = None
 
     def ok(c, path):
-        if c in taken or c in path or c[0] < 0 or c[1] < 0:
-            return False
+        if c in taken or c in path or not (0 <= c[0] < SLOTS and 0 <= c[1] < SLOTS):
+            return False   # (the map grid is SLOTS x SLOTS: campaign.gd)
         # don't sit next to slots that aren't our own previous one
         for dx, dy in DIRS:
             n2 = (c[0] + dx, c[1] + dy)

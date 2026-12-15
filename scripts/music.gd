@@ -16,8 +16,16 @@ extends Node
 ## its song at full speed.
 
 const DIR := "res://assets/music/"
-const MENU_SONG := "cute-real"
-## Each map's song, by map id (a map not listed gets the menu's).
+## The main menu's song: the old one, or the new one (a switch in Settings).
+const MENU_OLD := "cute-real-old"
+const MENU_NEW := "cute-real"
+static var menu_new := false
+static func menu_song() -> String:
+	return MENU_NEW if menu_new else MENU_OLD
+## Every song a map can have (the map editor's Music button goes through them).
+const SONGS := ["water-light", "lullaby", "butterfly", "white-space", "wave-effect", "teserra", "cute-real-old", "cute-real"]
+## Each map's song, by map id, unless the map picks its own ("music" in its
+## file). A map not listed gets the menu's.
 const MAP_SONGS := {
 	"aquarium": "water-light",
 	"dream": "lullaby",
@@ -69,9 +77,12 @@ static func make_bus() -> int:
 	return i
 
 
-## The song for a map (by its id).
-static func song_for_map(map_id: String) -> String:
-	return MAP_SONGS.get(map_id, MENU_SONG)
+## The song for a map (its file's "music", else by its id).
+static func song_for_map(map_id: String, map := {}) -> String:
+	var own := str(map.get("music", ""))
+	if own in SONGS:
+		return own
+	return MAP_SONGS.get(map_id, menu_song())
 
 
 ## Play `song`, slowly (menu, map) or fast (in a level). The same song at the
