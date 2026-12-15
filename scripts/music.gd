@@ -16,14 +16,12 @@ extends Node
 ## its song at full speed.
 
 const DIR := "res://assets/music/"
-## The main menu's song: the old one, or the alternative (a switch in Settings).
-const MENU_OLD := "cute-real-old"
-const MENU_NEW := "teserra-menu"   # the alternative (TESERRA MAIN MENU)
-static var menu_new := false
+## The main menu's song: TESERRA MAIN MENU.
+const MENU_SONG := "teserra-menu"
 static func menu_song() -> String:
-	return MENU_NEW if menu_new else MENU_OLD
+	return MENU_SONG
 ## Every song a map can have (the map editor's Music button goes through them).
-const SONGS := ["water-light", "lullaby", "butterfly", "white-space", "wave-effect", "teserra", "cute-real-old", "cute-real", "teserra-menu"]
+const SONGS := ["water-light", "lullaby", "butterfly", "white-space", "wave-effect", "teserra", "teserra-menu"]
 ## Each map's song, by map id, unless the map picks its own ("music" in its
 ## file). A map not listed gets the menu's.
 const MAP_SONGS := {

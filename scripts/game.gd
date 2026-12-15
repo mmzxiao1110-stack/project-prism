@@ -856,7 +856,7 @@ func _map_key(k: InputEventKey) -> void:
 	if k.keycode == KEY_F and not k.echo and not _map_title.has_focus():
 		_preview_open(true)
 		return
-	if k.keycode == KEY_T and not k.echo and not _map_title.has_focus():
+	if k.keycode == KEY_T and not k.echo and not _map_title.has_focus() and not BETA:
 		_set_map_editing(not map_editing)   # T: the map editor
 		if not map_editing:
 			_preview_open(true)
@@ -1215,7 +1215,6 @@ var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
-var _menu_song_check: CheckButton
 var dark_previews := true    # the levels around the one you're on, darker (always on)
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
@@ -1376,10 +1375,6 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
-	_menu_song_check = _setting_row(tg, "Alt menu song", "Off: the main menu song. On: the alternative (TESERRA MAIN MENU)", func(on: bool):
-		Music.menu_new = on
-		if screen == Screen.TITLE or screen == Screen.COMMUNITY:
-			Music.play(Music.menu_song(), true))
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1486,8 +1481,6 @@ func _load_game_settings() -> void:
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
 	_refresh_grids()
-	Music.menu_new = bool(cfg.get_value("game", "menu_song_new", false))
-	_menu_song_check.set_pressed_no_signal(Music.menu_new)
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1547,7 +1540,6 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
-	cfg.set_value("game", "menu_song_new", Music.menu_new)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -1652,6 +1644,9 @@ func _paste_community_level() -> void:
 # the map's file (levels/campaign/maps/).
 
 var map_editing := false
+## A beta build (exported with the "beta" feature): no map editing (T) and no
+## Tab level editing; it ships only some maps (the export picks which).
+var BETA := OS.has_feature("beta")
 var _map_bar: Control
 var _map_title: LineEdit
 var _map_tool := "main"
@@ -2871,7 +2866,7 @@ func _preview_key(k: InputEventKey) -> void:
 		if not map_editing:
 			_tab_edit()   # Tab: edit this level
 		return
-	if k.keycode == KEY_T and not k.echo:
+	if k.keycode == KEY_T and not k.echo and not BETA:
 		_set_map_editing(not map_editing)   # T: the map editor
 		# Leaving edit mode can send the cat back to an open level: show that one.
 		_preview_open(false)
@@ -3163,6 +3158,8 @@ func _moved_cells(a: LevelState, b: LevelState) -> Array:
 ## Tab (no button, no hint): edit the level you're on, from its preview on the
 ## map or from inside it. Back in the game you're on that level again.
 func _tab_edit() -> bool:
+	if BETA:
+		return false   # beta builds: no editing the campaign
 	if _pv_node < 0 or maps.is_empty() or _pv_node >= maps[map_index]["nodes"].size():
 		return false
 	if str(maps[map_index]["nodes"][_pv_node].get("kind", "main")) in ["start", "end"]:
