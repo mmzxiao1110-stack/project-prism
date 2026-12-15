@@ -1,7 +1,8 @@
 extends SceneTree
 ## Level forge: checks ONE hand-made map-1 level against the quality bar.
 ##
-##   godot --headless --path . -s tools/level_forge/forge.gd -- <level.txt> [out.json] [name]
+##   godot --headless --path . -s tools/level_forge/forge.gd -- <level.txt> [out.json] [name] [fast]
+## ("fast" skips the slow per-cell ablation: check.py does those quickly.)
 ##
 ## The level is ASCII, one row per line (map-1 pieces only):
 ##   .  empty         @  Nano (player)     *  prism
@@ -48,6 +49,10 @@ func _init() -> void:
 	print("  push sequences: %d at the fewest pushes, %d within +1, %d within +2"
 		% [r["ways"][0], r["ways"][1], r["ways"][2]])
 	print("  pieces that never move: %s" % ", ".join(r["idle"]) if not r["idle"].is_empty() else "  every loose piece moves")
+	if args.size() > 3 and args[3] == "fast":
+		_write(args, level, r)
+		quit()
+		return
 	print("ABLATION (each must say NEEDED)")
 	var w: int = level["width"]
 	var h: int = level["height"]
@@ -71,12 +76,16 @@ func _init() -> void:
 					"NEEDED" if r2.is_empty() else "still solvable (%d pushes)" % r2["pushes"]])
 	print("STRUCTURE")
 	print("  lone pieces: %d   open floor: %d%%" % [_singletons(level), _open(level)])
+	_write(args, level, r)
+	quit()
+
+
+func _write(args: Array, level: Dictionary, r: Dictionary) -> void:
 	if args.size() > 1:
 		level["solution"] = r["moves"]
 		var f := FileAccess.open(args[1], FileAccess.WRITE)
 		f.store_string(JSON.stringify(level, "\t", false))
 		print("wrote ", args[1])
-	quit()
 
 
 func _read(path: String) -> Array:

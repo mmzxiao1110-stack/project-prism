@@ -333,6 +333,8 @@ func _show_title_text(text: String, sub: String) -> void:
 
 func _process(delta: float) -> void:
 	_game_time += delta
+	if _menu_blur:
+		_menu_blur.visible = screen == Screen.TITLE and title_screen.visible and not no_blur
 	_fade_pv_ui(delta)
 	_fade_other_previews(delta)
 	_update_arrows(delta)
@@ -494,7 +496,7 @@ const MAP_BG_CHUNK := Vector2i(16, 10)   # cells per backdrop chunk
 var _map_bg_chunks: Array[Board] = []    # the backdrop, in chunks: only the ones on screen run
 var _map_bg_tick := 0.0
 var _map_bg_press := 0.0
-var bg_on_keys := false      # setting: the map's blocks press E with your WASD / E presses, not every 2 s
+var bg_on_keys := false      # the map's blocks press E every 2 s (true: with your WASD / E presses instead)
 var _map_bg_key := false     # a key was pressed: press the blocks this frame
 
 
@@ -1069,6 +1071,16 @@ func _build_fx() -> void:
 	title_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fx.add_child(title_screen)
+	# The main menu's edge blur: the same as the map's, under the menu.
+	_menu_blur = ColorRect.new()
+	_menu_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mbm := ShaderMaterial.new()
+	mbm.shader = preload("res://shaders/edge_blur.gdshader")
+	_menu_blur.material = mbm
+	_menu_blur.visible = false
+	fx.add_child(_menu_blur)
+	fx.move_child(_menu_blur, title_screen.get_index())
 	var name_l := Label.new()
 	name_l.text = "TESERRA"
 	name_l.add_theme_font_override("font", font)
@@ -1198,20 +1210,18 @@ var _volume_slider: HSlider
 var _sfx_slider: HSlider
 var _music_slider: HSlider
 var _fullscreen_check: CheckButton
-var _hide_previews_check: CheckButton
-var _bg_keys_check: CheckButton
 var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
-var _dark_check: CheckButton
-var dark_previews := false   # setting: the levels around the one you're on, darker
+var dark_previews := true    # the levels around the one you're on, darker (always on)
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
-var _screen_corners_check: CheckButton
-var screen_corners := true   # setting: the corner lines in the screen's corners
-var _board_corners_check: CheckButton
-var board_corners := true    # setting: the corner lines around the level you're on
+## The corner lines (screen corners and the level's corners) are off; the code
+## stays in case they come back: set SHOW_CORNERS to true.
+const SHOW_CORNERS := false
+var screen_corners := true
+var board_corners := true
 var overview := false  # setting: the map zoomed out to 3 x 3 levels (see _ov_focus)
 
 
@@ -1318,34 +1328,6 @@ func _build_settings() -> void:
 		_apply_fullscreen(on)
 		_save_game_settings())
 	frow.add_child(_fullscreen_check)
-	var hrow := HBoxContainer.new()
-	hrow.add_theme_constant_override("separation", 16)
-	hrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tg.add_child(hrow)
-	var hl := _text("Hide previews", 18, UITheme.MUTED)
-	hl.custom_minimum_size.x = 150
-	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hrow.add_child(hl)
-	_hide_previews_check = CheckButton.new()
-	_hide_previews_check.tooltip_text = "On the map, show only the level you're on"
-	_hide_previews_check.toggled.connect(func(on: bool):
-		hide_previews = on
-		_save_game_settings())
-	hrow.add_child(_hide_previews_check)
-	var krow := HBoxContainer.new()
-	krow.add_theme_constant_override("separation", 16)
-	krow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tg.add_child(krow)
-	var kl := _text("Blocks on keys", 18, UITheme.MUTED)
-	kl.custom_minimum_size.x = 150
-	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	krow.add_child(kl)
-	_bg_keys_check = CheckButton.new()
-	_bg_keys_check.tooltip_text = "On: the map's blocks press E with your key presses. Off: every 2 seconds"
-	_bg_keys_check.toggled.connect(func(on: bool):
-		bg_on_keys = on
-		_save_game_settings())
-	krow.add_child(_bg_keys_check)
 	var nrow := HBoxContainer.new()
 	nrow.add_theme_constant_override("separation", 16)
 	nrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1376,8 +1358,6 @@ func _build_settings() -> void:
 		_refresh_grids()
 		_save_game_settings())
 	grow.add_child(_no_grid_check)
-	_dark_check = _setting_row(tg, "Dark previews", "Darken the levels around the one you're on, on the map", func(on: bool):
-		dark_previews = on)
 	var orow := HBoxContainer.new()
 	orow.add_theme_constant_override("separation", 16)
 	orow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1394,10 +1374,6 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
-	_screen_corners_check = _setting_row(tg, "Screen corners", "The corner lines in the screen's corners, on the map", func(on: bool):
-		screen_corners = on)
-	_board_corners_check = _setting_row(tg, "Grid corners", "The corner lines around the level you're on, on the map", func(on: bool):
-		board_corners = on)
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1499,21 +1475,11 @@ func _load_game_settings() -> void:
 	_apply_music_volume(mv)
 	_fullscreen_check.set_pressed_no_signal(full)
 	_apply_map_blur(true, false)
-	hide_previews = bool(cfg.get_value("game", "hide_previews", false))
-	_hide_previews_check.set_pressed_no_signal(hide_previews)
-	bg_on_keys = bool(cfg.get_value("game", "bg_on_keys", false))
-	_bg_keys_check.set_pressed_no_signal(bg_on_keys)
 	no_blur = bool(cfg.get_value("game", "no_blur", false))
 	_no_blur_check.set_pressed_no_signal(no_blur)
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
-	dark_previews = bool(cfg.get_value("game", "dark_previews", false))
-	_dark_check.set_pressed_no_signal(dark_previews)
 	_refresh_grids()
-	screen_corners = bool(cfg.get_value("game", "screen_corners", true))
-	_screen_corners_check.set_pressed_no_signal(screen_corners)
-	board_corners = bool(cfg.get_value("game", "board_corners", true))
-	_board_corners_check.set_pressed_no_signal(board_corners)
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1570,14 +1536,9 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "sfx_volume", _sfx_slider.value)
 	cfg.set_value("game", "music_volume", _music_slider.value)
 	cfg.set_value("game", "fullscreen", _fullscreen_check.button_pressed)
-	cfg.set_value("game", "hide_previews", hide_previews)
-	cfg.set_value("game", "bg_on_keys", bg_on_keys)
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
-	cfg.set_value("game", "dark_previews", dark_previews)
-	cfg.set_value("game", "screen_corners", screen_corners)
-	cfg.set_value("game", "board_corners", board_corners)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -2248,8 +2209,9 @@ var _pv_button: Button        # on the map: "Zoom in"
 var _sky_button: Button       # on every screen: background on / off
 var _minimap: Minimap
 var _pv_blur: ColorRect       # the edge blur (shaders/edge_blur.gdshader)
+var _menu_blur: ColorRect     # the same blur on the main menu
 var _blur_tween: Tween
-var hide_previews := false   # setting: show only the level you're on
+var hide_previews := false   # true: show only the level you're on (no setting any more)
 var stats_glow := false      # setting: let the edge blur glow over the stats
 ## The preview hidden while its level's board zooms in or out over it (two
 ## boards on top of each other would double up their see-through tiles).
@@ -3197,6 +3159,7 @@ func _update_status_bar(delta: float) -> void:
 	if _status_bar == null:
 		_status_bar = StatusBar.new()
 		_pv_ui.add_child(_status_bar)
+	_status_bar.visible = SHOW_CORNERS
 	var want := Color(_status_col, 0.0)
 	if screen == Screen.MAP and overworld != null and _pv_node >= 0 and maps.size() > map_index:
 		var m: Dictionary = maps[map_index]

@@ -68,4 +68,5 @@ def main():
             print("push %d: %s from %s" % (i + 1, d, c))
             print("\n".join("    " + x for x in b.rows()))
 
-main()
+if __name__ == "__main__":
+    main()
