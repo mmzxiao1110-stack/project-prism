@@ -890,9 +890,9 @@ func _rebuild_tools() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
 	if not bottom:
-		var title := _section_label("TOOLS")
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(title)
+		var gap := Control.new()   # (the dock button sits at the right)
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(gap)
 	head.add_child(_bar_button("left" if bottom else "down", func(): set_dock("left" if bottom else "bottom"),
 		"Move the tools to the left" if bottom else "Move the tools to a single row at the bottom"))
 	var row: HBoxContainer = null
@@ -916,16 +916,15 @@ func _rebuild_tools() -> void:
 		else:
 			tool_grid_root.add_child(_section_label(sec[0]))
 			var grid := GridContainer.new()
-			grid.columns = 3
-			grid.add_theme_constant_override("h_separation", 8)
-			grid.add_theme_constant_override("v_separation", 8)
+			grid.columns = 4   # four across: the whole palette fits without scrolling
+			grid.add_theme_constant_override("h_separation", 6)
+			grid.add_theme_constant_override("v_separation", 6)
 			tool_grid_root.add_child(grid)
 			holder = grid
 		for i in tools.size():
 			if tools[i].get("section", tools[i]["kind"]) in sec[1]:
 				var tb := _tool_button(tools[i], group)
-				if bottom:
-					tb.custom_minimum_size = Vector2(58, 58)
+				tb.custom_minimum_size = Vector2(58, 58) if bottom else Vector2(50, 50)
 				holder.add_child(tb)
 	# Keep the same tool selected when the palette changes, if it still exists.
 	_select_tool(1)
@@ -1414,9 +1413,9 @@ func _update_status() -> void:
 	var tool_name: String = tools[tool_index]["name"] if tool_index < tools.size() else ""
 	if tool_kind == "select":
 		var sel_txt := " (%d × %d)" % [_sel_rect.size.x, _sel_rect.size.y] if _has_selection() else ""
-		status_left.text = "Select%s   ·   Drag box or move   ·   Ctrl+C / Ctrl+V  copy / paste   ·   Del  clear   ·   Esc  deselect" % sel_txt
+		status_left.text = "Select%s" % sel_txt
 	else:
-		status_left.text = "%s   ·   Left-click paint   ·   Right-click erase   ·   Q / E  rotate   ·   Wheel / Middle-drag  zoom / pan   ·   F  fit" % tool_name
+		status_left.text = tool_name.get_slice(" (", 0)   # just the block's name
 	var c := board.hover_cell
 	var where := ""
 	if edit_state and edit_state.in_bounds(c):
@@ -2270,7 +2269,7 @@ func _place_tool_bar() -> void:
 	if _tool_scroll:
 		var bottom := dock == "bottom"
 		_tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if bottom else ScrollContainer.SCROLL_MODE_DISABLED
-		_tool_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if bottom else ScrollContainer.SCROLL_MODE_AUTO
+		_tool_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # it all fits
 	if dock == "bottom":
 		s.border_width_top = 2
 		s.content_margin_top = 10
