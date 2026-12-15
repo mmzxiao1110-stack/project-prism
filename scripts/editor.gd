@@ -889,10 +889,6 @@ func _rebuild_tools() -> void:
 	# The bar's own buttons: move it (left <-> bottom) and minimize it.
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 6)
-	if not bottom:
-		var gap := Control.new()   # (the dock button sits at the right)
-		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(gap)
 	head.add_child(_bar_button("left" if bottom else "down", func(): set_dock("left" if bottom else "bottom"),
 		"Move the tools to the left" if bottom else "Move the tools to a single row at the bottom"))
 	var row: HBoxContainer = null
@@ -906,8 +902,7 @@ func _rebuild_tools() -> void:
 		hv.alignment = BoxContainer.ALIGNMENT_CENTER
 		hv.add_child(head)
 		row.add_child(hv)
-	else:
-		tool_grid_root.add_child(head)
+	# (down the side, the button goes at the bottom, under the tools)
 	if bottom:
 		for sec in sections:
 			row.add_child(_vsep())
@@ -920,7 +915,7 @@ func _rebuild_tools() -> void:
 		# Down the side: two across, in groups split by a gap (no titles).
 		var placed := {}
 		for grp in _side_groups():
-			if tool_grid_root.get_child_count() > 1:
+			if tool_grid_root.get_child_count() > 0:
 				var gap := Control.new()
 				gap.custom_minimum_size.y = SIDE_GAP
 				tool_grid_root.add_child(gap)
@@ -945,6 +940,11 @@ func _rebuild_tools() -> void:
 						var tb2 := _tool_button(tools[k], group)
 						tb2.custom_minimum_size = Vector2(50, 50)
 						grid.add_child(tb2)
+	if not bottom:
+		var gap2 := Control.new()
+		gap2.custom_minimum_size.y = SIDE_GAP
+		tool_grid_root.add_child(gap2)
+		tool_grid_root.add_child(head)
 	# Keep the same tool selected when the palette changes, if it still exists.
 	_select_tool(1)
 	_select_tool_by(prev_kind, prev_color)
