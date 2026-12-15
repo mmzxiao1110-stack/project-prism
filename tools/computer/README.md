@@ -2,8 +2,9 @@
 
 A 4-bit computer with no pistons, built from Relays, Index blocks, Blinkers,
 power blocks and nulls. Load it in the editor (free roam) and press **E** once
-per step, waiting until the lights stop changing (about 5 s at 1x, at most
-47 rounds). The free-roam timer is too fast for it: leave it off.
+per step, waiting until the lights stop changing (at most 47 rounds: under
+0.5 s with Rounds at 10x, about 5 s at 1x). To let it run by itself, set
+Rounds to 10x and the Timer to 1x: 50 rounds between E presses, 2 steps a second.
 
 - **Program memory (ROM)**: the big grid on the right. 8 instructions, each with
   two lines: one used when ACC != 0 and one when ACC == 0. A line says
