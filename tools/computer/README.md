@@ -2,8 +2,8 @@
 
 A 4-bit computer with no pistons, built from Relays, Index blocks, Blinkers,
 power blocks and nulls. Load it in the editor (free roam) and press **E** once
-per step, waiting until the lights stop changing (at most 47 rounds: under
-0.5 s with Rounds at 10x, about 5 s at 1x). To let it run by itself, set
+per step, waiting until the lights stop changing (at most 47 rounds: about
+0.1 s with Rounds on Max, under 0.5 s at 10x, about 5 s at 1x). To let it run by itself, set
 Rounds to 10x and the Timer to 1x: 50 rounds between E presses, 2 steps a second.
 
 - **Program memory (ROM)**: the big grid on the right. 8 instructions, each with
@@ -40,6 +40,6 @@ Same parts, used as a tiny video player: every E shows the next frame of a
   screen row and lights one 7 x 7 pixel through a Relay.
 
 A frame takes about 90 rounds to draw (the frame's row has to pass 64 Relays).
-The board is 320 x 204, so each round is slow: about 60 ms here, so ~5 s a
-frame at best. Edit `APPLE` / `frames()` in `video.py` to change the animation,
+With Rounds on Max that's about half a second a frame (most of it is drawing
+the 320 x 204 board). Edit `APPLE` / `frames()` in `video.py` to change the animation,
 then `export.py`; `t_video.py` checks every frame in the engine.
