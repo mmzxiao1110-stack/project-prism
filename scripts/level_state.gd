@@ -67,6 +67,14 @@ const TOGGLE := 44        # a toggle block that's on: bright green, solid
 ## empty cell: anything else there blocks the birth). Pushable, sticks to
 ## nothing, burns.
 const LIFE := 50
+## The Sensor (misc): an observer laid out like the others (S1, S2, S2b, S2c),
+## but it watches for POWERED WIRES: a watched side is on while a powered red
+## or blue blob (any colour) touches it there. It reads what it saw at the end
+## of the last round, so every Sensor adds one round of delay. It never reads
+## a power block directly (power blocks touching it are its outputs).
+## One power block: the side opposite it. Two side by side: two channels
+## (a crossing). Two opposite: an AND gate. A null next to it inverts it.
+const SENSE := 51
 const FLOOR_TOGGLE := 5   # a toggle block that's off: dark green floor
 ## Removed pieces: 14 (spike), 15 (the old E-switched green toggle block),
 ## 20..35 (keys, coins, doors) and the old purple floor tile (floor 4). Old
@@ -156,6 +164,7 @@ var _inverted := PackedByteArray()    # an observer's power blocks that are inve
 var _held := PackedByteArray()        # power blocks a Switch or an Index holds on right now
 ## Index bits that are 1: Vector2i(index id, power block id) -> true.
 var _index_bits := {}
+var _sense := {}   # Sensor id -> the watched sides (bitmask) it saw powered last round
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _belt_frozen := PackedByteArray() # powered belts paused by a null block
@@ -251,7 +260,7 @@ static func is_sensor(c: int) -> bool:
 
 ## Any observer: a Blinker, a Switch or an Index.
 static func is_observer(c: int) -> bool:
-	return is_sensor(c) or c == SWITCH or c == INDEX
+	return is_sensor(c) or c == SWITCH or c == INDEX or c == SENSE
 
 
 ## Glue: grey. Sticks to everything but black.
@@ -544,8 +553,10 @@ func interact() -> void:
 			color_map[i] = next_color(color_map[i])
 	_life_step()
 	update_locks()
+	var ticks := belt_ticks
 	_run_belts()
-	update_locks()
+	if belt_ticks != ticks:
+		update_locks()   # only if belts ran (they may have moved things)
 	_end_step()
 	if auto_settle:
 		settle()
@@ -553,6 +564,8 @@ func interact() -> void:
 
 ## One Game of Life generation for the Life blocks (see LIFE).
 func _life_step() -> void:
+	if not color_map.has(LIFE):
+		return
 	ensure_margin()   # free roam: room for births past the edge
 	var alive: Array[int] = []
 	for i in color_map.size():
@@ -886,8 +899,10 @@ func sensor_powers(i: int) -> Array[int]:
 ## and which power blocks a Switch or an Index holds on.
 ## 1 power block: the opposite side. 2 (side by side or opposite): the other
 ## two sides. 3: the last side. 4: nothing.
+var _sensors: Array[int] = []   # cells with a Sensor (misc), for _sense_step
 func _update_sensors() -> void:
 	var n := color_map.size()
+	_sensors.clear()
 	_linked.resize(n)
 	_linked.fill(0)
 	_sensor_sides.resize(n)
@@ -897,16 +912,24 @@ func _update_sensors() -> void:
 	_held.resize(n)
 	_held.fill(0)
 	for i in n:
-		if not is_observer(color_map[i]):
+		if color_map[i] < SENSOR or not is_observer(color_map[i]):
 			continue
+		if color_map[i] == SENSE:
+			_sensors.append(i)
 		var powered := 0
 		var nulled := false
+		var ix := i % width
+		var iy := i / width
 		for d in 4:
-			var nb := cell(i) + DIRS[d]
-			if in_bounds(nb) and color_map[idx(nb)] == POWER:
-				_linked[idx(nb)] = 1
+			var nx := ix + DX[d]
+			var ny := iy + DY[d]
+			if nx < 0 or ny < 0 or nx >= width or ny >= height:
+				continue
+			var nc := color_map[ny * width + nx]
+			if nc == POWER:
+				_linked[ny * width + nx] = 1
 				powered |= 1 << d
-			if in_bounds(nb) and color_map[idx(nb)] == NULL_BLOCK:
+			elif nc == NULL_BLOCK:
 				nulled = true
 		var count := 0
 		for d in 4:
@@ -935,12 +958,23 @@ func _update_sensors() -> void:
 	# (like a staircase light switch).
 	for i in n:
 		var c := color_map[i]
+		if c < SENSOR:
+			continue
 		if c == SWITCH:
 			for p in _sensor_triggered(i, occupied_sides(i)):
 				_held[p] ^= 1
 		elif c == INDEX:
 			for p in sensor_powers(i):
 				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
+					_held[p] ^= 1
+		elif c == SENSE:
+			var seen := int(_sense.get(id_map[i], 0)) & _sensor_sides[i]
+			if seen != 0:
+				var hits: Array[int] = []
+				for d in 4:
+					if seen & (1 << d):
+						hits.append(d)
+				for p in _sensor_triggered(i, hits):
 					_held[p] ^= 1
 
 
@@ -979,30 +1013,48 @@ func _update_belts() -> void:
 	var dir := PackedInt32Array()
 	dir.resize(n)
 	dir.fill(EMPTY)
+	var any := false
 	for i in n:
-		if is_belt(i):
-			dir[i] = floor_map[i]
-		elif is_belt_block(color_map[i]):
-			dir[i] = color_map[i] - BELT_BLOCK
+		var f := floor_map[i]
+		if f >= 0 and f < 4:
+			dir[i] = f
+			any = true
+		else:
+			var c := color_map[i]
+			if c >= BELT_BLOCK and c < BELT_BLOCK + 4:
+				dir[i] = c - BELT_BLOCK
+				any = true
+	if not any:
+		return   # no belts: nothing to do (the common case)
+	var w := width
 	var stack: Array[int] = []
 	for i in n:
 		if dir[i] == EMPTY:
 			continue
+		var x := i % w
+		var y := i / w
 		for d in 4:
 			if d == dir[i] or d == (dir[i] ^ 1):
 				continue  # the ends of a belt don't take power
-			var nb := cell(i) + DIRS[d]
-			if in_bounds(nb) and power_working(idx(nb)):
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx >= 0 and ny >= 0 and nx < w and ny < height and power_working(ny * w + nx):
 				_belt_on[i] = 1
 				stack.append(i)
 				break
 	while not stack.is_empty():
 		var j: int = stack.pop_back()
+		var x := j % w
+		var y := j / w
 		for d in 4:
-			var nb := cell(j) + DIRS[d]
-			if in_bounds(nb) and dir[idx(nb)] != EMPTY and _belt_on[idx(nb)] == 0:
-				_belt_on[idx(nb)] = 1
-				stack.append(idx(nb))
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx < 0 or ny < 0 or nx >= w or ny >= height:
+				continue
+			var ni := ny * w + nx
+			if dir[ni] != EMPTY and _belt_on[ni] == 0:
+				_belt_on[ni] = 1
+				stack.append(ni)
 	# On belts lie on the floor; off ones stand up as pushable blocks (once
 	# nothing is on them).
 	for i in n:
@@ -1025,7 +1077,7 @@ func _update_belts() -> void:
 	var seen := PackedByteArray()
 	seen.resize(n)
 	for i in n:
-		if not belt_on(i) or seen[i] == 1:
+		if _belt_on[i] == 0 or seen[i] == 1 or floor_map[i] < 0 or floor_map[i] > 3:
 			continue
 		var chain: Array[int] = [i]
 		seen[i] = 1
@@ -1034,14 +1086,17 @@ func _update_belts() -> void:
 		while k < chain.size():
 			var j := chain[k]
 			k += 1
+			var jx := j % w
+			var jy := j / w
 			for d in 4:
-				var nb := cell(j) + DIRS[d]
-				if not in_bounds(nb):
+				var nx := jx + DX[d]
+				var ny := jy + DY[d]
+				if nx < 0 or ny < 0 or nx >= w or ny >= height:
 					continue
-				var ni := idx(nb)
+				var ni := ny * w + nx
 				if color_map[ni] == NULL_BLOCK:
 					nulled = true
-				if belt_on(ni) and seen[ni] == 0:
+				if _belt_on[ni] == 1 and seen[ni] == 0 and floor_map[ni] >= 0 and floor_map[ni] < 4:
 					seen[ni] = 1
 					chain.append(ni)
 		if nulled:
@@ -1103,8 +1158,11 @@ static func _sig_occupied(sig: Array) -> bool:
 func _begin_step() -> void:
 	_watch.clear()
 	_passed.clear()
+	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX):
+		return   # no Blinker or Index: nothing needs watching
 	for i in color_map.size():
-		if is_observer(color_map[i]) and _sensor_sides[i] != 0:
+		var oc := color_map[i]
+		if (is_sensor(oc) or oc == INDEX) and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
 				sigs[d] = _sig(cell(i) + DIRS[d])
@@ -1124,6 +1182,8 @@ func _begin_step() -> void:
 ## A Blinker whose power blocks changed during the step starts afresh: no pulse.
 func _sensor_pulses() -> Dictionary:
 	var out := {}
+	if _watch.is_empty():
+		return out
 	for i in color_map.size():
 		if not is_sensor(color_map[i]) or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
@@ -1154,6 +1214,8 @@ func _sensor_pulses() -> Dictionary:
 ## edge. Its bit stays put until the next edge. Returns true if any bit flipped.
 func _index_edges() -> bool:
 	var flipped := false
+	if _watch.is_empty():
+		return false
 	for i in color_map.size():
 		if color_map[i] != INDEX or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
@@ -1274,6 +1336,8 @@ func _run_belts() -> void:
 					still = true
 		if not still:
 			_belt_contact.erase(rid)
+	if not _belt_on.has(1):
+		return   # no running belts
 	var riders: Array[int] = []
 	var any := false
 	for i in floor_map.size():
@@ -1534,7 +1598,7 @@ func burn_kind(a: int) -> String:
 		POWER: return "power"
 		NULL_BLOCK: return "null"
 		KILL: return "kill"
-		SENSOR, SENSOR_AND, SWITCH, INDEX: return "sensor"
+		SENSOR, SENSOR_AND, SWITCH, INDEX, SENSE: return "sensor"
 		SMALL, LIFE: return "small"
 		TELEPORT: return "teleport"
 		TOGGLE: return "toggle"
@@ -1612,23 +1676,36 @@ func _update_power() -> void:
 	_powered.resize(n)
 	_powered.fill(0)
 	var stack: Array[int] = []
+	var w := width
+	var h := height
 	for i in n:
-		if not power_working(i):
+		if color_map[i] != POWER or not power_working(i):
 			continue
-		var c := cell(i)
+		var x := i % w
+		var y := i / w
 		for d in 4:
-			var nb := c + DIRS[d]
-			if in_bounds(nb) and _coloured(idx(nb)) and _powered[idx(nb)] == 0:
-				_powered[idx(nb)] = 1
-				stack.append(idx(nb))
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx < 0 or ny < 0 or nx >= w or ny >= h:
+				continue
+			var ni := ny * w + nx
+			if _powered[ni] == 0 and _coloured(ni):
+				_powered[ni] = 1
+				stack.append(ni)
 	while not stack.is_empty():
 		var j: int = stack.pop_back()
-		var cj := cell(j)
+		var cj := color_map[j]
+		var x := j % w
+		var y := j / w
 		for d in 4:
-			var nb := cj + DIRS[d]
-			if in_bounds(nb) and color_map[idx(nb)] == color_map[j] and _powered[idx(nb)] == 0:
-				_powered[idx(nb)] = 1
-				stack.append(idx(nb))
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx < 0 or ny < 0 or nx >= w or ny >= h:
+				continue
+			var ni := ny * w + nx
+			if _powered[ni] == 0 and color_map[ni] == cj:
+				_powered[ni] = 1
+				stack.append(ni)
 
 
 ## Is the coloured block on cell i powered (on)?
@@ -1748,6 +1825,8 @@ func prism_lit(i: int) -> bool:
 ## too. Each tile is on while it's joined to an on junction through tiles
 ## with nothing on them.
 func _update_toggles() -> void:
+	if not color_map.has(TOGGLE) and not floor_map.has(FLOOR_TOGGLE):
+		return
 	var n := color_map.size()
 	var seen := PackedByteArray()
 	seen.resize(n)
@@ -1822,7 +1901,10 @@ func _update_networks() -> void:
 	_net_on.resize(n)
 	_net_on.fill(0)
 	for h in n:
-		if _plain_hold(h) and hold_map[h] != OFF and hold_is_holding(h):
+		var hc := hold_map[h]
+		if hc == EMPTY or hc == PRISM or hc == OFF:
+			continue
+		if hold_is_holding(h):
 			_net_on[h] = 1
 
 
@@ -1894,10 +1976,45 @@ func _round() -> bool:
 	_pulsing.clear()
 	_pulsing.merge(_sensor_pulses())
 	var flipped := _index_edges()
-	if changed or had_pulse or flipped or not _pulsing.is_empty():
+	var sensed := _sense_step()
+	if changed or had_pulse or flipped or sensed or not _pulsing.is_empty():
 		update_locks()
 		return true
 	return false
+
+
+## Sensors look at their watched sides: which ones have a powered wire on
+## them now. What they see drives their power blocks from the next update on
+## (one round of delay). Returns true if any Sensor saw something new.
+func _sense_step() -> bool:
+	if _sensors.is_empty():
+		return false
+	var changed := false
+	var w := width
+	for i in _sensors:
+		if color_map[i] != SENSE:
+			continue
+		var sides := _sensor_sides[i]
+		var seen := 0
+		if sides != 0:
+			var x := i % w
+			var y := i / w
+			for d in 4:
+				if sides & (1 << d):
+					var nx := x + DX[d]
+					var ny := y + DY[d]
+					if nx >= 0 and ny >= 0 and nx < w and ny < height:
+						var j := ny * w + nx
+						if _powered[j] == 1 and _coloured(j):
+							seen |= 1 << d
+		var id := id_map[i]
+		if int(_sense.get(id, 0)) != seen:
+			changed = true
+			if seen == 0:
+				_sense.erase(id)
+			else:
+				_sense[id] = seen
+	return changed
 
 
 ## One clock tick of piston time: a single settle round. Returns true if any
@@ -2453,6 +2570,7 @@ func snapshot() -> Dictionary:
 		"floor_id": floor_id.duplicate(),
 		"pulsing": _pulsing.duplicate(),
 		"index_bits": _index_bits.duplicate(),
+		"sense": _sense.duplicate(),
 		"contact": _belt_contact.duplicate(),
 	}
 
@@ -2480,6 +2598,7 @@ func restore(snap: Dictionary) -> void:
 	floor_id = snap.get("floor_id", _filled(color_map.size())).duplicate()
 	_pulsing = snap.get("pulsing", {}).duplicate()
 	_index_bits = snap.get("index_bits", {}).duplicate()
+	_sense = snap.get("sense", {}).duplicate()
 	_belt_contact = snap.get("contact", {}).duplicate()
 	zoom_trails.clear()
 	burned_cells.clear()
