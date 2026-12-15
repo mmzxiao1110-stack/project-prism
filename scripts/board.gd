@@ -293,7 +293,7 @@ func fit_level(rect: Rect2, margin := 2.0) -> void:
 
 ## Zooms by `factor` keeping the point under `canvas_pos` still.
 func zoom_at(canvas_pos: Vector2, factor: float) -> void:
-	var new_scale := clampf(scale.x * factor, 0.08, 3.0)
+	var new_scale := clampf(scale.x * factor, 0.03 if state and state.infinite else 0.08, 3.0)
 	position = canvas_pos - (canvas_pos - position) * (new_scale / scale.x)
 	scale = Vector2(new_scale, new_scale)
 
@@ -446,6 +446,8 @@ func _draw() -> void:
 		return
 	if show_grid and state.infinite:
 		_draw_infinite_grid()
+	elif _roam_grid:
+		_roam_grid.visible = false
 	# (a finite grid is drawn by _grid_layer, smoothly filtered)
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
@@ -530,20 +532,35 @@ func _draw() -> void:
 		_draw_hover()
 
 
-## Free roam has no edges, so the grid covers whatever is on screen.
+## Free roam has no edges, so the grid covers whatever is on screen, at any
+## zoom: one tiled rectangle (the grid art is exactly one cell), seamless. It
+## goes on its own layer behind the board, the only one that tiles textures.
+var _roam_grid: Node2D
+var _roam_rect := Rect2()
+
+
 func _draw_infinite_grid() -> void:
+	if _roam_grid == null:
+		_roam_grid = Node2D.new()
+		_roam_grid.show_behind_parent = true
+		_roam_grid.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		_roam_grid.draw.connect(func():
+			if _roam_grid.visible:
+				_roam_grid.draw_texture_rect(TEX_GRID, _roam_rect, true))
+		add_child(_roam_grid)
 	var view := get_viewport_rect()
-	var a := (view.position - position) / scale
-	var b := (view.end - position) / scale
-	var x0 := floori(a.x / CELL) - 1
-	var y0 := floori(a.y / CELL) - 1
-	var x1 := ceili(b.x / CELL) + 1
-	var y1 := ceili(b.y / CELL) + 1
-	if (x1 - x0) * (y1 - y0) > 8000:
-		return  # zoomed too far out for the grid to be useful
-	for y in range(y0, y1):
-		for x in range(x0, x1):
-			draw_texture(TEX_GRID, Vector2(x * CELL, y * CELL))
+	var inv := get_global_transform_with_canvas().affine_inverse()
+	var a := inv * view.position
+	var b := inv * view.end
+	var x0 := floori(minf(a.x, b.x) / CELL) - 1
+	var y0 := floori(minf(a.y, b.y) / CELL) - 1
+	var x1 := ceili(maxf(a.x, b.x) / CELL) + 1
+	var y1 := ceili(maxf(a.y, b.y) / CELL) + 1
+	var r := Rect2(x0 * CELL, y0 * CELL, (x1 - x0) * CELL, (y1 - y0) * CELL)
+	_roam_grid.visible = true
+	if r != _roam_rect:
+		_roam_rect = r
+		_roam_grid.queue_redraw()
 
 
 ## Fills the gap between each held block and the next tile back towards every
@@ -782,8 +799,8 @@ func _draw_nova(i: int, pos: Vector2) -> void:
 
 
 func _draw_hover() -> void:
-	if not state.in_bounds(hover_cell):
-		return
+	if not state.in_bounds(hover_cell) and not state.infinite:
+		return   # (free roam has no edges: the ghost goes anywhere)
 	var r := Rect2(_cell_px(hover_cell), Vector2(TILE, TILE))
 	if hover_tex and not hover_erase:
 		draw_texture_rect(hover_tex, r, false, Color(1, 1, 1, 0.55))
