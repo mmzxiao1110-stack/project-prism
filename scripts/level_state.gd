@@ -465,6 +465,7 @@ func try_move(dir: Vector2i) -> bool:
 	if dead or players.is_empty():
 		return false
 	ensure_margin()
+	_carry = false
 	_begin_step()
 	anim_stage.clear()
 	_stage = 0
@@ -545,6 +546,7 @@ func _step(dir: Vector2i) -> bool:
 func interact() -> void:
 	if dead:
 		return
+	_carry = false
 	_begin_step()
 	burned_cells.clear()
 	anim_stage.clear()
@@ -1394,7 +1396,18 @@ func _end_step() -> void:
 	if pulses.is_empty() and not flipped:
 		return
 	_pulsing.merge(pulses)
+	_look_before_update()
 	update_locks()
+
+
+## Remember what the observers see BEFORE an update that observers caused
+## (a pulse, an Index or Switch flip, a Relay): the power it switches turns
+## wires on and off, and the next round compares against this, so an
+## observer watching such a wire sees it change (O2).
+var _carry := false
+func _look_before_update() -> void:
+	_begin_step()
+	_carry = true
 
 
 ## Powered conveyor belts carry the items and the player on them one cell in
@@ -2055,7 +2068,9 @@ func settle() -> void:
 ## Index blocks that saw a rising edge flip.
 ## Returns true if anything changed.
 func _round() -> bool:
-	_begin_step()
+	if not _carry:
+		_begin_step()
+	_carry = false
 	var changed := _tick_pistons()
 	var had_pulse := not _pulsing.is_empty()
 	_pulsing.clear()
@@ -2064,6 +2079,7 @@ func _round() -> bool:
 	flipped = _switch_edges() or flipped
 	var sensed := _relay_step()
 	if changed or had_pulse or flipped or sensed or not _pulsing.is_empty():
+		_look_before_update()
 		update_locks()
 		return true
 	return false
@@ -2663,6 +2679,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(snap: Dictionary) -> void:
+	_carry = false
 	width = snap.get("width", width)
 	height = snap.get("height", height)
 	origin = snap.get("origin", origin)
