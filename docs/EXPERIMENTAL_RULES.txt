@@ -249,12 +249,16 @@ TOGGLE BLOCK  - a door: dark green floor (off) / bright green block (on) (Z-BLOC
 G1  One block. Placed, it's OFF: a dark green floor tile (a Z-block, Z1).
     The player, small blocks, junctions and the prism can stand on it;
     everything else treats it as a wall. The editor icon shows it ON.
-G2  ON while its chain (toggle blocks joined up, down, left or right, on
-    or off) touches an on junction, like kill blocks: a junction holding
-    powered red / blue blocks. ON, it's a bright green solid block. When
-    the junction lets go, the chain turns off again.
-G3  An off toggle with anything on it stays off (nothing is crushed); it
-    turns on once that leaves.
+G2  ON while it's joined (up, down, left or right, through toggle tiles
+    with nothing on them, G3) to an on junction, like kill blocks: a
+    junction holding powered red / blue blocks. ON, it's a bright green
+    solid block. When the junction lets go, the chain turns off again.
+G3  A toggle chain is a wire: power comes in where the chain touches an on
+    junction and runs along it, tile by tile. An off toggle with anything
+    on it (you, a small block, the prism, a junction) stays off and cuts
+    the wire: the tiles past it, away from every powered end, stay off
+    too. Fed from both ends, only the cut tile stays off. Nothing is
+    crushed; once the thing leaves, the power runs on through.
 G4  E does nothing to it.
 G5  Toggle blocks stick to toggle blocks only (on or off).
 G6  The player (and a small block on a belt) can't push it. Only pistons

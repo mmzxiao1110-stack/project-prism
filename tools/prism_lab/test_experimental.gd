@@ -472,6 +472,22 @@ func _init():
 	check("toggle: one with you on it stays off while the rest turn on", at(s, 0, 1) == TG and s.floor_map[s.idx(Vector2i(1, 1))] == FT, s)
 	s.try_move(D)
 	check("toggle: step off and it turns on", at(s, 1, 1) == TG, s)
+	# toggle chains are wires: what stands on a tile cuts the power past it
+	s = mk(["hrP..", ".....", "....."], [".....", "####.", "....."], Vector2i(2, 1))
+	check("toggle wire: tiles between the junction and you turn on",
+		at(s, 0, 1) == TG and at(s, 1, 1) == TG, s)
+	check("toggle wire: your tile and the tiles past you stay off",
+		s.floor_map[s.idx(Vector2i(2, 1))] == FT and s.floor_map[s.idx(Vector2i(3, 1))] == FT, s)
+	s.try_move(D)
+	check("toggle wire: step off and the rest turns on", at(s, 2, 1) == TG and at(s, 3, 1) == TG, s)
+	s = mk(["hrPrh", ".....", "....."], [".....", "#####", "....."], Vector2i(2, 1))
+	check("toggle wire: fed from both ends, only the tile you're on stays off",
+		at(s, 0, 1) == TG and at(s, 1, 1) == TG and at(s, 3, 1) == TG and at(s, 4, 1) == TG
+		and s.floor_map[s.idx(Vector2i(2, 1))] == FT, s)
+	var lv2 := lvl(["hrP..", ".o...", "....."], [".....", "####.", "....."], Vector2i(4, 2))
+	s = LevelState.from_level(lv2)
+	check("toggle wire: a small block on a tile cuts it too (only the tile next to the junction is on)",
+		at(s, 0, 1) == TG and s.floor_map[s.idx(Vector2i(2, 1))] == FT and s.floor_map[s.idx(Vector2i(3, 1))] == FT, s)
 	s = mk([".....", ".....", "....."], [".....", "..#..", "....."], Vector2i(0, 0))
 	s.interact()
 	check("toggle: E does nothing to an off toggle", s.floor_map[s.idx(Vector2i(2, 1))] == FT, s)

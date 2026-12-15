@@ -237,8 +237,9 @@ OBSERVERS SEE  (what counts as a change / an occupant on a watched side)
 
 17 TOGGLE BLOCK
    A door. Off (as placed): dark green floor that riders can stand on. On
-   while its chain touches an on junction: a solid green block [G1-G2]. An
-   off one with something on it stays off until it leaves [G3]. E does
+   while it's joined to an on junction through toggle tiles with nothing on
+   them: a solid green block [G1-G2]. The chain is a wire: an off tile with
+   something on it stays off and cuts the power past it [G3]. E does
    nothing [G4]. Sticks only to toggles [G5]. Only pistons move it (push,
    never pull); the player can't push it [G6]. Breaks off with M6 [G7]. On,
    it burns [G8].
@@ -381,8 +382,9 @@ Player + Conveyor belt
   until you leave [B11]. You can't push blocks onto a running belt.
 Player + Toggle block
   Off: dark green floor; you walk on it, and while you're on it it stays off
-  (and its chain can't be moved by pistons) [G3, G6]. On: a solid green
-  block you can't push. Stepping off lets it turn on.
+  and cuts the chain's power past you, like a cut wire (and its chain can't
+  be moved by pistons) [G3, G6]. On: a solid green block you can't push.
+  Stepping off lets the power run on through.
 Player + Piston
   You push a piston from any side (its head comes along). An extending
   piston shoves you (and the line behind you); it can shove you into a live
@@ -436,7 +438,8 @@ Prism + Kill block
 Prism + Conveyor belt
   Rides running belts on E [P2]. An off belt is a block that can push it.
 Prism + Toggle block
-  Can sit on an off toggle (which then stays off). An on toggle a piston
+  Can sit on an off toggle (which then stays off and cuts the chain's power
+  past it) [G3]. An on toggle a piston
   pushes into it shoves it.
 Prism + Piston
   Pistons push it (directly or through a row); it never sticks, so they
