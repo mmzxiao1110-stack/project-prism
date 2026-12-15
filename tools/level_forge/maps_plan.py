@@ -53,8 +53,8 @@ MAPS = {
         ("Ascent", ["N", "T"]), ("Cold Door", ["N", "f", "1"]), ("Spark", ["O", "o"]),
         ("Switchback", ["S", "f"]), ("Ridge", ["I", "T"]), ("Glacier", ["L", "g", ">"]),
         ("Frost", ["N", "g"]), ("Avalanche", ["I", "o"]), ("Rockfall", ["O", "f"]),
-        ("Beacon", ["S", "g"]), ("Cairn", ["O", "L"]), ("Pass", ["g", "<", "f"]),
-        ("Thin Air", ["S", "}"]), ("Overhang", ["I", "}"]), ("Summit", ["O", "w"]),
+        ("Beacon", ["S", "g"]), ("Cairn", ["T", "g"]), ("Pass", ["g", "<", "f"]),
+        ("Thin Air", ["S", "}"]), ("Overhang", ["I", "}"]), ("Summit", ["o", "L"]),
     ]},
 }
 

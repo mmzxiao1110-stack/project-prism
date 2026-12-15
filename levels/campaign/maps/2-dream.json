@@ -1,138 +1,141 @@
-{
-	"id": "dream",
-	"nodes": [
-		{
-			"id": "start",
-			"kind": "start",
-			"slot": [
-				0,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/d1.json",
-			"id": "d1",
-			"kind": "main",
-			"slot": [
-				1,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/d2.json",
-			"id": "d2",
-			"kind": "main",
-			"slot": [
-				2,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/d3.json",
-			"id": "d3",
-			"kind": "main",
-			"slot": [
-				3,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/d5.json",
-			"id": "d5",
-			"kind": "main",
-			"slot": [
-				4,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/d6.json",
-			"id": "d6",
-			"kind": "main",
-			"slot": [
-				4,
-				1
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/n1.json",
-			"id": "n1",
-			"kind": "main",
-			"slot": [
-				5,
-				1
-			]
-		},
-		{
-			"file": "res://levels/campaign/dream/n2.json",
-			"id": "n2",
-			"kind": "main",
-			"slot": [
-				6,
-				1
-			]
-		},
-		{
-			"id": "end",
-			"kind": "end",
-			"slot": [
-				7,
-				1
-			]
-		},
-		{
 			"id": "n3",
 			"kind": "main",
 			"slot": [
 				3,
 				2
 			]
-		}
-	],
-	"order": 2,
-	"panels": [],
-	"roads": [
-		{
-			"a": "start",
-			"b": "d1",
-			"style": "solid"
 		},
 		{
-			"a": "d1",
-			"b": "d2",
-			"style": "solid"
+			"file": "res://levels/campaign/dream/x01.json",
+			"id": "x01",
+			"kind": "side",
+			"slot": [
+				6,
+				2
+			]
 		},
 		{
-			"a": "d2",
-			"b": "d3",
-			"style": "solid"
+			"file": "res://levels/campaign/dream/x02.json",
+			"id": "x02",
+			"kind": "side",
+			"slot": [
+				6,
+				3
+			]
 		},
 		{
-			"a": "d5",
-			"b": "d6",
-			"style": "solid"
+			"file": "res://levels/campaign/dream/x03.json",
+			"id": "x03",
+			"kind": "side",
+			"slot": [
+				7,
+				3
+			]
 		},
 		{
-			"a": "d3",
-			"b": "d5",
-			"style": "solid"
+			"file": "res://levels/campaign/dream/x04.json",
+			"id": "x04",
+			"kind": "side",
+			"slot": [
+				8,
+				3
+			]
 		},
 		{
-			"a": "d6",
-			"b": "n1",
-			"style": "solid"
+			"file": "res://levels/campaign/dream/x05.json",
+			"id": "x05",
+			"kind": "side",
+			"slot": [
+				9,
+				3
+			]
 		},
 		{
-			"a": "n1",
-			"b": "n2",
-			"style": "solid"
+			"file": "res://levels/campaign/dream/x06.json",
+			"id": "x06",
+			"kind": "side",
+			"slot": [
+				10,
+				3
+			]
 		},
 		{
-			"a": "n2",
-			"b": "end",
-			"style": "solid"
-		}
-	],
-	"theme": "dream",
-	"title": "Dream"
-}
+			"file": "res://levels/campaign/dream/x07.json",
+			"id": "x07",
+			"kind": "side",
+			"slot": [
+				11,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x08.json",
+			"id": "x08",
+			"kind": "side",
+			"slot": [
+				12,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x09.json",
+			"id": "x09",
+			"kind": "side",
+			"slot": [
+				13,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x10.json",
+			"id": "x10",
+			"kind": "side",
+			"slot": [
+				14,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x11.json",
+			"id": "x11",
+			"kind": "side",
+			"slot": [
+				15,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x12.json",
+			"id": "x12",
+			"kind": "side",
+			"slot": [
+				16,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x13.json",
+			"id": "x13",
+			"kind": "side",
+			"slot": [
+				17,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x14.json",
+			"id": "x14",
+			"kind": "side",
+			"slot": [
+				18,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x15.json",
+			"id": "x15",
+			"kind": "side",
+			"slot": [
+				19,
+				3
+			]

@@ -855,8 +855,8 @@ func _map_key(k: InputEventKey) -> void:
 	if k.keycode == KEY_F and not k.echo and not _map_title.has_focus():
 		_preview_open(true)
 		return
-	if k.keycode == KEY_TAB and not k.echo:
-		_set_map_editing(not map_editing)
+	if k.keycode == KEY_T and not k.echo and not _map_title.has_focus():
+		_set_map_editing(not map_editing)   # T: the map editor
 		if not map_editing:
 			_preview_open(true)
 		return
@@ -1635,7 +1635,7 @@ func _paste_community_level() -> void:
 
 
 # ------------------------------------------------------------ map editing
-# Tab on a map: edit it (you're the only player). The invisible grid shows,
+# T on a map: edit it (you're the only player). The invisible grid shows,
 # with a grey mark on every square a level can go. Tools: Main / Side / Hard
 # levels, Start, End, Solid / Dotted roads (click one level, then another),
 # Erase. Clicking a square with a level tool opens New (make it in the editor)
@@ -1701,7 +1701,7 @@ func _build_map_editor() -> void:
 	_map_bar_button(row, "Undo", func(_b): _map_undo(), "Ctrl+Z")
 	_map_bar_button(row, "Redo", func(_b): _map_redo(), "Ctrl+Y")
 	var done := Button.new()
-	done.text = "Done  [Tab]"
+	done.text = "Done  [T]"
 	done.focus_mode = Control.FOCUS_NONE
 	done.pressed.connect(func(): _set_map_editing(false))
 	row.add_child(done)
@@ -2845,9 +2845,11 @@ func _preview_key(k: InputEventKey) -> void:
 			_preview_close()   # to the map's layout (only to edit it)
 		return
 	if k.keycode == KEY_TAB and not k.echo:
-		if not map_editing and _tab_edit():
-			return
-		_set_map_editing(not map_editing)
+		if not map_editing:
+			_tab_edit()   # Tab: edit this level
+		return
+	if k.keycode == KEY_T and not k.echo:
+		_set_map_editing(not map_editing)   # T: the map editor
 		# Leaving edit mode can send the cat back to an open level: show that one.
 		_preview_open(false)
 		return
