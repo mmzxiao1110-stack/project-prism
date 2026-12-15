@@ -195,6 +195,18 @@ var _dead_t := -1.0         # seconds since the player popped (-1 = alive)
 var _belt_ticks := 0        # LevelState.belt_ticks we've animated up to
 var _belt_anim := 0.0       # 1 -> 0 while the belts' chevrons slide
 var _zooms: Array = []      # [from px, to px, age, seed] teleport trails
+## Big boards (free-roam machines) are mostly still. The board only walks
+## every piece while something can be sliding or popping, and only redraws
+## when something changed or is animating.
+var _anim_left := 2.0       # seconds pieces may still be sliding
+var _pop_left := 1.0        # seconds a pop may still be shrinking
+var _redraw := true         # something changed: draw again
+var _was_busy := true
+var _last_key := []         # the board's look-affecting settings last frame
+var _last_cmap := PackedInt32Array()
+var _last_idmap := PackedInt32Array()
+var _last_floor := PackedInt32Array()
+var _last_head := PackedInt32Array()
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -227,7 +239,18 @@ func set_state(s: LevelState, snap := true) -> void:
 		_nova_armed = false
 		_belt_ticks = s.belt_ticks
 	_last_colors = _colors_by_id()
+	_remember_maps()
+	_anim_left = 2.0
+	_pop_left = 1.0
+	_redraw = true
 	queue_redraw()
+
+
+func _remember_maps() -> void:
+	_last_cmap = state.color_map.duplicate()
+	_last_idmap = state.id_map.duplicate()
+	_last_floor = state.floor_map.duplicate()
+	_last_head = state.head_map.duplicate()
 
 
 ## Call after every logical change so colour changes "pop".
@@ -253,11 +276,21 @@ func on_state_changed(moved: bool) -> void:
 				_pop[id] = 1.0
 		_zooms.append([_cell_px(z[0]), _cell_px(to), 0.0, randi() % 1000])
 	state.zoom_trails.clear()
-	var colors := _colors_by_id()
-	for i in colors.size():
-		if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
-			_pop[i] = 1.0
-	_last_colors = colors
+	_redraw = true
+	# Pieces only slide or pop when something moved or changed colour: on a
+	# big board where only power changed, skip walking every cell.
+	if state.color_map != _last_cmap or state.id_map != _last_idmap or state.floor_map != _last_floor \
+			or state.head_map != _last_head or _last_colors.size() != state.entity_count:
+		_remember_maps()
+		_anim_left = 2.0
+		var colors := _colors_by_id()
+		for i in colors.size():
+			if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
+				_pop[i] = 1.0
+				_pop_left = 1.0
+		_last_colors = colors
+	if not state.anim_stage.is_empty():
+		_anim_left = 2.0
 	if moved:
 		_hop = 1.0
 	for key in state.anim_stage:
@@ -285,6 +318,8 @@ func _grow_ids() -> void:
 		_pop[id] = 0.0
 		_ext[id] = 0.0
 		_wait[id] = 0.0
+	_anim_left = 2.0
+	_pop_left = 1.0
 	for i in state.id_map.size():
 		var id := state.id_map[i]
 		if id >= old:
@@ -363,7 +398,9 @@ func _process(delta: float) -> void:
 	_grow_ids()
 	_time += delta
 	var k := 1.0 - exp(-SLIDE_SPEED * delta)
-	for i in state.id_map.size():
+	var sliding := _anim_left > 0.0
+	_anim_left -= delta
+	for i in (state.id_map.size() if sliding else 0):
 		var id := state.id_map[i]
 		if id != LevelState.EMPTY:
 			if _wait[id] > 0.0:
@@ -379,16 +416,24 @@ func _process(delta: float) -> void:
 				_wait[fid] -= delta
 			else:
 				_vis[fid] = _vis[fid].lerp(_cell_px(state.cell(i)), k)
-	for i in _pop.size():
-		_pop[i] = maxf(0.0, _pop[i] - delta * 5.0)
+	if _pop_left > 0.0:
+		_pop_left -= delta
+		for i in _pop.size():
+			_pop[i] = maxf(0.0, _pop[i] - delta * 5.0)
+	var pl_moving := false
 	for pk in state.players.size():
 		var pid: int = state.player_ids[pk]
+		if _pl_wait.get(pid, 0.0) > 0.0:
+			pl_moving = true
 		if not _vis_pl.has(pid):
 			_vis_pl[pid] = _cell_px(state.players[pk])
 		if _pl_wait.get(pid, 0.0) > 0.0:
 			_pl_wait[pid] -= delta
 		else:
-			_vis_pl[pid] = (_vis_pl[pid] as Vector2).lerp(_cell_px(state.players[pk]), k)
+			var to := _cell_px(state.players[pk])
+			_vis_pl[pid] = (_vis_pl[pid] as Vector2).lerp(to, k)
+			if (_vis_pl[pid] as Vector2).distance_squared_to(to) > 0.01:
+				pl_moving = true
 	for f in _pop_fx:
 		f[1] += delta
 	_pop_fx = _pop_fx.filter(func(f): return f[1] < POP_TIME)
@@ -421,7 +466,21 @@ func _process(delta: float) -> void:
 	else:
 		_dead_t = -1.0
 	_update_glass()
-	queue_redraw()
+	# Redraw while anything animates, and once more after it stops.
+	var busy := _redraw or sliding or pl_moving or _pop_left > 0.0 or edit_mode or not cell_scale.is_empty() \
+		or not _pop_fx.is_empty() or not _puffs.is_empty() or not _zooms.is_empty() \
+		or _hop > 0.0 or _bump > 0.0 or nova >= 0.0 or _dead_t >= 0.0 or _belt_anim > 0.0 \
+		or _win_glow > 0.0 or _blink > 0.0 or _twitch > 0.0 or collected \
+		or state.hold_map.has(LevelState.PRISM) or state.color_map.has(LevelState.KILL)
+	var key := [get_global_transform_with_canvas(), get_viewport_rect(), show_grid, glass, outline,
+		hover_cell, selection_rect, hover_tex, hover_erase, state.players, state.width, state.height, modulate]
+	if key != _last_key:
+		_last_key = key
+		busy = true
+	if busy or _was_busy:
+		queue_redraw()
+	_was_busy = busy
+	_redraw = false
 
 
 ## The grid's own layer, under the board, filtered smoothly (with mipmaps): at

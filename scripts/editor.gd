@@ -81,6 +81,14 @@ var timer_speed := 0
 var _timer_clock := 0.0
 var timer_bar: PanelContainer
 var _timer_btns: Array[Button] = []
+## Free roam's round speed: piston / observer rounds run this many times faster
+## (10 a second at 1x), with or without the timer. With the timer on, both
+## speed up together, so a faster round speed means more rounds between E
+## presses (5 at 1x, 50 at 10x): slow machines like the computer keep up.
+const ROUND_SPEEDS := [1, 2, 5, 10, 20, 0]   # 0: Max
+const MAX_ROUND_MS := 10   # Max: rounds run until this much of each frame is used
+var round_speed := 1
+var _round_btns: Array[Button] = []
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
@@ -170,13 +178,17 @@ func _process(delta: float) -> void:
 				if _held_t >= MOVE_REPEAT:
 					_held_t -= MOVE_REPEAT
 					_play_move(_held_dir)
-		var tick := PISTON_TICK
-		var quiet := false   # no sounds at 4x and up (and no measuring for them)
+		var rs := _round_speed()
+		var maxed := rs == 0   # Max: as many rounds as fit in the frame
+		if maxed:
+			rs = 1000
+		var tick := PISTON_TICK / rs
+		var quiet := rs >= 4   # no sounds at 4x and up (and no measuring for them)
 		var start := Time.get_ticks_msec()
 		var changed := false
 		if _timer_on():
-			tick = PISTON_TICK / timer_speed
-			quiet = timer_speed >= 4
+			tick = PISTON_TICK / (timer_speed * rs)
+			quiet = timer_speed * rs >= 4
 			if not won and not play_state.dead and _autoplay_queue.is_empty():
 				_timer_clock += delta
 				var every := 1.0 / (TIMER_RATE * timer_speed)
@@ -188,6 +200,17 @@ func _process(delta: float) -> void:
 					if Time.get_ticks_msec() - start > TIMER_BUDGET_MS:
 						_timer_clock = 0.0   # too slow to keep up: drop the rest
 		_piston_clock += delta
+		if maxed:
+			_piston_clock = 0.0
+			# at least MAX_ROUND_MS, more when drawing a frame is slow (big
+			# boards): about as much time for rounds as for drawing
+			var budget := clampf(delta * 1000.0 * 0.5, MAX_ROUND_MS, 250.0)
+			while Time.get_ticks_msec() - start < budget:
+				if not play_state.step_round():
+					break   # settled: nothing more until something changes
+				changed = true
+				_last_piston_change = _game_time
+				_ticks_since += 1
 		while _piston_clock >= tick:
 			_piston_clock -= tick
 			if quiet:
@@ -1883,10 +1906,41 @@ func _build_timer_bar(root: Control) -> void:
 		b.button_pressed = sp == timer_speed
 		h.add_child(b)
 		_timer_btns.append(b)
+	var sep := VSeparator.new()
+	h.add_child(sep)
+	var rl := _label("Rounds", 14, UITheme.MUTED)
+	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(rl)
+	var rgroup := ButtonGroup.new()
+	_round_btns.clear()
+	for rsp in ROUND_SPEEDS:
+		var sp: int = rsp
+		var b := _button("%dx" % sp if sp > 0 else "Max", func(): set_round_speed(sp),
+			("Runs %d rounds a second (pistons, Relays, Blinkers...)" % (10 * sp)) if sp > 0
+			else "Runs rounds as fast as this computer can")
+		b.toggle_mode = true
+		b.button_group = rgroup
+		b.button_pressed = sp == round_speed
+		h.add_child(b)
+		_round_btns.append(b)
 
 
 func _timer_on() -> bool:
 	return timer_speed > 0 and bool(level.get("infinite", false))
+
+
+func _round_speed() -> int:
+	return round_speed if bool(level.get("infinite", false)) else 1
+
+
+func set_round_speed(sp: int) -> void:
+	round_speed = sp
+	_piston_clock = 0.0
+	for k in _round_btns.size():
+		_round_btns[k].set_pressed_no_signal(ROUND_SPEEDS[k] == sp)
+	_toast("Rounds %dx: %d a second" % [sp, 10 * sp] if sp > 0 else "Rounds Max: as fast as it goes")
+	if timer_bar:
+		timer_bar.reset_size()
 
 
 func set_timer_speed(sp: int) -> void:

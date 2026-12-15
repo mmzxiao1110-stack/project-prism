@@ -147,18 +147,14 @@ static func play(sound: String) -> void:
 ## What the sounds care about, read off a board before something happens.
 static func measure(s: LevelState) -> Dictionary:
 	var holds := {}
-	var rock := 0
 	var prism := -1
-	var heads := 0
-	for i in s.hold_map.size():
+	for i in s.hold_cells():   # only cells with a hold: big boards have few
 		if s.hold_on(i):
 			holds[i] = true
-		if s.is_immovable(i):
-			rock += 1
 		if s.hold_map[i] == LevelState.PRISM:
 			prism = i
-		if s.head_map[i] != LevelState.EMPTY:
-			heads += 1
+	var rock := s._bedrock.count(1)
+	var heads := s.head_map.size() - s.head_map.count(LevelState.EMPTY)
 	return {"holds": holds, "rock": rock, "prism": prism, "heads": heads, "player": s.players.duplicate(), "dead": s.dead}
 
 
