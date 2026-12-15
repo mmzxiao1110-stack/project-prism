@@ -67,14 +67,14 @@ const TOGGLE := 44        # a toggle block that's on: bright green, solid
 ## empty cell: anything else there blocks the birth). Pushable, sticks to
 ## nothing, burns.
 const LIFE := 50
-## The Sensor (misc): an observer laid out like the others (S1, S2, S2b, S2c),
+## The Relay (misc): an observer laid out like the others (S1, S2, S2b, S2c),
 ## but it watches for POWERED WIRES: a watched side is on while a powered red
 ## or blue blob (any colour) touches it there. It reads what it saw at the end
-## of the last round, so every Sensor adds one round of delay. It never reads
+## of the last round, so every Relay adds one round of delay. It never reads
 ## a power block directly (power blocks touching it are its outputs).
 ## One power block: the side opposite it. Two side by side: two channels
 ## (a crossing). Two opposite: an AND gate. A null next to it inverts it.
-const SENSE := 51
+const RELAY := 51
 const FLOOR_TOGGLE := 5   # a toggle block that's off: dark green floor
 ## Removed pieces: 14 (spike), 15 (the old E-switched green toggle block),
 ## 20..35 (keys, coins, doors) and the old purple floor tile (floor 4). Old
@@ -164,7 +164,7 @@ var _inverted := PackedByteArray()    # an observer's power blocks that are inve
 var _held := PackedByteArray()        # power blocks a Switch or an Index holds on right now
 ## Index bits that are 1: Vector2i(index id, power block id) -> true.
 var _index_bits := {}
-var _sense := {}   # Sensor id -> the watched sides (bitmask) it saw powered last round
+var _relay := {}   # Relay id -> the watched sides (bitmask) it saw powered last round
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
 var _belt_frozen := PackedByteArray() # powered belts paused by a null block
@@ -260,7 +260,7 @@ static func is_sensor(c: int) -> bool:
 
 ## Any observer: a Blinker, a Switch or an Index.
 static func is_observer(c: int) -> bool:
-	return is_sensor(c) or c == SWITCH or c == INDEX or c == SENSE
+	return is_sensor(c) or c == SWITCH or c == INDEX or c == RELAY
 
 
 ## Glue: grey. Sticks to everything but black.
@@ -899,10 +899,10 @@ func sensor_powers(i: int) -> Array[int]:
 ## and which power blocks a Switch or an Index holds on.
 ## 1 power block: the opposite side. 2 (side by side or opposite): the other
 ## two sides. 3: the last side. 4: nothing.
-var _sensors: Array[int] = []   # cells with a Sensor (misc), for _sense_step
+var _relays: Array[int] = []   # cells with a Relay (misc), for _relay_step
 func _update_sensors() -> void:
 	var n := color_map.size()
-	_sensors.clear()
+	_relays.clear()
 	_linked.resize(n)
 	_linked.fill(0)
 	_sensor_sides.resize(n)
@@ -914,8 +914,8 @@ func _update_sensors() -> void:
 	for i in n:
 		if color_map[i] < SENSOR or not is_observer(color_map[i]):
 			continue
-		if color_map[i] == SENSE:
-			_sensors.append(i)
+		if color_map[i] == RELAY:
+			_relays.append(i)
 		var powered := 0
 		var nulled := false
 		var ix := i % width
@@ -967,8 +967,8 @@ func _update_sensors() -> void:
 			for p in sensor_powers(i):
 				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
 					_held[p] ^= 1
-		elif c == SENSE:
-			var seen := int(_sense.get(id_map[i], 0)) & _sensor_sides[i]
+		elif c == RELAY:
+			var seen := int(_relay.get(id_map[i], 0)) & _sensor_sides[i]
 			if seen != 0:
 				var hits: Array[int] = []
 				for d in 4:
@@ -982,7 +982,14 @@ func _update_sensors() -> void:
 ## character? (What a Switch or an Index counts as occupied. Belts don't count:
 ## they're the floor.)
 func cell_occupied(c: Vector2i) -> bool:
-	return in_bounds(c) and (occupied(idx(c)) or char_at(c) != -1)
+	if not in_bounds(c):
+		return false
+	var i := idx(c)
+	if char_at(c) != -1:
+		return true
+	if _unseen(i):
+		return hold_map[i] != EMPTY or piston_map[i] != EMPTY or head_map[i] != EMPTY
+	return occupied(i)
 
 
 ## The watched sides of the observer on cell i that are occupied.
@@ -1128,7 +1135,17 @@ func _sig(c: Vector2i) -> Array:
 	if not in_bounds(c):
 		return []
 	var i := idx(c)
+	if _unseen(i):
+		# an off red / blue block: the observer sees an empty cell
+		return [EMPTY, hold_map[i], piston_map[i], head_map[i], floor_map[i], EMPTY, char_at(c) != -1, kill_live(i)]
 	return [color_map[i], hold_map[i], piston_map[i], head_map[i], floor_map[i], id_map[i], char_at(c) != -1, kill_live(i)]
+
+
+## Is the block on cell i an OFF coloured block (red / blue that no power
+## block powers)? The Blinker, the Switch and the Index don't see it: only ON
+## coloured blocks trigger them (O1). The Relay reads power, not blocks.
+func _unseen(i: int) -> bool:
+	return _coloured(i) and (i >= _powered.size() or _powered[i] == 0)
 
 
 ## What's in front of a Blinker that moved, to tell whether it moved with the
@@ -1598,7 +1615,7 @@ func burn_kind(a: int) -> String:
 		POWER: return "power"
 		NULL_BLOCK: return "null"
 		KILL: return "kill"
-		SENSOR, SENSOR_AND, SWITCH, INDEX, SENSE: return "sensor"
+		SENSOR, SENSOR_AND, SWITCH, INDEX, RELAY: return "sensor"
 		SMALL, LIFE: return "small"
 		TELEPORT: return "teleport"
 		TOGGLE: return "toggle"
@@ -1716,6 +1733,15 @@ func block_powered(i: int) -> bool:
 func update_locks() -> void:
 	_update_sensors()
 	_update_power()
+	if color_map.has(SWITCH):
+		# A Switch only sees ON red / blue blocks, and what it holds on can
+		# power them: settle the two together (a few passes at most).
+		for k in 4:
+			var before := _held.duplicate()
+			_update_sensors()
+			if _held == before:
+				break
+			_update_power()
 	_update_belts()
 	var n := color_map.size()
 	var w := width
@@ -1976,23 +2002,23 @@ func _round() -> bool:
 	_pulsing.clear()
 	_pulsing.merge(_sensor_pulses())
 	var flipped := _index_edges()
-	var sensed := _sense_step()
+	var sensed := _relay_step()
 	if changed or had_pulse or flipped or sensed or not _pulsing.is_empty():
 		update_locks()
 		return true
 	return false
 
 
-## Sensors look at their watched sides: which ones have a powered wire on
+## Relays look at their watched sides: which ones have a powered wire on
 ## them now. What they see drives their power blocks from the next update on
-## (one round of delay). Returns true if any Sensor saw something new.
-func _sense_step() -> bool:
-	if _sensors.is_empty():
+## (one round of delay). Returns true if any Relay saw something new.
+func _relay_step() -> bool:
+	if _relays.is_empty():
 		return false
 	var changed := false
 	var w := width
-	for i in _sensors:
-		if color_map[i] != SENSE:
+	for i in _relays:
+		if color_map[i] != RELAY:
 			continue
 		var sides := _sensor_sides[i]
 		var seen := 0
@@ -2008,12 +2034,12 @@ func _sense_step() -> bool:
 						if _powered[j] == 1 and _coloured(j):
 							seen |= 1 << d
 		var id := id_map[i]
-		if int(_sense.get(id, 0)) != seen:
+		if int(_relay.get(id, 0)) != seen:
 			changed = true
 			if seen == 0:
-				_sense.erase(id)
+				_relay.erase(id)
 			else:
-				_sense[id] = seen
+				_relay[id] = seen
 	return changed
 
 
@@ -2570,7 +2596,7 @@ func snapshot() -> Dictionary:
 		"floor_id": floor_id.duplicate(),
 		"pulsing": _pulsing.duplicate(),
 		"index_bits": _index_bits.duplicate(),
-		"sense": _sense.duplicate(),
+		"sense": _relay.duplicate(),
 		"contact": _belt_contact.duplicate(),
 	}
 
@@ -2598,7 +2624,7 @@ func restore(snap: Dictionary) -> void:
 	floor_id = snap.get("floor_id", _filled(color_map.size())).duplicate()
 	_pulsing = snap.get("pulsing", {}).duplicate()
 	_index_bits = snap.get("index_bits", {}).duplicate()
-	_sense = snap.get("sense", {}).duplicate()
+	_relay = snap.get("sense", {}).duplicate()
 	_belt_contact = snap.get("contact", {}).duplicate()
 	zoom_trails.clear()
 	burned_cells.clear()

@@ -926,8 +926,8 @@ func _rebuild_tools() -> void:
 	if misc_blocks:
 		tools.append({"kind": "block", "color": LevelState.LIFE, "section": "misc", "key": "",
 			"name": "Life block (misc: Game of Life, one generation per E; only sees other Life blocks)", "tex": Board.LIFE_TEX})
-		tools.append({"kind": "block", "color": LevelState.SENSE, "section": "misc", "key": "",
-			"name": "Sensor (misc: reads powered wires; its power blocks follow the side opposite them, two opposite = AND, a null inverts)", "tex": Board.SENSE_TEX})
+		tools.append({"kind": "block", "color": LevelState.RELAY, "section": "misc", "key": "",
+			"name": "Relay (misc: reads powered wires; its power blocks follow the side opposite them, two opposite = AND, a null inverts)", "tex": Board.RELAY_TEX})
 	# EDIT
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
@@ -1009,7 +1009,7 @@ const SIDE_GAP := 14
 func _side_groups() -> Array:
 	var g := _side_groups_main()
 	if misc_blocks:
-		g.insert(g.size() - 1, [["block", LevelState.LIFE], ["block", LevelState.SENSE]])
+		g.insert(g.size() - 1, [["block", LevelState.LIFE], ["block", LevelState.RELAY]])
 	return g
 
 
