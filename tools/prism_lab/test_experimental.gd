@@ -467,6 +467,18 @@ func _init():
 	check("W4 Switch: the player arriving still turns it on", s.power_working(1), s)
 	s.try_move(D)
 	check("W4 Switch: the player leaving still turns it off", not s.power_working(1), s)
+	# ---- O2: an observer sees a wire another observer switches: a 3-bit E counter, no pistons
+	s = mk(["......N.......N.....", "PrIPrrZPrrIPrrZPrrIP", "........N.......N...", "...................."], [], Vector2i(0, 3))
+	var cbits := [3, 11, 19]
+	var cok := true
+	for t in 10:
+		var v := 0
+		for k in 3:
+			if s.power_working(s.idx(Vector2i(cbits[k], 1))):
+				v |= 1 << k
+		cok = cok and v == t % 8
+		s.interact()
+	check("O2: an Index / Relay chain counts E presses in binary", cok, s)
 	# ---- Blinker sharing a power block with a Switch: its sides shift green
 	s = mk([".....", "rPO..", ".S...", ".....", ".k...", "....."], [], Vector2i(1, 5), false)
 	var sp := s.idx(Vector2i(1, 1))
