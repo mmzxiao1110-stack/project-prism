@@ -202,7 +202,10 @@ func _process(delta: float) -> void:
 		_piston_clock += delta
 		if maxed:
 			_piston_clock = 0.0
-			while Time.get_ticks_msec() - start < MAX_ROUND_MS:
+			# at least MAX_ROUND_MS, more when drawing a frame is slow (big
+			# boards): about as much time for rounds as for drawing
+			var budget := clampf(delta * 1000.0 * 0.5, MAX_ROUND_MS, 250.0)
+			while Time.get_ticks_msec() - start < budget:
 				if not play_state.step_round():
 					break   # settled: nothing more until something changes
 				changed = true

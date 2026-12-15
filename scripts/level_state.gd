@@ -901,12 +901,275 @@ func sensor_powers(i: int) -> Array[int]:
 	return out
 
 
+# ------------------------------------------------------------ layout cache
+
+## What only depends on where the pieces are (the colour, hold, piston, head
+## and floor maps): lists of the cells that matter and the red / blue blobs.
+## It's rebuilt only when one of those maps changes, so a round in which only
+## power changes (nearly every round of a machine) works on the machinery,
+## not on every cell of the board.
+var _lay_color := PackedInt32Array()
+var _lay_hold := PackedInt32Array()
+var _lay_piston := PackedInt32Array()
+var _lay_head := PackedInt32Array()
+var _lay_floor := PackedInt32Array()
+var _lay_w := -1
+var _lay_gen := 0                   # bumps on every rebuild
+var _obs_cells: Array[int] = []     # every observer, in board order
+var _watch_cells: Array[int] = []   # Blinkers, Index blocks and Switches
+var _sensor_cells: Array[int] = []  # Blinkers
+var _index_cells: Array[int] = []
+var _switch_cells: Array[int] = []
+var _hold_cells: Array[int] = []
+var _piston_cells: Array[int] = []
+var _kill_any := false
+var _belt_any := false
+var _power_cells := PackedInt32Array()
+var _pw_blob_start := PackedInt32Array()  # power k touches _pw_blobs[start[k] .. start[k + 1]]
+var _pw_blobs := PackedInt32Array()
+var _blob_start := PackedInt32Array()     # blob b is _blob_cells[start[b] .. start[b + 1]]
+var _blob_cells := PackedInt32Array()
+var _blob_pw_start := PackedInt32Array()  # blob b touches powers _blob_pws[start[b] .. start[b + 1]]
+var _blob_pws := PackedInt32Array()
+var _pw_work := PackedByteArray()   # was power k working at the last _update_power
+var _blob_on := PackedByteArray()   # was blob b powered at the last _update_power
+var _power_gen := -1                # the layout _powered was built for
+var _sensor_gen := -1               # the layout the observer sides were worked out for
+var _trig_memo := {}                # (cell << 4 | sides) -> power blocks _sensor_triggered gives
+var _margin_gen := -1
+var _margin_players: Array[Vector2i] = []
+var _margin_w := -1
+var _rw_start := PackedInt32Array()  # Relay r watches _rw_cell[start[r] .. start[r + 1]]
+var _rw_cell := PackedInt32Array()   # a red / blue cell on a watched side
+var _rw_bit := PackedInt32Array()    # which side it is (1 << d)
+var _lay_id := PackedInt32Array()
+var _blob_of := PackedInt32Array()   # cell -> its red / blue blob, or -1
+var _pw_k := PackedInt32Array()      # cell -> its index in _power_cells, or -1
+var _pw_by_id := {}                  # power block id -> its index in _power_cells
+var _blob_rel_start := PackedInt32Array()  # Relays watching blob b: _blob_rels[start[b] .. start[b + 1]]
+var _blob_rels := PackedInt32Array()
+# Event-driven rounds: a Relay is only looked at again when a blob it watches
+# switched, and a power block only when something that drives it changed.
+var _held_relay := PackedByteArray() # the Relays' share of _held
+var _rel_gen := -1                   # the sides _held_relay was built for
+var _rel_scan_all := true            # look at every Relay next time
+var _rel_dirty: Array[int] = []      # Relays to look at next time
+var _rel_mark := PackedByteArray()
+var _pw_full := true                 # look at every power block next time
+var _pw_cand: Array[int] = []        # power blocks (indexes) whose drive may have changed
+var _last_pulse: Array = []          # the pulsing ids at the last _update_power
+var _toggle_any := false
+var _switch_any := false
+var _quiet_gen := -1                 # the layout whose (empty) holds, belts and kill blocks are worked out
+
+
+## The cells with a hold (or the prism), in board order.
+func hold_cells() -> Array[int]:
+	_layout_fresh()
+	return _hold_cells
+
+
+## Rebuilds the layout cache if a map changed since. Returns true if it was
+## still good.
+func _layout_fresh() -> bool:
+	if _lay_w == width and color_map == _lay_color and hold_map == _lay_hold \
+			and piston_map == _lay_piston and head_map == _lay_head and floor_map == _lay_floor \
+			and id_map == _lay_id:
+		return true
+	_lay_w = width
+	_lay_id = id_map.duplicate()
+	_lay_color = color_map.duplicate()
+	_lay_hold = hold_map.duplicate()
+	_lay_piston = piston_map.duplicate()
+	_lay_head = head_map.duplicate()
+	_lay_floor = floor_map.duplicate()
+	_lay_gen += 1
+	_rebuild_layout()
+	return false
+
+
+func _rebuild_layout() -> void:
+	var n := color_map.size()
+	var w := width
+	var h := height
+	_obs_cells.clear()
+	_watch_cells.clear()
+	_sensor_cells.clear()
+	_index_cells.clear()
+	_switch_cells.clear()
+	_hold_cells.clear()
+	_piston_cells.clear()
+	_kill_any = color_map.has(KILL)
+	_toggle_any = color_map.has(TOGGLE) or floor_map.has(FLOOR_TOGGLE)
+	_switch_any = color_map.has(SWITCH)
+	_belt_any = false
+	for k in 4:
+		if floor_map.has(k) or color_map.has(BELT_BLOCK + k):
+			_belt_any = true
+	var pw: Array[int] = []
+	var blob_of := PackedInt32Array()
+	blob_of.resize(n)
+	blob_of.fill(-1)
+	var bstart: Array[int] = []
+	var bcells: Array[int] = []
+	for i in n:
+		var c := color_map[i]
+		if c >= SENSOR:
+			if is_observer(c):
+				_obs_cells.append(i)
+				if is_sensor(c) or c == INDEX or c == SWITCH:
+					_watch_cells.append(i)
+				if is_sensor(c):
+					_sensor_cells.append(i)
+				elif c == INDEX:
+					_index_cells.append(i)
+				elif c == SWITCH:
+					_switch_cells.append(i)
+		elif c == POWER:
+			pw.append(i)
+		if hold_map[i] != EMPTY:
+			_hold_cells.append(i)
+		if piston_map[i] != EMPTY:
+			_piston_cells.append(i)
+		if blob_of[i] == -1 and _coloured(i):
+			# a new red / blue blob: every same-colour block joined to it
+			var b := bstart.size()
+			bstart.append(bcells.size())
+			blob_of[i] = b
+			bcells.append(i)
+			var k := bcells.size() - 1
+			while k < bcells.size():
+				var j: int = bcells[k]
+				k += 1
+				var x := j % w
+				var y := j / w
+				for d in 4:
+					var nx := x + DX[d]
+					var ny := y + DY[d]
+					if nx < 0 or ny < 0 or nx >= w or ny >= h:
+						continue
+					var ni := ny * w + nx
+					if blob_of[ni] == -1 and color_map[ni] == c:
+						blob_of[ni] = b
+						bcells.append(ni)
+	var nb := bstart.size()
+	bstart.append(bcells.size())
+	_blob_of = blob_of
+	_pw_k.resize(n)
+	_pw_k.fill(-1)
+	_pw_by_id.clear()
+	for k in pw.size():
+		_pw_k[pw[k]] = k
+		if id_map[pw[k]] != EMPTY:
+			_pw_by_id[id_map[pw[k]]] = k
+	_blob_start = PackedInt32Array(bstart)
+	_blob_cells = PackedInt32Array(bcells)
+	_power_cells = PackedInt32Array(pw)
+	var pstart: Array[int] = []
+	var pblobs: Array[int] = []
+	var per_blob := []
+	per_blob.resize(nb)
+	for b in nb:
+		per_blob[b] = []
+	for k in pw.size():
+		pstart.append(pblobs.size())
+		var x := pw[k] % w
+		var y := pw[k] / w
+		var mine: Array[int] = []
+		for d in 4:
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx < 0 or ny < 0 or nx >= w or ny >= h:
+				continue
+			var b := blob_of[ny * w + nx]
+			if b != -1 and not mine.has(b):
+				mine.append(b)
+				pblobs.append(b)
+				per_blob[b].append(k)
+	pstart.append(pblobs.size())
+	_pw_blob_start = PackedInt32Array(pstart)
+	_pw_blobs = PackedInt32Array(pblobs)
+	var qstart: Array[int] = []
+	var qpws: Array[int] = []
+	for b in nb:
+		qstart.append(qpws.size())
+		qpws.append_array(per_blob[b])
+	qstart.append(qpws.size())
+	_blob_pw_start = PackedInt32Array(qstart)
+	_blob_pws = PackedInt32Array(qpws)
+
+
+## sensor_powers, remembered per layout.
+func _powers_of(i: int) -> PackedInt32Array:
+	var key := -1 - i
+	var got = _trig_memo.get(key)
+	if got != null:
+		return got
+	var out := PackedInt32Array(sensor_powers(i))
+	_trig_memo[key] = out
+	return out
+
+
+## _sensor_triggered, remembered per layout (it only depends on the layout).
+func _triggered(i: int, sides: int) -> PackedInt32Array:
+	var key := (i << 4) | sides
+	var got = _trig_memo.get(key)
+	if got != null:
+		return got
+	var hits: Array[int] = []
+	for d in 4:
+		if sides & (1 << d):
+			hits.append(d)
+	var out := PackedInt32Array(_sensor_triggered(i, hits))
+	_trig_memo[key] = out
+	return out
+
+
 ## Which power blocks belong to observers, which sides each observer watches,
 ## and which power blocks a Switch or an Index holds on.
 ## 1 power block: the opposite side. 2 (side by side or opposite): the other
 ## two sides. 3: the last side. 4: nothing.
 var _relays: Array[int] = []   # cells with a Relay (misc), for _relay_step
 func _update_sensors() -> void:
+	var n := color_map.size()
+	_layout_fresh()
+	if _sensor_gen != _lay_gen or _sensor_sides.size() != n:
+		_sensor_gen = _lay_gen
+		_trig_memo.clear()
+		_update_sensor_sides()
+	if _rel_gen != _sensor_gen or _held_relay.size() != n:
+		# the Relays' share of _held, from scratch
+		_rel_gen = _sensor_gen
+		_held_relay.resize(n)
+		_held_relay.fill(0)
+		for i in _relays:
+			var seen := int(_relay.get(id_map[i], 0)) & _sensor_sides[i]
+			if seen != 0:
+				for p in _triggered(i, seen):
+					_held_relay[p] ^= 1
+		_rel_scan_all = true
+		_rel_dirty.clear()
+		_rel_mark.resize(_relays.size())
+		_rel_mark.fill(0)
+		_pw_full = true
+	_held = _held_relay.duplicate()
+	# Switches flip their power blocks while a watched side is occupied; an
+	# Index flips them while its bit for them is 1. Several observers can share
+	# one power block: each flips it, so any one of them changing flips it
+	# (like a staircase light switch).
+	for i in _switch_cells:
+		for p in _sensor_triggered(i, switch_sides(i)):
+			_held[p] ^= 1
+	if not _index_bits.is_empty():
+		for i in _index_cells:
+			for p in _powers_of(i):
+				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
+					_held[p] ^= 1
+
+
+## The layout half of _update_sensors: which power blocks belong to observers,
+## the sides each observer watches, and the null inversions.
+func _update_sensor_sides() -> void:
 	var n := color_map.size()
 	_relays.clear()
 	_linked.resize(n)
@@ -915,11 +1178,7 @@ func _update_sensors() -> void:
 	_sensor_sides.fill(0)
 	_inverted.resize(n)
 	_inverted.fill(0)
-	_held.resize(n)
-	_held.fill(0)
-	for i in n:
-		if color_map[i] < SENSOR or not is_observer(color_map[i]):
-			continue
+	for i in _obs_cells:
 		if color_map[i] == RELAY:
 			_relays.append(i)
 		var powered := 0
@@ -958,30 +1217,44 @@ func _update_sensors() -> void:
 					_sensor_sides[i] = 1 << (d ^ 1)
 		elif count == 2 or count == 3:
 			_sensor_sides[i] = 15 & ~powered
-	# Switches flip their power blocks while a watched side is occupied; an
-	# Index flips them while its bit for them is 1. Several observers can share
-	# one power block: each flips it, so any one of them changing flips it
-	# (like a staircase light switch).
-	for i in n:
-		var c := color_map[i]
-		if c < SENSOR:
-			continue
-		if c == SWITCH:
-			for p in _sensor_triggered(i, switch_sides(i)):
-				_held[p] ^= 1
-		elif c == INDEX:
-			for p in sensor_powers(i):
-				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
-					_held[p] ^= 1
-		elif c == RELAY:
-			var seen := int(_relay.get(id_map[i], 0)) & _sensor_sides[i]
-			if seen != 0:
-				var hits: Array[int] = []
-				for d in 4:
-					if seen & (1 << d):
-						hits.append(d)
-				for p in _sensor_triggered(i, hits):
-					_held[p] ^= 1
+	# What each Relay watches: the red / blue cells on its watched sides.
+	_rw_start.resize(_relays.size() + 1)
+	var cells: Array[int] = []
+	var bits: Array[int] = []
+	for r in _relays.size():
+		_rw_start[r] = cells.size()
+		var i := _relays[r]
+		var x := i % width
+		var y := i / width
+		for d in 4:
+			if _sensor_sides[i] & (1 << d):
+				var nx := x + DX[d]
+				var ny := y + DY[d]
+				if nx >= 0 and ny >= 0 and nx < width and ny < height and _coloured(ny * width + nx):
+					cells.append(ny * width + nx)
+					bits.append(1 << d)
+	_rw_start[_relays.size()] = cells.size()
+	_rw_cell = PackedInt32Array(cells)
+	_rw_bit = PackedInt32Array(bits)
+	# and the other way round: the Relays watching each blob
+	var nb := _blob_start.size() - 1
+	var per := []
+	per.resize(nb)
+	for b in nb:
+		per[b] = []
+	for r in _relays.size():
+		for t in range(_rw_start[r], _rw_start[r + 1]):
+			var b := _blob_of[_rw_cell[t]]
+			if b != -1 and not per[b].has(r):
+				per[b].append(r)
+	var bs: Array[int] = []
+	var br: Array[int] = []
+	for b in nb:
+		bs.append(br.size())
+		br.append_array(per[b])
+	bs.append(br.size())
+	_blob_rel_start = PackedInt32Array(bs)
+	_blob_rels = PackedInt32Array(br)
 
 
 ## Is anything on cell c: a block, item, junction, piston, piston head or a
@@ -1046,8 +1319,9 @@ func _switch_edges() -> bool:
 	var flipped := false
 	if _watch.is_empty():
 		return false
-	for i in color_map.size():
-		if color_map[i] != SWITCH or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+	_layout_fresh()
+	for i in _switch_cells:
+		if not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
 		var w: Array = _watch[id_map[i]]
 		if _sensor_sides[i] != w[1] or cell(i) != w[0]:
@@ -1078,6 +1352,8 @@ func _update_belts() -> void:
 	_belt_on.fill(0)
 	_belt_frozen.resize(n)
 	_belt_frozen.fill(0)
+	if not _belt_any:
+		return   # no belts (the layout cache knows)
 	# Every belt, on the floor or as a block (an off one), with its direction.
 	var dir := PackedInt32Array()
 	dir.resize(n)
@@ -1239,9 +1515,9 @@ func _begin_step() -> void:
 	_passed.clear()
 	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX) and not color_map.has(SWITCH):
 		return   # no Blinker, Index or Switch: nothing needs watching
-	for i in color_map.size():
-		var oc := color_map[i]
-		if (is_sensor(oc) or oc == INDEX or oc == SWITCH) and _sensor_sides[i] != 0:
+	_layout_fresh()
+	for i in _watch_cells:
+		if i < _sensor_sides.size() and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
 				sigs[d] = _sig(cell(i) + DIRS[d])
@@ -1263,8 +1539,9 @@ func _sensor_pulses() -> Dictionary:
 	var out := {}
 	if _watch.is_empty():
 		return out
-	for i in color_map.size():
-		if not is_sensor(color_map[i]) or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+	_layout_fresh()
+	for i in _sensor_cells:
+		if not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
 		var w: Array = _watch[id_map[i]]
 		if _sensor_sides[i] != w[1]:
@@ -1295,8 +1572,9 @@ func _index_edges() -> bool:
 	var flipped := false
 	if _watch.is_empty():
 		return false
-	for i in color_map.size():
-		if color_map[i] != INDEX or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+	_layout_fresh()
+	for i in _index_cells:
+		if not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
 			continue
 		var w: Array = _watch[id_map[i]]
 		if _sensor_sides[i] != w[1]:
@@ -1721,6 +1999,9 @@ func _update_kill() -> void:
 	var n := color_map.size()
 	_kill_on.resize(n)
 	_kill_on.fill(0)
+	if not _kill_any:
+		_check_pops()
+		return
 	var seen := PackedByteArray()
 	seen.resize(n)
 	for i in n:
@@ -1763,6 +2044,75 @@ var _held_count := PackedInt32Array()
 ## touches a power block. Holds only take powered blocks.
 var _powered := PackedByteArray()
 func _update_power() -> void:
+	var n := color_map.size()
+	_layout_fresh()
+	if _power_gen != _lay_gen or _powered.size() != n:
+		_power_gen = _lay_gen
+		_powered.resize(n)
+		_powered.fill(0)
+		_pw_work.resize(_power_cells.size())
+		_pw_work.fill(0)
+		_blob_on.resize(_blob_start.size() - 1)
+		_blob_on.fill(0)
+		_pw_full = true
+		_rel_scan_all = true
+	# Only power blocks whose drive may have changed, and only blobs next to
+	# a power block that switched.
+	var cand: Array[int] = []
+	if _pw_full or _sensor_gen != _lay_gen:
+		_pw_full = false
+		cand.assign(range(_power_cells.size()))
+	else:
+		cand = _pw_cand
+		for i in _switch_cells:
+			for p in _powers_of(i):
+				cand.append(_pw_k[p])
+		for i in _index_cells:
+			for p in _powers_of(i):
+				cand.append(_pw_k[p])
+		for id in _last_pulse:
+			cand.append(int(_pw_by_id.get(id, -1)))
+		for id in _pulsing:
+			cand.append(int(_pw_by_id.get(id, -1)))
+	_pw_cand = []
+	_last_pulse = _pulsing.keys()
+	var dirty: Array[int] = []
+	var track := _rel_gen == _sensor_gen and _sensor_gen == _lay_gen and not _rel_scan_all
+	for k in cand:
+		if k < 0:
+			continue
+		var p := _power_cells[k]
+		var on := 1
+		if _linked[p] == 1:
+			var resting := _inverted[p] != _held[p]
+			var pulsing := id_map[p] != EMPTY and _pulsing.has(id_map[p])
+			on = 1 if resting != pulsing else 0
+		if on != _pw_work[k]:
+			_pw_work[k] = on
+			for t in range(_pw_blob_start[k], _pw_blob_start[k + 1]):
+				dirty.append(_pw_blobs[t])
+	for b in dirty:
+		var on := 0
+		for t in range(_blob_pw_start[b], _blob_pw_start[b + 1]):
+			if _pw_work[_blob_pws[t]] == 1:
+				on = 1
+				break
+		if on != _blob_on[b]:
+			_blob_on[b] = on
+			for t in range(_blob_start[b], _blob_start[b + 1]):
+				_powered[_blob_cells[t]] = on
+			if track:
+				for t in range(_blob_rel_start[b], _blob_rel_start[b + 1]):
+					var r := _blob_rels[t]
+					if _rel_mark[r] == 0:
+						_rel_mark[r] = 1
+						_rel_dirty.append(r)
+	if not track:
+		_rel_scan_all = true
+
+
+## The whole-board version of _update_power (what it must always agree with).
+func _update_power_full() -> void:
 	var n := color_map.size()
 	_powered.resize(n)
 	_powered.fill(0)
@@ -1807,7 +2157,11 @@ func block_powered(i: int) -> bool:
 func update_locks() -> void:
 	_update_sensors()
 	_update_power()
-	if color_map.has(SWITCH):
+	# Holds, belts and kill blocks the layout doesn't have were already
+	# worked out (all off) for this layout: no need to clear them again.
+	var g := _lay_gen
+	var quiet := _quiet_gen == g
+	if _switch_any:
 		# A Switch only sees ON red / blue blocks, and what it holds on can
 		# power them: settle the two together (a few passes at most).
 		for k in 4:
@@ -1816,7 +2170,12 @@ func update_locks() -> void:
 			if _held == before:
 				break
 			_update_power()
-	_update_belts()
+	if not (quiet and not _belt_any):
+		_update_belts()
+	if quiet and _hold_cells.is_empty() and not _toggle_any and not _kill_any:
+		_check_pops()
+		return
+	_quiet_gen = g if not _toggle_any else -1
 	var n := color_map.size()
 	var w := width
 	var mask := _filled(n, 0)
@@ -1827,7 +2186,7 @@ func update_locks() -> void:
 	var seen := PackedInt32Array()
 	seen.resize(n)
 	seen.fill(-1)
-	for h in n:
+	for h in _hold_cells:
 		var hc := hold_map[h]
 		if hc == EMPTY or hc == PRISM:
 			continue
@@ -1875,7 +2234,7 @@ func _update_bedrock() -> void:
 	_bedrock.resize(n)
 	_bedrock.fill(0)
 	var stack: Array[int] = []
-	for h in n:
+	for h in _hold_cells:
 		if hold_map[h] != OFF and hold_map[h] != HOLD_WILD:
 			continue
 		var c := cell(h)
@@ -2000,7 +2359,7 @@ func _update_networks() -> void:
 	var n := hold_map.size()
 	_net_on.resize(n)
 	_net_on.fill(0)
-	for h in n:
+	for h in _hold_cells:
 		var hc := hold_map[h]
 		if hc == EMPTY or hc == PRISM or hc == OFF:
 			continue
@@ -2093,6 +2452,9 @@ func _round() -> bool:
 func _relay_step() -> bool:
 	if _relays.is_empty():
 		return false
+	if _layout_fresh() and _sensor_gen == _lay_gen:
+		return _relay_step_fast()
+	_rel_gen = -1
 	var changed := false
 	var w := width
 	for i in _relays:
@@ -2121,6 +2483,48 @@ func _relay_step() -> bool:
 	return changed
 
 
+## _relay_step with the watch lists (nothing moved since they were made).
+func _relay_step_fast() -> bool:
+	var changed := false
+	var track := _rel_gen == _sensor_gen and _held_relay.size() == color_map.size()
+	var list: Array[int] = []
+	if _rel_scan_all or not track:
+		list.assign(range(_relays.size()))
+	else:
+		list = _rel_dirty
+	for r in list:
+		var seen := 0
+		for t in range(_rw_start[r], _rw_start[r + 1]):
+			if _powered[_rw_cell[t]] == 1:
+				seen |= _rw_bit[t]
+		var i := _relays[r]
+		var id := id_map[i]
+		var old := int(_relay.get(id, 0))
+		if old != seen:
+			changed = true
+			if seen == 0:
+				_relay.erase(id)
+			else:
+				_relay[id] = seen
+			if track:
+				var sides := _sensor_sides[i]
+				if old & sides:
+					for p in _triggered(i, old & sides):
+						_held_relay[p] ^= 1
+						_pw_cand.append(_pw_k[p])
+				if seen & sides:
+					for p in _triggered(i, seen & sides):
+						_held_relay[p] ^= 1
+						_pw_cand.append(_pw_k[p])
+	for r in _rel_dirty:
+		_rel_mark[r] = 0
+	_rel_dirty = []
+	_rel_scan_all = not track
+	if not track:
+		_rel_gen = -1
+	return changed
+
+
 ## One clock tick of piston time: a single settle round. Returns true if any
 ## piston extended or retracted. Play mode calls this 10 times a second.
 func step_round() -> bool:
@@ -2139,7 +2543,8 @@ func _tick_pistons() -> bool:
 	var changed := false
 	var plans := []
 	_extending_now.clear()
-	for i in piston_map.size():
+	_layout_fresh()
+	for i in _piston_cells:
 		if piston_map[i] != EMPTY:
 			var on := piston_active(i)
 			plans.append([i, on])
@@ -2596,6 +3001,12 @@ func find_chain() -> Array[Vector2i]:
 func ensure_margin() -> void:
 	if not infinite:
 		return
+	# Nothing moved since the last look: the margin is still fine.
+	if _layout_fresh() and _margin_gen == _lay_gen and _margin_w == width and players == _margin_players:
+		return
+	_margin_gen = _lay_gen
+	_margin_w = width
+	_margin_players = players.duplicate()
 	var lo := Vector2i(width, height)
 	var hi := Vector2i(-1, -1)
 	for i in color_map.size():
@@ -2706,6 +3117,9 @@ func restore(snap: Dictionary) -> void:
 	_index_bits = snap.get("index_bits", {}).duplicate()
 	_switch_flips = snap.get("switch_flips", {}).duplicate()
 	_relay = snap.get("sense", {}).duplicate()
+	_rel_gen = -1
+	_quiet_gen = -1
+	_pw_full = true
 	_belt_contact = snap.get("contact", {}).duplicate()
 	zoom_trails.clear()
 	burned_cells.clear()
