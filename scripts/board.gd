@@ -864,7 +864,7 @@ func _draw_links() -> void:
 
 ## Fills the space between tile `a` and tile `b` (whose drawn edge is inset by
 ## `b_inset` pixels) across the full straight part of their facing edges.
-func _draw_grout(a: Vector2, b: Vector2, b_inset: int, col: Color) -> void:
+func _draw_grout(a: Vector2, b: Vector2, b_inset: int, col: Color, ci: CanvasItem = null) -> void:
 	var r: Rect2
 	if absf(a.x - b.x) > absf(a.y - b.y):
 		var left := a if a.x < b.x else b
@@ -883,7 +883,7 @@ func _draw_grout(a: Vector2, b: Vector2, b_inset: int, col: Color) -> void:
 		var y1 := bottom.y + b_in
 		r = Rect2(a.x + BLOCK_EDGE, y0, TILE - BLOCK_EDGE * 2, y1 - y0)
 	if r.size.x > 0 and r.size.y > 0:
-		draw_rect(r, col)
+		(ci if ci != null else self).draw_rect(r, col)
 
 
 ## A bright frame around the finished goal chain.
@@ -1282,7 +1282,7 @@ func _draw_special(ci: CanvasItem, i: int, id: int, center: Vector2, size: Vecto
 		return
 	if col == LevelState.LAMP_BLOCK:
 		var on := state.block_powered(i)
-		draw_texture_rect(LAMP_ON_BLOCK_TEX if on else LAMP_OFF_BLOCK_TEX, rect, false)
+		ci.draw_texture_rect(LAMP_ON_BLOCK_TEX if on else LAMP_OFF_BLOCK_TEX, rect, false)
 		# lamps in the same state next to each other: fill the gap, so a wall
 		# of lamps reads as one big pixel
 		var c := state.cell(i)
@@ -1292,7 +1292,7 @@ func _draw_special(ci: CanvasItem, i: int, id: int, center: Vector2, size: Vecto
 				continue
 			var j := state.idx(nb)
 			if state.color_map[j] == LevelState.LAMP_BLOCK and state.block_powered(j) == on and state.id_map[j] != LevelState.EMPTY:
-				_draw_grout(_vis[id], _vis[state.id_map[j]], 0, LAMP_GAP_ON if on else LAMP_GAP_OFF)
+				_draw_grout(_vis[id], _vis[state.id_map[j]], 0, LAMP_GAP_ON if on else LAMP_GAP_OFF, ci)
 		return
 	var phase := float(id) * 1.7
 	var t := piece_tex(col)
