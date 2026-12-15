@@ -780,8 +780,9 @@ Teleport + Switch
 Teleport + Index
   Landing on a watched side flips the Index (passing through doesn't).
 Teleport + Kill block
-  A zoom stops before a kill block. Pushed straight into a live one, it
-  burns.
+  Zooming into a live kill block breaks both (they pop) [T8]. An off kill
+  block is stepped over: the zoom goes on past it, or stops in front of it
+  if the cell beyond is taken.
 Teleport + Conveyor belt
   Stops before belts (a wall to it); an off belt stops it too.
 Teleport + Toggle block

@@ -26,10 +26,13 @@ const BLOCK_TEX := {
 	LevelState.SLIME: preload("res://assets/blocks/block_slime.png"),
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
-## Kill block: white diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
+## Kill block: light grey diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
 ## pixel 2 x 2 art pixels), sliding right. Drawn faint while it's off.
 const KILL_FPS := 6.0
 const KILL_OFF_ALPHA := 0.3
+## The kill block's stripe colours: live, and off (drawn at KILL_OFF_ALPHA).
+static var kill_live_col := Color8(200, 200, 206)   # light grey
+static var kill_off_col := Color8(200, 200, 206)
 static var _kill_frames: Array[Texture2D] = []
 
 
@@ -503,7 +506,7 @@ func _draw() -> void:
 				var frame := int(_time * KILL_FPS)
 				var live := state.kill_live(i)
 				draw_texture_rect(kill_tex(frame), Rect2(center - size * 0.5, size), false,
-					Color.WHITE if live else Color(1, 1, 1, KILL_OFF_ALPHA))
+					kill_live_col if live else Color(kill_off_col, KILL_OFF_ALPHA))
 				continue
 			var tex: Texture2D = BLOCK_TEX[col]
 			if state.lamp_lit(i):
