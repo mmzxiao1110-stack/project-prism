@@ -1675,6 +1675,12 @@ func prism_lit(i: int) -> bool:
 ## is on while any of them touches an on junction (or one stands on an off
 ## one), like kill blocks. On, each is a bright green solid block; off, a dark
 ## green floor tile. An off one only turns on once nothing is on it.
+## Toggle chains are wires: power comes in from an on junction touching the
+## chain and runs along it, tile by tile. A tile with something on it (an
+## off toggle you, a small block, the prism or a junction stand on) stays off
+## and cuts the wire: tiles past it, away from every powered end, stay off
+## too. Each tile is on while it's joined to an on junction through tiles
+## with nothing on them.
 func _update_toggles() -> void:
 	var n := color_map.size()
 	var seen := PackedByteArray()
@@ -1684,38 +1690,65 @@ func _update_toggles() -> void:
 			continue
 		var chain: Array[int] = [i]
 		seen[i] = 1
-		var on := false
 		var k := 0
 		while k < chain.size():
 			var j := chain[k]
 			k += 1
-			if hold_on(j):
-				on = true
 			for dd in 4:
 				var nb := cell(j) + DIRS[dd]
 				if not in_bounds(nb):
 					continue
 				var ni := idx(nb)
-				if hold_on(ni):
-					on = true
 				if seen[ni] == 0 and (is_toggle(color_map[ni]) or is_off_tile(ni)):
 					seen[ni] = 1
 					chain.append(ni)
+		# power runs in from on junctions and along tiles that carry it
+		var powered := {}
+		var queue: Array[int] = []
 		for j in chain:
-			if is_toggle(color_map[j]) and not on:
+			if not _toggle_carries(j):
+				continue
+			var fed := false
+			for dd in 4:
+				var nb := cell(j) + DIRS[dd]
+				if in_bounds(nb) and hold_on(idx(nb)):
+					fed = true
+			if fed:
+				powered[j] = true
+				queue.append(j)
+		var q := 0
+		while q < queue.size():
+			var j := queue[q]
+			q += 1
+			for dd in 4:
+				var nb := cell(j) + DIRS[dd]
+				if not in_bounds(nb):
+					continue
+				var ni := idx(nb)
+				if not powered.has(ni) and (is_toggle(color_map[ni]) or is_off_tile(ni)) and _toggle_carries(ni):
+					powered[ni] = true
+					queue.append(ni)
+		for j in chain:
+			if is_toggle(color_map[j]) and not powered.has(j):
 				floor_map[j] = FLOOR_TOGGLE
 				floor_id[j] = id_map[j]
 				color_map[j] = EMPTY
 				id_map[j] = EMPTY
 				lock_mask[j] = 0
 				lock_dir[j] = NO_LOCK
-			elif is_off_tile(j) and on and _off_tile_free(j):
+			elif is_off_tile(j) and powered.has(j):
 				color_map[j] = TOGGLE
 				if floor_id[j] == EMPTY:
 					floor_id[j] = _new_id()
 				id_map[j] = floor_id[j]
 				floor_id[j] = EMPTY
 				floor_map[j] = EMPTY
+
+
+## Does toggle tile i carry power along its chain? An on toggle does; an off
+## one only with nothing on it.
+func _toggle_carries(i: int) -> bool:
+	return is_toggle(color_map[i]) or _off_tile_free(i)
 
 
 func _update_networks() -> void:
