@@ -1376,7 +1376,7 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
-	_menu_song_check = _setting_row(tg, "New menu song", "Off: the old main menu song. On: the new one", func(on: bool):
+	_menu_song_check = _setting_row(tg, "Alt menu song", "Off: the main menu song. On: the alternative (TESERRA MAIN MENU)", func(on: bool):
 		Music.menu_new = on
 		if screen == Screen.TITLE or screen == Screen.COMMUNITY:
 			Music.play(Music.menu_song(), true))
