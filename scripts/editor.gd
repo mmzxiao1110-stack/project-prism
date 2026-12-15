@@ -951,6 +951,8 @@ func _rebuild_tools() -> void:
 			"name": "Life block (misc: Game of Life, one generation per E; only sees other Life blocks)", "tex": Board.LIFE_TEX})
 		tools.append({"kind": "block", "color": LevelState.RELAY, "section": "misc", "key": "",
 			"name": "Relay (misc: reads powered wires; its power blocks follow the side opposite them, two opposite = AND, a null inverts)", "tex": Board.RELAY_TEX})
+		tools.append({"kind": "block", "color": LevelState.LAMP_BLOCK, "section": "misc", "key": "",
+			"name": "Lamp (misc: white while it touches a working power block, dark otherwise; E doesn't change it; lamps join into one big pixel)", "tex": Board.LAMP_ON_BLOCK_TEX})
 	# EDIT
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
@@ -1032,7 +1034,7 @@ const SIDE_GAP := 14
 func _side_groups() -> Array:
 	var g := _side_groups_main()
 	if misc_blocks:
-		g.insert(g.size() - 1, [["block", LevelState.LIFE], ["block", LevelState.RELAY]])
+		g.insert(g.size() - 1, [["block", LevelState.LIFE], ["block", LevelState.RELAY], ["block", LevelState.LAMP_BLOCK]])
 	return g
 
 

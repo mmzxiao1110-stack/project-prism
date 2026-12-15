@@ -80,6 +80,10 @@ const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
 const LIFE_TEX := preload("res://assets/blocks/block_life.png")   # the Life block (misc): a white block
 const RELAY_TEX := preload("res://assets/blocks/sense_idle.png")   # the Relay (misc): an amber observer
+const LAMP_ON_BLOCK_TEX := LIFE_TEX   # the Lamp (misc), on: white like the Life block
+const LAMP_OFF_BLOCK_TEX := preload("res://assets/blocks/lamp_block_off.png")   # off: very dark
+const LAMP_GAP_ON := Color8(236, 236, 242)   # the gap between two lit lamps
+const LAMP_GAP_OFF := Color8(6, 6, 9)        # ... and between two dark ones
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.5        # the teleport block's white trail
 
@@ -95,6 +99,7 @@ static func piece_tex(code: int) -> Texture2D:
 		LevelState.TOGGLE: return TOGGLE_ON_TEX
 		LevelState.LIFE: return LIFE_TEX
 		LevelState.RELAY: return RELAY_TEX
+		LevelState.LAMP_BLOCK: return LAMP_ON_BLOCK_TEX
 	if code == LevelState.KILL:
 		return kill_tex(0)
 	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])
@@ -1274,6 +1279,20 @@ func _draw_special(ci: CanvasItem, i: int, id: int, center: Vector2, size: Vecto
 					var marks: Array = ON_MARK if on else OFF_MARK
 					var c: Color = marks[part[1]]
 					ci.draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
+		return
+	if col == LevelState.LAMP_BLOCK:
+		var on := state.block_powered(i)
+		draw_texture_rect(LAMP_ON_BLOCK_TEX if on else LAMP_OFF_BLOCK_TEX, rect, false)
+		# lamps in the same state next to each other: fill the gap, so a wall
+		# of lamps reads as one big pixel
+		var c := state.cell(i)
+		for d in [0, 2]:   # right and down (each pair once)
+			var nb: Vector2i = c + LevelState.DIRS[d]
+			if not state.in_bounds(nb):
+				continue
+			var j := state.idx(nb)
+			if state.color_map[j] == LevelState.LAMP_BLOCK and state.block_powered(j) == on and state.id_map[j] != LevelState.EMPTY:
+				_draw_grout(_vis[id], _vis[state.id_map[j]], 0, LAMP_GAP_ON if on else LAMP_GAP_OFF)
 		return
 	var phase := float(id) * 1.7
 	var t := piece_tex(col)
