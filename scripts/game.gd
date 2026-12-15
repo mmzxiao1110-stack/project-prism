@@ -164,7 +164,7 @@ func _clear_world() -> void:
 
 func _show_title() -> void:
 	screen = Screen.TITLE
-	Music.play(Music.MENU_SONG, true)   # the menu's song, at full speed (no slow down)
+	Music.play(Music.menu_song(), true)   # the menu's song, at full speed (no slow down)
 	_ov_focus = false   # the zoomed out map opens zoomed out
 	_clear_world()
 	_hide_level_title()
@@ -205,7 +205,8 @@ func _open_editor() -> void:
 func _show_map(i: int) -> void:
 	screen = Screen.MAP
 	if maps.size() > 0:
-		Music.play(Music.song_for_map(str(maps[clampi(i, 0, maps.size() - 1)]["id"])), false)   # the map's song, slow
+		var mm: Dictionary = maps[clampi(i, 0, maps.size() - 1)]
+		Music.play(Music.song_for_map(str(mm["id"]), mm), false)   # the map's song, slow
 	title_screen.visible = false
 	community_panel.visible = false
 	_community_level = {}
@@ -240,8 +241,8 @@ func _show_map(i: int) -> void:
 func _show_level(node: Dictionary) -> void:
 	# In a level: the map's song at full speed, carrying on from the same point
 	# (a community level: the menu's)
-	var song := Music.MENU_SONG if str(node.get("id", "")).begins_with("community:") or maps.is_empty() \
-		else Music.song_for_map(str(maps[map_index]["id"]))
+	var song := Music.menu_song() if str(node.get("id", "")).begins_with("community:") or maps.is_empty() \
+		else Music.song_for_map(str(maps[map_index]["id"]), maps[map_index])
 	Music.play(song, true)
 	screen = Screen.LEVEL
 	title_screen.visible = false
@@ -1214,6 +1215,7 @@ var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
+var _menu_song_check: CheckButton
 var dark_previews := true    # the levels around the one you're on, darker (always on)
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
@@ -1374,6 +1376,10 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
+	_menu_song_check = _setting_row(tg, "New menu song", "Off: the old main menu song. On: the new one", func(on: bool):
+		Music.menu_new = on
+		if screen == Screen.TITLE or screen == Screen.COMMUNITY:
+			Music.play(Music.menu_song(), true))
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
@@ -1480,6 +1486,8 @@ func _load_game_settings() -> void:
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
 	_refresh_grids()
+	Music.menu_new = bool(cfg.get_value("game", "menu_song_new", false))
+	_menu_song_check.set_pressed_no_signal(Music.menu_new)
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1539,6 +1547,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
+	cfg.set_value("game", "menu_song_new", Music.menu_new)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -1579,7 +1588,7 @@ func _show_community() -> void:
 	_clear_world()
 	_hide_level_title()
 	_community_level = {}
-	Music.play(Music.MENU_SONG, true)
+	Music.play(Music.menu_song(), true)
 	sky.set_preset(_map_theme())
 	title_screen.visible = false
 	community_panel.visible = true
@@ -1654,6 +1663,7 @@ var _pick_panel: Control
 var _pick_list: VBoxContainer
 var _map_count: Label
 var _map_theme_button: Button
+var _map_music_button: Button
 var _undo: Array[String] = []     # map editing: earlier versions of this map (JSON)
 var _redo: Array[String] = []
 var _move_node := -1              # Move tool: the level being dragged
@@ -1723,6 +1733,7 @@ func _build_map_editor() -> void:
 	_map_bar_button(row2, "Move ▸", func(_b): _move_map(1), "Swap this map with the one after")
 	_map_theme_button = _map_bar_button(row2, "", func(_b): _cycle_theme(), "")
 	_map_theme_button.visible = false   # no background choice in the map editor
+	_map_music_button = _map_bar_button(row2, "", func(_b): _cycle_music(), "This map's song (click for the next one)")
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(spacer2)
@@ -1970,6 +1981,17 @@ func _set_map_editing(on: bool) -> void:
 	_refresh_map_editor()
 
 
+## The map editor's Music button: this map's next song (saved in its file).
+func _cycle_music() -> void:
+	var m: Dictionary = maps[map_index]
+	var cur := Music.song_for_map(str(m["id"]), m)
+	var k := Music.SONGS.find(cur)
+	m["music"] = Music.SONGS[(k + 1) % Music.SONGS.size()]
+	Campaign.save_map(m)
+	Music.play(str(m["music"]), false)
+	_refresh_map_editor()
+
+
 func _refresh_map_editor() -> void:
 	var show := map_editing and screen == Screen.MAP and not previewing
 	_map_bar.visible = show
@@ -1977,6 +1999,7 @@ func _refresh_map_editor() -> void:
 		if not _map_title.has_focus():
 			_map_title.text = str(maps[map_index].get("title", ""))
 		_map_count.text = "Map %d / %d" % [map_index + 1, maps.size()]
+		_map_music_button.text = "Music: %s" % Music.song_for_map(str(maps[map_index]["id"]), maps[map_index])
 		_map_theme_button.visible = false
 	if not show:
 		_slot_menu.visible = false
