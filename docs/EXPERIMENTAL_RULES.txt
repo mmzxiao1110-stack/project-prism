@@ -170,8 +170,11 @@ B13 A small (white) block a belt carries into a LIVE kill block: both are
     row ahead as you would and follows. Into a Blinker it can't push: the
     Blinker fires (the power block opposite the small block pulses) once per
     contact; it fires again only after the small block has left and come back.
-B14 A junction a belt carries into a kill block pushes it (and the row
-    ahead of it, as you would) and follows.
+B14 A junction a belt carries into something pushes it (and the row ahead
+    of it, as you would) and follows: kill blocks, blocks, items, anything
+    you could push. A teleport block it pushes zooms off. A row that can't
+    move (pinned: bedrock, a wall, the board edge) stops the junction.
+    Riders on a running belt aren't pushed.
 B6b Loops keep turning: a ring of 3 or more riders, each heading into the
     next one's cell (a full loop of belts), all move one step together.
     Two riders heading straight into each other just block.
