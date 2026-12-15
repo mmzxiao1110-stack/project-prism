@@ -7,7 +7,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
-	var B := {"Z": LevelState.RELAY, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
+	var B := {"A": LevelState.LAMP_BLOCK, "Z": LevelState.RELAY, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
 		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
@@ -640,5 +640,19 @@ func _init():
 	for t in 40:
 		if s.step_round(): flips += 1
 	check("sensor: a loop of inverters ticks forever in play (a clock)", flips >= 30, s)
+	# ---- misc: the Lamp
+	var lit := func(st: LevelState, x: int, y: int) -> bool: return st.block_powered(st.idx(Vector2i(x, y)))
+	s = mk(["PAAA.", "..A..", "..A.A"], [], Vector2i(0, 2))
+	check("lamp: a blob of lamps touching a power block is on, all of it", lit.call(s, 1, 0) and lit.call(s, 3, 0) and lit.call(s, 2, 2), s)
+	check("lamp: a lamp not joined to it stays off", not lit.call(s, 4, 2), s)
+	s.interact()
+	check("lamp: E doesn't change it (still a lamp, still on)", at(s, 2, 1) == LevelState.LAMP_BLOCK and lit.call(s, 2, 1), s)
+	s = mk([".AA..", "....."], [], Vector2i(0, 0))
+	s.try_move(R)
+	check("lamp: lamps don't stick for the player: it pushes the row", at(s, 2, 0) == LevelState.LAMP_BLOCK and at(s, 3, 0) == LevelState.LAMP_BLOCK, s)
+	s = mk(["Prh>AA..", "........"], [], Vector2i(7, 1))
+	check("lamp: a piston pushes a lamp blob as one (lamps stick to each other)", at(s, 5, 0) == LevelState.LAMP_BLOCK and at(s, 6, 0) == LevelState.LAMP_BLOCK, s)
+	s = mk(["PAw"], [], Vector2i(0, 0))
+	check("lamp: no junction holds a lamp", not s.hold_on(s.idx(Vector2i(2, 0))), s)
 	print("FAILS: %d" % fails)
 	quit()

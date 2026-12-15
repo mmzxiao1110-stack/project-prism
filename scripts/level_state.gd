@@ -75,6 +75,11 @@ const LIFE := 50
 ## One power block: the side opposite it. Two side by side: two channels
 ## (a crossing). Two opposite: an AND gate. A null next to it inverts it.
 const RELAY := 51
+## The Lamp (misc): a block that's ON (white) while its blob touches a working
+## power block, exactly like a red / blue block, and OFF (very dark) otherwise.
+## E doesn't change it. Lamps join into blobs with each other (a big pixel),
+## stick to each other, and no junction holds them.
+const LAMP_BLOCK := 52
 const FLOOR_TOGGLE := 5   # a toggle block that's off: dark green floor
 ## Removed pieces: 14 (spike), 15 (the old E-switched green toggle block),
 ## 20..35 (keys, coins, doors) and the old purple floor tile (floor 4). Old
@@ -309,7 +314,7 @@ static func is_lamp_like(c: int) -> bool:
 ## Is a coloured (red, blue, ...) block on cell i?
 func _coloured(i: int) -> bool:
 	var c := color_map[i]
-	return c != EMPTY and c != OFF and c != BLACK and c != KILL and c < SENSOR and not is_lamp_like(c)
+	return c == LAMP_BLOCK or (c != EMPTY and c != OFF and c != BLACK and c != KILL and c < SENSOR and not is_lamp_like(c))
 
 
 ## Is there a power or null block on cell i?
@@ -2409,7 +2414,7 @@ static func hold_takes(hold: int, block: int) -> bool:
 		return false  # the prism holds nothing
 	if hold == OFF:
 		return block == BLACK
-	if is_glue(block) or block == BLACK or block == KILL or is_lamp_like(block) or is_toggle(block):
+	if is_glue(block) or block == BLACK or block == KILL or is_lamp_like(block) or is_toggle(block) or block == LAMP_BLOCK:
 		return false
 	if hold == HOLD_WILD:
 		return true
@@ -2802,6 +2807,8 @@ func _special_sticks(a: int, b: int) -> bool:
 	for c in [ca, cb]:
 		if c == SMALL or c == TELEPORT or c == LIFE or is_belt_block(c):
 			return false
+	if ca == LAMP_BLOCK and cb == LAMP_BLOCK:
+		return true   # lamps stick to each other, like red to red
 	var mine := a if (ca >= SENSOR and ca != SLIME) else b
 	var other := b if mine == a else a
 	if piston_map[other] != EMPTY:
