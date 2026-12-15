@@ -960,7 +960,11 @@ var _pw_cand: Array[int] = []        # power blocks (indexes) whose drive may ha
 var _last_pulse: Array = []          # the pulsing ids at the last _update_power
 var _toggle_any := false
 var _switch_any := false
-var _quiet_gen := -1                 # the layout whose (empty) holds, belts and kill blocks are worked out
+var _quiet_gen := -1
+## For the board: cells whose look may have changed since it last asked
+## (power switched, a blob lit up), or everything (look_all).
+var look_all := true
+var look_cells: Array[int] = []                 # the layout whose (empty) holds, belts and kill blocks are worked out
 
 
 ## The cells with a hold (or the prism), in board order.
@@ -984,6 +988,7 @@ func _layout_fresh() -> bool:
 	_lay_head = head_map.duplicate()
 	_lay_floor = floor_map.duplicate()
 	_lay_gen += 1
+	look_all = true
 	_rebuild_layout()
 	return false
 
@@ -2056,6 +2061,7 @@ func _update_power() -> void:
 		_blob_on.fill(0)
 		_pw_full = true
 		_rel_scan_all = true
+		look_all = true
 	# Only power blocks whose drive may have changed, and only blobs next to
 	# a power block that switched.
 	var cand: Array[int] = []
@@ -2089,6 +2095,15 @@ func _update_power() -> void:
 			on = 1 if resting != pulsing else 0
 		if on != _pw_work[k]:
 			_pw_work[k] = on
+			if not look_all:
+				look_cells.append(p)   # the power block, and the observers around it
+				var px := p % width
+				var py := p / width
+				for d in 4:
+					var nx := px + DX[d]
+					var ny := py + DY[d]
+					if nx >= 0 and ny >= 0 and nx < width and ny < height:
+						look_cells.append(ny * width + nx)
 			for t in range(_pw_blob_start[k], _pw_blob_start[k + 1]):
 				dirty.append(_pw_blobs[t])
 	for b in dirty:
@@ -2101,6 +2116,8 @@ func _update_power() -> void:
 			_blob_on[b] = on
 			for t in range(_blob_start[b], _blob_start[b + 1]):
 				_powered[_blob_cells[t]] = on
+			if not look_all:
+				look_cells.append_array(_blob_cells.slice(_blob_start[b], _blob_start[b + 1]))
 			if track:
 				for t in range(_blob_rel_start[b], _blob_rel_start[b + 1]):
 					var r := _blob_rels[t]
@@ -2172,6 +2189,8 @@ func update_locks() -> void:
 			_update_power()
 	if not (quiet and not _belt_any):
 		_update_belts()
+	if not _hold_cells.is_empty() and not look_all:
+		look_cells.append_array(_hold_cells)
 	if quiet and _hold_cells.is_empty() and not _toggle_any and not _kill_any:
 		_check_pops()
 		return
@@ -3117,6 +3136,7 @@ func restore(snap: Dictionary) -> void:
 	_index_bits = snap.get("index_bits", {}).duplicate()
 	_switch_flips = snap.get("switch_flips", {}).duplicate()
 	_relay = snap.get("sense", {}).duplicate()
+	look_all = true
 	_rel_gen = -1
 	_quiet_gen = -1
 	_pw_full = true

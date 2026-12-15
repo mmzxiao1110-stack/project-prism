@@ -203,10 +203,24 @@ var _pop_left := 1.0        # seconds a pop may still be shrinking
 var _redraw := true         # something changed: draw again
 var _was_busy := true
 var _last_key := []         # the board's look-affecting settings last frame
+var _overlay_drawn := false
 var _last_cmap := PackedInt32Array()
 var _last_idmap := PackedInt32Array()
 var _last_floor := PackedInt32Array()
 var _last_head := PackedInt32Array()
+## Big still boards are drawn in chunks of CHUNK x CHUNK cells, each its own
+## canvas item: only chunks where something changed are drawn again, and only
+## once they're on screen. While pieces slide or pop the board draws itself
+## whole (only the cells on screen), as before.
+const CHUNK := 16
+const CHUNK_MIN_CELLS := 2000   # smaller boards just draw whole
+var _chunk_mode := false
+var _chunks := {}            # Vector2i chunk -> Node2D
+var _chunk_dirty := {}       # chunks to draw again once on screen
+var _chunk_dims := Vector3i(-1, -1, -1)
+var _overlay: Node2D         # characters (in chunk mode), hover box, selection
+## The grid fades out when cells are this small on screen (in screen pixels).
+const GRID_MIN_PX := 14.0
 
 
 ## Shows a new state. With snap = true everything jumps into place (used when
@@ -240,8 +254,8 @@ func set_state(s: LevelState, snap := true) -> void:
 		_belt_ticks = s.belt_ticks
 	_last_colors = _colors_by_id()
 	_remember_maps()
-	_anim_left = 2.0
-	_pop_left = 1.0
+	_anim_left = 0.0 if snap else 2.0
+	_pop_left = 0.0 if snap else 1.0
 	_redraw = true
 	queue_redraw()
 
@@ -281,13 +295,17 @@ func on_state_changed(moved: bool) -> void:
 	# big board where only power changed, skip walking every cell.
 	if state.color_map != _last_cmap or state.id_map != _last_idmap or state.floor_map != _last_floor \
 			or state.head_map != _last_head or _last_colors.size() != state.entity_count:
+		# Only a move slides pieces; a colour change (E) just pops them, and on
+		# a big board (a machine) not even that: it stays in chunks.
+		if state.id_map != _last_idmap or state.head_map != _last_head or state.floor_map != _last_floor:
+			_anim_left = 2.0
 		_remember_maps()
-		_anim_left = 2.0
 		var colors := _colors_by_id()
-		for i in colors.size():
-			if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
-				_pop[i] = 1.0
-				_pop_left = 1.0
+		if state.width * state.height < CHUNK_MIN_CELLS:
+			for i in colors.size():
+				if i < _last_colors.size() and _last_colors[i] != colors[i] and colors[i] != LevelState.EMPTY:
+					_pop[i] = 1.0
+					_pop_left = 1.0
 		_last_colors = colors
 	if not state.anim_stage.is_empty():
 		_anim_left = 2.0
@@ -466,14 +484,31 @@ func _process(delta: float) -> void:
 	else:
 		_dead_t = -1.0
 	_update_glass()
-	# Redraw while anything animates, and once more after it stops.
-	var busy := _redraw or sliding or pl_moving or _pop_left > 0.0 or edit_mode or not cell_scale.is_empty() \
-		or not _pop_fx.is_empty() or not _puffs.is_empty() or not _zooms.is_empty() \
-		or _hop > 0.0 or _bump > 0.0 or nova >= 0.0 or _dead_t >= 0.0 or _belt_anim > 0.0 \
-		or _win_glow > 0.0 or _blink > 0.0 or _twitch > 0.0 or collected \
-		or state.hold_map.has(LevelState.PRISM) or state.color_map.has(LevelState.KILL)
-	var key := [get_global_transform_with_canvas(), get_viewport_rect(), show_grid, glass, outline,
-		hover_cell, selection_rect, hover_tex, hover_erase, state.players, state.width, state.height, modulate]
+	_update_grid_view()
+	_update_chunks(sliding)
+	if _overlay == null:
+		_overlay = Node2D.new()
+		_overlay.draw.connect(_draw_overlay)
+		add_child(_overlay)
+	if _chunk_mode or edit_mode:
+		_overlay.queue_redraw()   # small: characters, hover box, selection
+	elif _overlay_drawn:
+		_overlay.queue_redraw()   # once more, to clear it
+	_overlay_drawn = _chunk_mode or edit_mode
+	# The board itself: redraw while anything on it animates, and once more
+	# after it stops. In chunk mode the characters are on the overlay.
+	var actors := pl_moving or not _pop_fx.is_empty() or _hop > 0.0 or _bump > 0.0 or _dead_t >= 0.0 \
+		or _blink > 0.0 or _twitch > 0.0
+	var busy := _redraw or sliding or _pop_left > 0.0 or not cell_scale.is_empty() \
+		or not _puffs.is_empty() or not _zooms.is_empty() \
+		or nova >= 0.0 or _belt_anim > 0.0 \
+		or _win_glow > 0.0 or collected \
+		or state.hold_map.has(LevelState.PRISM) or state.color_map.has(LevelState.KILL) \
+		or (actors and not _chunk_mode)
+	# Only the cells on screen are drawn: draw again when the view moves
+	# (not needed in chunk mode: chunks are drawn whole).
+	var key := [get_viewport_rect(), show_grid, glass, outline, state.width, state.height, modulate,
+		_chunk_mode, null if _chunk_mode else _view_cells(2)]
 	if key != _last_key:
 		_last_key = key
 		busy = true
@@ -534,22 +569,140 @@ func _update_glass() -> void:
 			_glass_rect.size = pixel_size() + Vector2(ART_PX * 4, ART_PX * 4)
 
 
+## The cells on screen (plus `margin`), clipped to the board.
+func _view_cells(margin: int) -> Rect2i:
+	var view := get_viewport_rect()
+	var inv := get_global_transform_with_canvas().affine_inverse()
+	var a := inv * view.position
+	var b := inv * view.end
+	var o := Vector2(state.origin) * CELL
+	var x0 := maxi(0, floori((minf(a.x, b.x) - o.x) / CELL) - margin)
+	var y0 := maxi(0, floori((minf(a.y, b.y) - o.y) / CELL) - margin)
+	var x1 := mini(state.width, ceili((maxf(a.x, b.x) - o.x) / CELL) + margin)
+	var y1 := mini(state.height, ceili((maxf(a.y, b.y) - o.y) / CELL) + margin)
+	return Rect2i(x0, y0, maxi(0, x1 - x0), maxi(0, y1 - y0))
+
+
+## The cell indexes on screen (plus `margin`).
+func _view_list(margin: int) -> PackedInt32Array:
+	var r := _view_cells(margin)
+	var out := PackedInt32Array()
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			out.append(y * state.width + x)
+	return out
+
+
+func _has_pistons() -> bool:
+	return state.piston_map.count(LevelState.EMPTY) != state.piston_map.size()
+
+
+## How many screen pixels one cell takes.
+func _cell_screen_px() -> float:
+	return CELL * get_global_transform_with_canvas().get_scale().x
+
+
+## Can the board be drawn in chunks right now? Only when nothing on it
+## moves by itself: no sliding or popping pieces, no animated blocks.
+func _chunkable(sliding: bool) -> bool:
+	if sliding or _pop_left > 0.0 or not cell_scale.is_empty() or nova >= 0.0:
+		return false
+	if state.width * state.height < CHUNK_MIN_CELLS:
+		return false
+	return not state.hold_map.has(LevelState.PRISM) and not state.color_map.has(LevelState.KILL) \
+		and state.floor_map.count(LevelState.EMPTY) == state.floor_map.size()
+
+
+func _draw_chunk(n: Node2D, k: Vector2i) -> void:
+	if state == null or not _chunk_mode:
+		return
+	for y in range(k.y * CHUNK, mini(state.height, (k.y + 1) * CHUNK)):
+		for x in range(k.x * CHUNK, mini(state.width, (k.x + 1) * CHUNK)):
+			_draw_piece(n, y * state.width + x)
+
+
+func _chunk_node(k: Vector2i) -> Node2D:
+	var n: Node2D = _chunks.get(k)
+	if n == null:
+		n = Node2D.new()
+		n.draw.connect(func(): _draw_chunk(n, k))
+		add_child(n)
+		if _overlay:
+			move_child(_overlay, -1)   # the overlay stays on top
+		_chunks[k] = n
+	return n
+
+
+func _all_chunks_dirty() -> void:
+	for cy in ceili(state.height / float(CHUNK)):
+		for cx in ceili(state.width / float(CHUNK)):
+			_chunk_dirty[Vector2i(cx, cy)] = true
+
+
+## Chunks: switch in and out of chunk mode, mark the chunks whose cells the
+## engine says changed, and draw the dirty ones that are on screen.
+func _update_chunks(sliding: bool) -> void:
+	var dims := Vector3i(state.width, state.height, state.origin.x * 100003 + state.origin.y)
+	if dims != _chunk_dims:
+		_chunk_dims = dims
+		for n in _chunks.values():
+			n.queue_free()
+		_chunks.clear()
+		_chunk_dirty.clear()
+		state.look_all = true
+	var want := _chunkable(sliding)
+	if want != _chunk_mode:
+		_chunk_mode = want
+		for n in _chunks.values():
+			n.visible = want
+		state.look_all = true
+		_redraw = true
+	if state.look_all:
+		state.look_all = false
+		state.look_cells.clear()
+		if _chunk_mode:
+			_all_chunks_dirty()
+	elif not state.look_cells.is_empty():
+		if _chunk_mode:
+			var w := state.width
+			for i in state.look_cells:
+				_chunk_dirty[Vector2i((i % w) / CHUNK, (i / w) / CHUNK)] = true
+		state.look_cells.clear()
+	if not _chunk_mode or _chunk_dirty.is_empty():
+		return
+	var vr := _view_cells(CHUNK)
+	var c0 := Vector2i(vr.position.x / CHUNK, vr.position.y / CHUNK)
+	var c1 := Vector2i((vr.end.x + CHUNK - 1) / CHUNK, (vr.end.y + CHUNK - 1) / CHUNK)
+	for k in _chunk_dirty.keys():
+		if k.x >= c0.x and k.y >= c0.y and k.x < c1.x and k.y < c1.y:
+			_chunk_dirty.erase(k)
+			_chunk_node(k).queue_redraw()
+
+
+## The grid: hidden when cells are tiny on screen (zoomed out), and in free
+## roam it only covers the screen.
+func _update_grid_view() -> void:
+	var big_enough := _cell_screen_px() >= GRID_MIN_PX
+	if show_grid and state.infinite and big_enough:
+		_draw_infinite_grid()
+	elif _roam_grid:
+		_roam_grid.visible = false
+	if _grid_layer:
+		_grid_layer.visible = show_grid and not state.infinite and big_enough
+
+
 func _draw() -> void:
 	if state == null:
 		return
 	_grow_ids()
-	if show_grid and state.infinite:
-		_draw_infinite_grid()
-	elif _roam_grid:
-		_roam_grid.visible = false
-	# (a finite grid is drawn by _grid_layer, smoothly filtered)
+	# (the free-roam grid is updated from _process; a finite grid is drawn by _grid_layer, smoothly filtered)
 	if outline and not show_grid and not glass and not state.infinite:
 		# Faint outline so the edge of the board is visible without a grid or glass.
 		var r := Rect2(Vector2(-ART_PX * 2, -ART_PX * 2), pixel_size() + Vector2(ART_PX * 4, ART_PX * 4))
 		draw_rect(r, Color(0.95, 0.91, 0.82, 0.28), false, ART_PX / scale.x)
 	_draw_floor()
 	# Piston heads first, so the piston bodies cover the rod as it slides out.
-	for i in state.id_map.size():
+	for i in (_view_list(2) if _has_pistons() else []):
 		var id := state.id_map[i]
 		if id != LevelState.EMPTY and state.piston_map[i] != LevelState.EMPTY and _ext[id] > 0.01:
 			var d: int = state.piston_map[i]
@@ -563,67 +716,91 @@ func _draw() -> void:
 				else (Rect2(0, 0, band, TILE) if d == 0 else Rect2(TILE - band, 0, band, TILE)))
 			var gap := float(CELL - TILE + ART_PX * 2)
 			draw_texture_rect_region(HEAD_TEX[d], Rect2(head_pos + src.position - dv * gap, src.size), src)
-	for i in state.id_map.size():
-		var id := state.id_map[i]
-		if id == LevelState.EMPTY:
-			continue
-		var cs: float = cell_scale.get(i, 1.0)
-		if cs <= 0.001:
-			continue
-		if cs != 1.0 and state.hold_map[i] != LevelState.PRISM:
-			var c0 := _vis[id] + Vector2(TILE, TILE) * 0.5
-			var sz0 := Vector2(TILE, TILE) * cs
-			var t0: Texture2D = PISTON_TEX[state.piston_map[i]] if state.piston_map[i] != LevelState.EMPTY \
-				else (HOLD_TEX[state.hold_map[i]] if state.hold_map[i] != LevelState.EMPTY else null)
-			if t0 != null:
-				draw_texture_rect(t0, Rect2(c0 - sz0 * 0.5, sz0), false)
-				continue
-		if state.piston_map[i] != LevelState.EMPTY:
-			draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
-		elif state.hold_map[i] == LevelState.PRISM:
-			_draw_prism(i, _vis[id])
-		elif state.hold_map[i] != LevelState.EMPTY:
-			var htex: Texture2D = HOLD_TEX[state.hold_map[i]]
-			draw_texture(htex, _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
-		else:
-			var s := (1.0 + 0.14 * sin(_pop[id] * PI)) * cs
-			var size := Vector2(TILE, TILE) * s
-			var center := _vis[id] + Vector2(TILE, TILE) * 0.5
-			var col := state.color_map[i]
-			if col >= LevelState.SENSOR or (col == LevelState.POWER and state.power_linked(i)):
-				_draw_special(i, id, center, size)
-				continue
-			if col == LevelState.KILL:
-				var frame := int(_time * KILL_FPS)
-				var live := state.kill_live(i)
-				draw_texture_rect(kill_tex(frame), Rect2(center - size * 0.5, size), false,
-					kill_live_col if live else Color(kill_off_col, KILL_OFF_ALPHA))
-				continue
-			var tex: Texture2D = BLOCK_TEX[col]
-			if state.lamp_lit(i):
-				tex = LAMP_ON_TEX if col == LevelState.POWER else NULL_ON_TEX
-			var coloured := col >= LevelState.RED and col <= LevelState.ORANGE
-			# Coloured blocks are dark (off) until a power block powers their blob.
-			var shade := OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE
-			draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
-			if col == LevelState.NULL_BLOCK:
-				_draw_null_marks(i, center, size)
+	if not _chunk_mode:
+		var vr := _view_cells(2)
+		for y in range(vr.position.y, vr.end.y):
+			for x in range(vr.position.x, vr.end.x):
+				_draw_piece(self, y * state.width + x)
 	_draw_links()
 	_draw_chain_glow()
 	_draw_puffs()
 	_draw_zooms()
+	if not _chunk_mode:
+		_draw_actors(self)
+		_draw_prism_over()
+
+
+## The characters and their pops: on the board, or over the chunks.
+func _draw_actors(ci: CanvasItem) -> void:
 	for f in _pop_fx:
-		_draw_pop(f[0], f[1])
+		_draw_pop(ci, f[0], f[1])
 	if state.has_player():
 		var hidden := nova >= 0.0 and nova < NOVA_RISE + NOVA_HIDE   # inside the light
 		for pk in state.players.size():
 			if not hidden:
-				_draw_player(_vis_pl.get(state.player_ids[pk], _cell_px(state.players[pk])),
+				_draw_player(ci, _vis_pl.get(state.player_ids[pk], _cell_px(state.players[pk])),
 					cell_scale.get(state.idx(state.players[pk]), 1.0))
-		_draw_prism_over()
+
+
+## Drawn above the board and its chunks: the characters (when the board is
+## in chunks) and the editor's hover box and selection.
+func _draw_overlay() -> void:
+	if state == null:
+		return
+	if _chunk_mode:
+		_draw_actors(_overlay)
 	if edit_mode:
-		_draw_selection()
-		_draw_hover()
+		_draw_selection(_overlay)
+		_draw_hover(_overlay)
+
+
+## One piece (block, hold, piston...) on cell i, drawn on `ci` (the board or one
+## of its chunks).
+func _draw_piece(ci: CanvasItem, i: int) -> void:
+	var id := state.id_map[i]
+	if id == LevelState.EMPTY:
+		return
+	var cs: float = cell_scale.get(i, 1.0)
+	if cs <= 0.001:
+		return
+	if cs != 1.0 and state.hold_map[i] != LevelState.PRISM:
+		var c0 := _vis[id] + Vector2(TILE, TILE) * 0.5
+		var sz0 := Vector2(TILE, TILE) * cs
+		var t0: Texture2D = PISTON_TEX[state.piston_map[i]] if state.piston_map[i] != LevelState.EMPTY \
+			else (HOLD_TEX[state.hold_map[i]] if state.hold_map[i] != LevelState.EMPTY else null)
+		if t0 != null:
+			ci.draw_texture_rect(t0, Rect2(c0 - sz0 * 0.5, sz0), false)
+			return
+	if state.piston_map[i] != LevelState.EMPTY:
+		ci.draw_texture(PISTON_TEX[state.piston_map[i]], _vis[id])
+	elif state.hold_map[i] == LevelState.PRISM:
+		_draw_prism(i, _vis[id])
+	elif state.hold_map[i] != LevelState.EMPTY:
+		var htex: Texture2D = HOLD_TEX[state.hold_map[i]]
+		ci.draw_texture(htex, _vis[id], Color.WHITE if state.hold_on(i) else OFF_SHADE)
+	else:
+		var s := (1.0 + 0.14 * sin(_pop[id] * PI)) * cs
+		var size := Vector2(TILE, TILE) * s
+		var center := _vis[id] + Vector2(TILE, TILE) * 0.5
+		var col := state.color_map[i]
+		if col >= LevelState.SENSOR or (col == LevelState.POWER and state.power_linked(i)):
+			_draw_special(ci, i, id, center, size)
+			return
+		if col == LevelState.KILL:
+			var frame := int(_time * KILL_FPS)
+			var live := state.kill_live(i)
+			ci.draw_texture_rect(kill_tex(frame), Rect2(center - size * 0.5, size), false,
+				kill_live_col if live else Color(kill_off_col, KILL_OFF_ALPHA))
+			return
+		var tex: Texture2D = BLOCK_TEX[col]
+		if state.lamp_lit(i):
+			tex = LAMP_ON_TEX if col == LevelState.POWER else NULL_ON_TEX
+		var coloured := col >= LevelState.RED and col <= LevelState.ORANGE
+		# Coloured blocks are dark (off) until a power block powers their blob.
+		var shade := OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE
+		ci.draw_texture_rect(tex, Rect2(center - size * 0.5, size), false, shade)
+		if col == LevelState.NULL_BLOCK:
+			_draw_null_marks(ci, i, center, size)
 
 
 ## Free roam has no edges, so the grid covers whatever is on screen, at any
@@ -660,7 +837,9 @@ func _draw_infinite_grid() -> void:
 ## Fills the gap between each held block and the next tile back towards every
 ## hold holding it, like grout between floor tiles.
 func _draw_links() -> void:
-	for i in state.lock_mask.size():
+	if state.lock_mask.count(0) == state.lock_mask.size():
+		return   # nothing held
+	for i in _view_list(2):
 		var mask := state.lock_mask[i]
 		if mask == 0 or state.color_map[i] == LevelState.EMPTY:
 			continue
@@ -714,15 +893,15 @@ func _draw_chain_glow() -> void:
 	draw_rect(r.grow(ART_PX * 2), Color(0.6, 1, 0.95, _win_glow * pulse * 0.35), false, ART_PX)
 
 
-func _draw_selection() -> void:
+func _draw_selection(ci: CanvasItem) -> void:
 	if selection_rect.size.x <= 0 or selection_rect.size.y <= 0:
 		return
 	var a := _cell_px(selection_rect.position)
 	var b := _cell_px(selection_rect.end - Vector2i.ONE) + Vector2(TILE, TILE)
 	var r := Rect2(a, b - a).grow(ART_PX)
 	var pulse := 0.65 + 0.35 * sin(_time * 5.0)
-	draw_rect(r, Color(0.45, 0.85, 1.0, 0.14), true)
-	draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
+	ci.draw_rect(r, Color(0.45, 0.85, 1.0, 0.14), true)
+	ci.draw_rect(r, Color(0.45, 0.85, 1.0, pulse), false, ART_PX)
 
 
 ## The Prism: a glass prism with a light sweep; lit, it fills with a drifting
@@ -903,15 +1082,15 @@ func _draw_nova(i: int, pos: Vector2) -> void:
 			_art_px(pos, p.x + 1, p.y + 1, col)
 
 
-func _draw_hover() -> void:
+func _draw_hover(ci: CanvasItem) -> void:
 	if not state.in_bounds(hover_cell) and not state.infinite:
 		return   # (free roam has no edges: the ghost goes anywhere)
 	var r := Rect2(_cell_px(hover_cell), Vector2(TILE, TILE))
 	if hover_tex and not hover_erase:
-		draw_texture_rect(hover_tex, r, false, Color(1, 1, 1, 0.55))
+		ci.draw_texture_rect(hover_tex, r, false, Color(1, 1, 1, 0.55))
 	var col := Color("e88fb4") if hover_erase else Color("f2e8d2")
 	col.a = 0.6 + 0.3 * sin(_time * 6.0)
-	draw_rect(r.grow(ART_PX), col, false, ART_PX)
+	ci.draw_rect(r.grow(ART_PX), col, false, ART_PX)
 
 
 const PUFF_TIME := 0.45
@@ -932,7 +1111,7 @@ func _draw_puffs() -> void:
 
 
 ## The player popping: a white burst of pixels where they stood.
-func _draw_pop(at: Vector2, age: float) -> void:
+func _draw_pop(ci: CanvasItem, at: Vector2, age: float) -> void:
 	var t := clampf(age / POP_TIME, 0.0, 1.0)
 	if t >= 1.0:
 		return
@@ -942,13 +1121,13 @@ func _draw_pop(at: Vector2, age: float) -> void:
 		var ang := k * TAU / 10.0
 		var dist := TILE * (0.1 + 0.55 * t)
 		var pos := centre + Vector2(cos(ang), sin(ang)) * dist
-		draw_rect(Rect2(pos - Vector2(sq, sq) * 0.5, Vector2(sq, sq)), Color(1, 1, 1, 1.0 - t))
+		ci.draw_rect(Rect2(pos - Vector2(sq, sq) * 0.5, Vector2(sq, sq)), Color(1, 1, 1, 1.0 - t))
 	if t < 0.25:
 		var r := TILE * 0.3 * (1.0 - t * 4.0)
-		draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.9))
+		ci.draw_rect(Rect2(centre - Vector2(r, r), Vector2(r, r) * 2.0), Color(1, 1, 1, 0.9))
 
 
-func _draw_player(vis: Vector2, cs := 1.0) -> void:
+func _draw_player(ci: CanvasItem, vis: Vector2, cs := 1.0) -> void:
 	if cs <= 0.001:
 		return
 	# Pixel perfect: the cat (assets/player_cat.png, 12 x 13) is drawn at 8
@@ -964,9 +1143,9 @@ func _draw_player(vis: Vector2, cs := 1.0) -> void:
 		var mid := pos + Vector2(TILE, TILE) * 0.5
 		var r := Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz)
 		r = Rect2(mid + (r.position - mid) * cs, r.size * cs)
-		draw_texture_rect(tex, r, false)
+		ci.draw_texture_rect(tex, r, false)
 		return
-	draw_texture_rect(tex, Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz), false)
+	ci.draw_texture_rect(tex, Rect2(pos + Vector2((TILE - sz.x) * 0.5, TILE - sz.y), sz), false)
 
 
 ## The player sprite, one frame: its black pixels (the eyes) moved one
@@ -1026,7 +1205,9 @@ static func cat_tex(look: Vector2i, blink: bool, twitch: bool) -> Texture2D:
 ## Belts' chevrons slide one step each time E runs them.
 func _draw_floor() -> void:
 	var frame := int((1.0 - _belt_anim) * 6.0) % 6 if _belt_anim > 0.0 else 0
-	for i in state.floor_map.size():
+	if state.floor_map.count(LevelState.EMPTY) == state.floor_map.size():
+		return   # no belts or toggle tiles
+	for i in _view_list(2):
 		var f := state.floor_map[i]
 		if f == LevelState.EMPTY:
 			continue
@@ -1051,24 +1232,24 @@ func _draw_floor() -> void:
 
 ## Observers (Blinker, Switch, Index), their power blocks, small, teleport
 ## and belt blocks.
-func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
+func _draw_special(ci: CanvasItem, i: int, id: int, center: Vector2, size: Vector2) -> void:
 	var col := state.color_map[i]
 	var rect := Rect2(center - size * 0.5, size)
 	if col == LevelState.POWER:
-		draw_texture_rect(POWER_LINKED_ON_TEX if state.power_working(i) else POWER_LINKED_TEX, rect, false)
+		ci.draw_texture_rect(POWER_LINKED_ON_TEX if state.power_working(i) else POWER_LINKED_TEX, rect, false)
 		return
 	if LevelState.is_belt_block(col):
 		# An off belt, standing up as a pushable block.
-		draw_set_transform(center, [0.0, PI, PI * 0.5, -PI * 0.5][col - LevelState.BELT_BLOCK], Vector2.ONE)
-		draw_texture_rect(BELT_OFF_TEX[0], Rect2(-size * 0.5, size), false)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		ci.draw_set_transform(center, [0.0, PI, PI * 0.5, -PI * 0.5][col - LevelState.BELT_BLOCK], Vector2.ONE)
+		ci.draw_texture_rect(BELT_OFF_TEX[0], Rect2(-size * 0.5, size), false)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	if LevelState.is_observer(col):
 		# The ring, plus an indicator on every side it watches: green while
 		# the power block that side drives is on, red while it's off. An AND
 		# gate's indicators (power on two opposite sides) are taller (6 grid
 		# pixels, not 4).
-		draw_texture_rect(piece_tex(col), rect, false)
+		ci.draw_texture_rect(piece_tex(col), rect, false)
 		var g := size.x / 12.0
 		var pair := state.sensor_pair(i)
 		for d in state.sensor_sides(i):
@@ -1092,11 +1273,11 @@ func _draw_special(i: int, id: int, center: Vector2, size: Vector2) -> void:
 							q = Vector2i(y, 11 - x)
 					var marks: Array = ON_MARK if on else OFF_MARK
 					var c: Color = marks[part[1]]
-					draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
+					ci.draw_rect(Rect2(rect.position + Vector2(q) * g, Vector2(g, g)), c)
 		return
 	var phase := float(id) * 1.7
 	var t := piece_tex(col)
-	draw_texture_rect(t, rect, false)
+	ci.draw_texture_rect(t, rect, false)
 
 
 ## An observer's indicator: a light line, 1 x 4 grid pixels (1 x 6 on an AND gate). Green while the
@@ -1115,7 +1296,7 @@ const NULL_MARK := {
 }
 
 
-func _draw_null_marks(i: int, center: Vector2, size: Vector2) -> void:
+func _draw_null_marks(ci: CanvasItem, i: int, center: Vector2, size: Vector2) -> void:
 	var g := size.x / 12.0
 	var top_left := center - size * 0.5
 	for d in 4:
@@ -1146,7 +1327,7 @@ func _draw_null_marks(i: int, center: Vector2, size: Vector2) -> void:
 						p = Vector2i(y, x)
 					3:
 						p = Vector2i(y, 11 - x)
-				draw_rect(Rect2(top_left + Vector2(p) * g, Vector2(g, g)), NULL_MARK[kind][part[1]])
+				ci.draw_rect(Rect2(top_left + Vector2(p) * g, Vector2(g, g)), NULL_MARK[kind][part[1]])
 
 
 ## The teleport block's trail, all in white, pixel-sized (8 px steps):
