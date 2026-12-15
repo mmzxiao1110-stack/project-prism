@@ -62,12 +62,21 @@ static func create(w := 16, h := 10, colors := 2) -> Dictionary:
 static func for_play(level: Dictionary) -> Dictionary:
 	if level.is_empty() or not bool(level.get("infinite", false)):
 		return level
+	if _has_life(level):
+		return level   # Life blocks (misc) grow past any edge: the board keeps growing in play
 	var r := content_rect(level)
 	if r.is_empty():
 		return level
 	var out := cropped(level, int(r[0]), int(r[1]), int(r[2]), int(r[3]))
 	out["infinite"] = false
 	return out
+
+
+static func _has_life(level: Dictionary) -> bool:
+	for row in level.get("blocks", []):
+		if row.has(LevelState.LIFE):
+			return true
+	return false
 
 
 ## Every character's start cell, [[x, y], ...]: from "players", or an older

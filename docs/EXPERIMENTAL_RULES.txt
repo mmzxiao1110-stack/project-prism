@@ -333,3 +333,23 @@ NOT YET
 - Community levels are stored on this computer for now (plus copy / paste
   sharing); the online server comes later.
 - Kill blocks overlapped by items and junctions (Z2): needs a decision first.
+
+
+========================================================================
+MISC BLOCKS (editor only, behind Board > Misc blocks; not part of the game)
+========================================================================
+[L1] The Life block (white): Conway's Game of Life, one generation per E,
+     at the same moment red and blue swap. It counts only Life blocks, all
+     8 neighbours (diagonals too). 2 or 3 neighbours: it stays. Any other
+     count: it disappears. An empty cell with exactly 3: a new one appears.
+[L2] Only a truly empty cell can get a new one: any block, junction, piston
+     (or head), floor tile or character there blocks the birth.
+[L3] Pushable by the player and pistons; sticks to nothing; burns like a
+     small block.
+[L4] A free-roam level with Life blocks keeps growing in play (it isn't cut
+     to a box round everything), so patterns can travel.
+
+FREE ROAM TIMER (editor, play mode, free-roam levels only)
+  Off, 1x, 2x, 4x, 8x (keys 0-4): presses E by itself 2, 4, 8 or 16 times a
+  second. The piston clock speeds up by the same amount. Sounds are left out
+  at 4x and 8x.
