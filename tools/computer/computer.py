@@ -73,3 +73,16 @@ def level(prog=DEMO, name="Computer"):
     g, sx, top = build(prog)
     x0, y0, x1, y1 = g.bounds()
     return g.level(name, player=(x0 - 1, y1 + 1))
+
+# Digits of pi: 3 1 4 1 5 9 2 6, then again. Each step adds the difference to
+# the next digit (mod 16). 8 instructions = 8 digits.
+PI = {
+    0: (13, 1, 3, 1),    # 6 -> 3 (start: 0 -> 3)
+    1: (14, 2, 0, 1),    # 3 -> 1
+    2: (3, 3, 0, 2),     # 1 -> 4
+    3: (13, 4, 0, 3),    # 4 -> 1
+    4: (4, 5, 0, 4),     # 1 -> 5
+    5: (4, 6, 0, 5),     # 5 -> 9
+    6: (9, 7, 0, 6),     # 9 -> 2
+    7: (4, 0, 0, 7),     # 2 -> 6
+}
