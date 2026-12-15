@@ -1,0 +1,94 @@
+"""The plan for maps 2-6: 15 levels each, every one built round its own mix
+of pieces (each listed piece must be in the level and needed).
+
+  python3 maps_plan.py <work dir> [map ...]     writes one gen.gd config per level
+
+Each map can use its own pieces and everything from the maps before it.
+"""
+import json
+import os
+import sys
+
+# piece weights in the random fill (""= empty). Walls (k, J) give structure.
+BASE = {"": 16, "k": 7, "J": 2}
+DREAM = {"r": 4, "b": 3, "P": 2, "1": 2, "2": 1, "w": 1, "K": 3}
+FOREST = {"}": 2, "{": 1, "!": 1, "~": 1, "f": 3, "o": 2}
+MONO = {">": 1, "<": 1, "v": 1, "^": 1}
+FAREWELL = {"O": 1, "S": 1, "I": 1, "N": 2}
+
+MAPS = {
+    "dream": {"order": 2, "pieces": [DREAM], "focus": [
+        ("Glow", ["r", "P", "1"]), ("Tide", ["b", "P", "2"]), ("Flip", ["r", "b", "P"]),
+        ("Wildcard", ["w", "P"]), ("Live Wire", ["K", "1"]), ("Blue Line", ["K", "2", "b"]),
+        ("Any Colour", ["K", "w"]), ("Breakthrough", ["K", "T"]), ("Red Zoom", ["T", "1", "r"]),
+        ("Sticky Glow", ["g", "r", "P"]), ("Blue Ooze", ["L", "b", "P"]), ("Grey Fuse", ["K", "g"]),
+        ("Wild Dash", ["K", "T", "w"]), ("Two Keys", ["1", "2", "K"]), ("Daydream", ["T", "g", "K", "P"]),
+    ]},
+    "forest": {"order": 3, "pieces": [DREAM, FOREST], "focus": [
+        ("Current", ["}", "P"]), ("Gate", ["f", "1"]), ("Pebble", ["o"]), ("Raft", ["o", "}", "P"]),
+        ("Thorn Gate", ["f", "K"]), ("Red River", ["{", "r"]), ("Wild Gate", ["f", "w"]),
+        ("Burn", ["o", "K"]), ("Rapids", ["~", "T"]), ("Moss", ["f", "g"]), ("Skipping Stone", ["o", "T"]),
+        ("Crosscurrent", ["}", "{", "P"]), ("Stepping Stone", ["f", "o"]), ("Wildfire", ["}", "K", "T"]),
+        ("Undergrowth", ["f", "}", "o", "P"]),
+    ]},
+    "mono": {"order": 4, "pieces": [DREAM, FOREST, MONO], "focus": [
+        ("Plunger", [">", "1"]), ("Lift", ["^", "2"]), ("Grip", [">", "r"]), ("Ram", ["v", "K"]),
+        ("Grey Arm", [">", "g"]), ("Shove Gate", ["<", "f"]), ("Launcher", [">", "T"]),
+        ("Chip", ["^", "o"]), ("Wild Press", ["v", "w"]), ("Two Arms", [">", "<"]),
+        ("Assembly", [">", "}"]), ("Slime Press", ["^", "L"]), ("Firing Line", [">", "K", "T"]),
+        ("Press Gate", ["v", "f", "o"]), ("Machine", [">", "^", "K", "g"]),
+    ]},
+    "farewell": {"order": 5, "pieces": [DREAM, FOREST, MONO, FAREWELL], "focus": [
+        ("Blink", ["O", "P"]), ("Hold", ["S", "P"]), ("Count", ["I", "P"]), ("Freeze", ["N", "r"]),
+        ("Flash", ["O", "T"]), ("Weight", ["S", "o"]), ("Toll", ["I", "K"]), ("Invert", ["N", "O"]),
+        ("Trigger", ["S", ">"]), ("Watcher", ["O", "}"]), ("Pause", ["N", "}"]), ("Latch", ["I", "f"]),
+        ("Tripwire", ["S", "K", "T"]), ("Afterglow", ["O", "N", "r"]), ("Farewell", ["I", "S", ">", "K"]),
+    ]},
+    "summit": {"order": 6, "pieces": [DREAM, FOREST, MONO, FAREWELL], "focus": [
+        ("Ascent", ["K", "T", ">"]), ("Cold Door", ["N", "f", "1"]), ("Spark", ["O", ">", "o"]),
+        ("Switchback", ["S", "}", "T"]), ("Ridge", ["I", "K", "g"]), ("Glacier", ["L", "g", ">"]),
+        ("Frost", ["N", "K", "w"]), ("Avalanche", ["T", "o", "}"]), ("Rockfall", ["f", ">", "K"]),
+        ("Beacon", ["O", "S", "P"]), ("Cairn", ["I", "T", "K"]), ("Pass", ["g", "<", "f", "1"]),
+        ("Thin Air", ["N", "S", "}", "P"]), ("Overhang", ["K", "T", "o", ">"]), ("Summit", ["O", "I", "N", "K"]),
+    ]},
+}
+
+# support pieces a focus needs to do anything at all
+SUPPORT = {
+    "K": {"1": 2, "r": 3, "P": 2}, "f": {"1": 2, "r": 3, "P": 2},
+    ">": {"1": 2, "r": 3, "P": 2}, "<": {"1": 2, "r": 3, "P": 2},
+    "v": {"1": 2, "r": 3, "P": 2}, "^": {"1": 2, "r": 3, "P": 2},
+    "}": {"P": 2}, "{": {"P": 2}, "!": {"P": 2}, "~": {"P": 2},
+    "O": {"P": 2, "r": 2, "1": 1}, "S": {"P": 2, "r": 2, "1": 1}, "I": {"P": 2, "r": 2, "1": 1},
+    "N": {"r": 3, "b": 2, "P": 2},
+}
+
+
+def configs(work, only=()):
+    out = []
+    for m, spec in MAPS.items():
+        if only and m not in only:
+            continue
+        os.makedirs(os.path.join(work, m), exist_ok=True)
+        for i, (name, req) in enumerate(spec["focus"]):
+            bag = dict(BASE)
+            # this map's own pieces (light), plus the focus pieces and their support
+            for p in spec["pieces"][-1:]:
+                for k, v in p.items():
+                    bag[k] = bag.get(k, 0) + max(1, v // 2)
+            for ch in req:
+                bag[ch] = 1   # rare in the fill: every copy has to be needed
+                for k, v in SUPPORT.get(ch, {}).items():
+                    bag[k] = bag.get(k, 0) + v
+            w, h = (6, 6) if len(req) < 3 else (7, 6)
+            cfg = {"w": w, "h": h, "secs": 600, "cap": 2500, "seed": 100 + i, "req": req, "bag": bag,
+                   "name": name, "out": os.path.join(work, m, "g%02d.json" % (i + 1)), "theme": m}
+            path = os.path.join(work, m, "g%02d.cfg.json" % (i + 1))
+            json.dump(cfg, open(path, "w"), indent=1)
+            out.append(path)
+    return out
+
+
+if __name__ == "__main__":
+    for p in configs(sys.argv[1], sys.argv[2:]):
+        print(p)
