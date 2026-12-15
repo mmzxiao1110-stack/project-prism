@@ -85,7 +85,8 @@ var _timer_btns: Array[Button] = []
 ## (10 a second at 1x), with or without the timer. With the timer on, both
 ## speed up together, so a faster round speed means more rounds between E
 ## presses (5 at 1x, 50 at 10x): slow machines like the computer keep up.
-const ROUND_SPEEDS := [1, 2, 5, 10, 20]
+const ROUND_SPEEDS := [1, 2, 5, 10, 20, 0]   # 0: Max
+const MAX_ROUND_MS := 10   # Max: rounds run until this much of each frame is used
 var round_speed := 1
 var _round_btns: Array[Button] = []
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
@@ -178,6 +179,9 @@ func _process(delta: float) -> void:
 					_held_t -= MOVE_REPEAT
 					_play_move(_held_dir)
 		var rs := _round_speed()
+		var maxed := rs == 0   # Max: as many rounds as fit in the frame
+		if maxed:
+			rs = 1000
 		var tick := PISTON_TICK / rs
 		var quiet := rs >= 4   # no sounds at 4x and up (and no measuring for them)
 		var start := Time.get_ticks_msec()
@@ -196,6 +200,14 @@ func _process(delta: float) -> void:
 					if Time.get_ticks_msec() - start > TIMER_BUDGET_MS:
 						_timer_clock = 0.0   # too slow to keep up: drop the rest
 		_piston_clock += delta
+		if maxed:
+			_piston_clock = 0.0
+			while Time.get_ticks_msec() - start < MAX_ROUND_MS:
+				if not play_state.step_round():
+					break   # settled: nothing more until something changes
+				changed = true
+				_last_piston_change = _game_time
+				_ticks_since += 1
 		while _piston_clock >= tick:
 			_piston_clock -= tick
 			if quiet:
@@ -1900,8 +1912,9 @@ func _build_timer_bar(root: Control) -> void:
 	_round_btns.clear()
 	for rsp in ROUND_SPEEDS:
 		var sp: int = rsp
-		var b := _button("%dx" % sp, func(): set_round_speed(sp),
-			"Runs %d rounds a second (pistons, Relays, Blinkers...)" % (10 * sp))
+		var b := _button("%dx" % sp if sp > 0 else "Max", func(): set_round_speed(sp),
+			("Runs %d rounds a second (pistons, Relays, Blinkers...)" % (10 * sp)) if sp > 0
+			else "Runs rounds as fast as this computer can")
 		b.toggle_mode = true
 		b.button_group = rgroup
 		b.button_pressed = sp == round_speed
@@ -1922,7 +1935,7 @@ func set_round_speed(sp: int) -> void:
 	_piston_clock = 0.0
 	for k in _round_btns.size():
 		_round_btns[k].set_pressed_no_signal(ROUND_SPEEDS[k] == sp)
-	_toast("Rounds %dx: %d a second" % [sp, 10 * sp])
+	_toast("Rounds %dx: %d a second" % [sp, 10 * sp] if sp > 0 else "Rounds Max: as fast as it goes")
 	if timer_bar:
 		timer_bar.reset_size()
 
