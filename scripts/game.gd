@@ -1044,7 +1044,7 @@ func _build_fx() -> void:
 	title_label.add_theme_font_override("font", font)
 	title_label.add_theme_font_size_override("font_size", 48)
 	title_label.add_theme_color_override("font_color", Color(0.93, 0.95, 1.0))
-	title_label.add_theme_color_override("font_shadow_color", Color(0.3, 0.45, 0.9, 0.6))
+	title_label.add_theme_color_override("font_shadow_color", TITLE_SHADOW)
 	title_label.add_theme_constant_override("shadow_offset_x", 0)
 	title_label.add_theme_constant_override("shadow_offset_y", 4)
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1214,6 +1214,9 @@ var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
+var _title_shadow_check: CheckButton
+var title_shadow := false    # setting: the blue shadow under the titles
+const TITLE_SHADOW := Color(0.3, 0.45, 0.9, 0.6)
 var dark_previews := true    # the levels around the one you're on, darker (always on)
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
@@ -1374,10 +1377,20 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
+	_title_shadow_check = _setting_row(tg, "Title shadow", "The blue shadow under the titles", func(on: bool):
+		title_shadow = on
+		_apply_title_shadow())
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
 	_click_switches(box)
+
+
+## The titles' shadow, on or off (Settings): every title is a copy of title_label.
+func _apply_title_shadow() -> void:
+	for l in [title_label, map_name_label, _pv_name]:
+		if l != null:
+			(l as Label).add_theme_color_override("font_shadow_color", TITLE_SHADOW if title_shadow else Color(0, 0, 0, 0))
 
 
 ## Every switch in the Settings clicks: higher switching on, lower switching off.
@@ -1480,6 +1493,9 @@ func _load_game_settings() -> void:
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
 	_refresh_grids()
+	title_shadow = bool(cfg.get_value("game", "title_shadow", false))
+	_title_shadow_check.set_pressed_no_signal(title_shadow)
+	_apply_title_shadow()
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1539,6 +1555,7 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
+	cfg.set_value("game", "title_shadow", title_shadow)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
