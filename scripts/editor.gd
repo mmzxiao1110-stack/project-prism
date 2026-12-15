@@ -93,6 +93,7 @@ var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
 var _panning := false
+var _play_view_custom := false  # free-roam play: true once panned or zoomed (F fits again)
 ## Rotating clockwise / anticlockwise maps each direction (LevelState.DIRS order:
 ## right, left, down, up) to the next one round.
 const ROT_CW := [2, 3, 1, 0]
@@ -336,8 +337,18 @@ func resize_board(w: int, h: int) -> void:
 
 ## Fits the whole board in view again (undoes panning and zooming).
 func fit_view() -> void:
-	_view_custom = false
+	if mode == Mode.PLAY:
+		_play_view_custom = false
+	else:
+		_view_custom = false
 	_layout()
+
+
+func _mark_view_custom() -> void:
+	if mode == Mode.PLAY:
+		_play_view_custom = true
+	else:
+		_view_custom = true
 
 
 func _on_roam_toggled(on: bool) -> void:
@@ -621,23 +632,25 @@ func delete_selection() -> void:
 # -------------------------------------------------------------- painting
 
 func _on_board_input(event: InputEvent) -> void:
-	# Pan and zoom only while editing (a played level stays put, like the real
-	# game): wheel zooms around the cursor, middle-drag pans, F fits again.
-	if mode != Mode.EDIT:
+	# Pan and zoom while editing and while playing a free-roam level (a normal
+	# played level stays put, like the real game): wheel zooms around the
+	# cursor, middle-drag pans, F fits again.
+	var can_view := mode == Mode.EDIT or bool(level.get("infinite", false))
+	if not can_view:
 		_panning = false
 		return
 	if event is InputEventMouseButton:
 		var wb := event as InputEventMouseButton
 		if wb.pressed and (wb.button_index == MOUSE_BUTTON_WHEEL_UP or wb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			board.zoom_at(wb.position + board_area.position, 1.12 if wb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)
-			_view_custom = true
+			_mark_view_custom()
 			return
 		if wb.button_index == MOUSE_BUTTON_MIDDLE:
 			_panning = wb.pressed
 			return
 	elif event is InputEventMouseMotion and _panning:
 		board.position += (event as InputEventMouseMotion).relative
-		_view_custom = true
+		_mark_view_custom()
 		return
 	if mode != Mode.EDIT:
 		return
@@ -1127,6 +1140,8 @@ func _set_mode(m: int) -> void:
 	Sfx.reset()
 	mode = m
 	var playing := mode == Mode.PLAY
+	_panning = false
+	_play_view_custom = false
 	edit_btn.set_pressed_no_signal(not playing)
 	play_btn.set_pressed_no_signal(playing)
 	left_panel.visible = not playing
@@ -1386,7 +1401,7 @@ func _handle_common_key(k: InputEventKey) -> bool:
 		KEY_G:
 			grid_toggle.button_pressed = not grid_toggle.button_pressed
 		KEY_F:
-			if mode == Mode.EDIT:
+			if mode == Mode.EDIT or bool(level.get("infinite", false)):
 				fit_view()
 		_:
 			return false
@@ -1539,7 +1554,8 @@ func _layout() -> void:
 	board_area.position = area.position
 	board_area.size = area.size
 	if mode == Mode.PLAY:
-		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
+		if not _play_view_custom:
+			board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
 	elif not _view_custom:
 		board.fit(area.grow(-8))
 

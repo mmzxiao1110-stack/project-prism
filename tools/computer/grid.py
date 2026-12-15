@@ -6,7 +6,7 @@ every power block touches, and writes a free-roam level (JSON).
 """
 import json
 
-RED, BLUE, POWER, NULL, INDEX, RELAY, SENSOR, GREY = 1, 2, 7, 9, 18, 51, 11, 0
+RED, BLUE, POWER, NULL, INDEX, RELAY, SENSOR, GREY, LAMP = 1, 2, 7, 9, 18, 51, 11, 0, 52
 DIRS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
 OBSERVERS = {INDEX, RELAY, SENSOR}
 
@@ -191,7 +191,7 @@ class Grid:
     def ascii(self):
         col, _ = self.colours()
         x0, y0, x1, y1 = self.bounds()
-        ch = {POWER: "P", NULL: "N", INDEX: "I", RELAY: "Z", SENSOR: "O", GREY: "g"}
+        ch = {POWER: "P", NULL: "N", INDEX: "I", RELAY: "Z", SENSOR: "O", GREY: "g", LAMP: "#"}
         out = []
         for y in range(y0, y1 + 1):
             row = ""
