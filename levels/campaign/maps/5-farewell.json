@@ -146,7 +146,7 @@
 		{
 			"file": "res://levels/campaign/farewell/w15.json",
 			"id": "w15",
-			"kind": "side",
+			"kind": "main",
 			"slot": [
 				3,
 				0
@@ -232,8 +232,8 @@
 			"style": "dotted"
 		},
 		{
-			"a": "w14",
-			"b": "w15",
+			"a": "w15",
+			"b": "w14",
 			"style": "dotted"
 		}
 	],
