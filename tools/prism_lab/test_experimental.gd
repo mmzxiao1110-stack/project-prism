@@ -7,7 +7,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
-	var B := {"Z": LevelState.SENSE, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
+	var B := {"G": LevelState.TOGGLE, "Z": LevelState.SENSE, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
 		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
@@ -537,6 +537,25 @@ func _init():
 	s = mk([".W.....", "..W....", "WWW....", ".......", ".......", "......."], [], Vector2i(6, 5))
 	for t in 4: s.interact()
 	check("life: a glider moves one cell down-right in 4 generations", at(s, 2, 1) == LevelState.LIFE and at(s, 3, 2) == LevelState.LIFE and at(s, 1, 3) == LevelState.LIFE and at(s, 2, 3) == LevelState.LIFE and at(s, 3, 3) == LevelState.LIFE and at(s, 1, 0) == -1, s)
+	# ---- Switch: a colour change on a watched side flips it (and it stays flipped)
+	s = mk(["P", "S", "r", "."], [], Vector2i(0, 3))
+	var swp := s.idx(Vector2i(0, 0))
+	var on0 := s.power_working(swp)
+	s.interact()
+	var on1 := s.power_working(swp)
+	s.interact()
+	check("switch: held on by an occupant, each colour change flips it (on, off, on)", on0 and not on1 and s.power_working(swp), s)
+	s = mk(["P.", "S.", "rN", ".."], [], Vector2i(0, 3))
+	s.interact()
+	check("switch: a frozen block (null) doesn't change colour: no flip", s.power_working(s.idx(Vector2i(0, 0))), s)
+	# ---- an E counter with no pistons: Index bits, carried by NOT Sensor -> wire -> junction -> toggle
+	s = mk([".....N.N...", "..P.PZrrP..", "..I.r...I..", "..GhrN..r..", "..........."], [], Vector2i(10, 4), false)
+	var cnt := ""
+	for e in 5:
+		cnt += str(int(s.power_working(s.idx(Vector2i(8, 1)))) + 2 * int(s.power_working(s.idx(Vector2i(2, 1))))) + " "
+		s.interact()
+		for t in 5: s.step_round()
+	check("counter: two Index bits count E presses 0 1 2 3 0 (a toggle turning on is an edge)", cnt == "0 1 2 3 0 ", s)
 	# ---- misc: the Sensor (reads powered wires)
 	var pw := func(st: LevelState, x: int, y: int) -> bool: return st.block_powered(st.idx(Vector2i(x, y)))
 	s = mk(["PrrrZPrrr"], [], Vector2i(0, 0))

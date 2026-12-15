@@ -107,6 +107,13 @@ W1  Laid out like the Blinker (S1, S2, S2b, S2c). While anything (a block,
 W2  Inverted by a null (S2c): the power block is on while the side is
     empty and off while it's occupied.
 W3  Physical rules as the Blinker (S8). Indicators as in S1.
+W4  A colour change on a watched side (a red / blue block there flipping on
+    E) flips the power block opposite that side, and it stays flipped, on
+    top of what occupancy holds. A Switch watching a red block is on, then
+    off after E, on after the next E... (AND layout: both sides must change.)
+W5  Index and Switch see what the end of a piston round changes (a toggle
+    or kill chain switching on or off) as an edge right away, the same
+    round.
 
 
 INDEX  - the observer sign in lavender (block 18)

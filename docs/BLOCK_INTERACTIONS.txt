@@ -213,7 +213,8 @@ OBSERVERS SEE  (what counts as a change / an occupant on a watched side)
 
 13 SWITCH
    Like the Blinker, but holds its output on while a watched side is
-   occupied [W1-W3]. Two power blocks: side by side, two channels (each
+   occupied [W1-W3]. A colour change on a watched side flips it, and it
+   stays flipped [W4]. Two power blocks: side by side, two channels (each
    follows its own opposite side); opposite, AND = both sides occupied.
 
 14 INDEX

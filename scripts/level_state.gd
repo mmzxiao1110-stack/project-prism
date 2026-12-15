@@ -164,6 +164,7 @@ var _inverted := PackedByteArray()    # an observer's power blocks that are inve
 var _held := PackedByteArray()        # power blocks a Switch or an Index holds on right now
 ## Index bits that are 1: Vector2i(index id, power block id) -> true.
 var _index_bits := {}
+var _switch_bits := {}   # Vector2i(Switch id, power id) -> flipped by a colour change (held)
 var _sense := {}   # Sensor id -> the watched sides (bitmask) it saw powered last round
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
@@ -963,6 +964,10 @@ func _update_sensors() -> void:
 		if c == SWITCH:
 			for p in _sensor_triggered(i, occupied_sides(i)):
 				_held[p] ^= 1
+			if not _switch_bits.is_empty():
+				for p in sensor_powers(i):
+					if _switch_bits.has(Vector2i(id_map[i], id_map[p])):
+						_held[p] ^= 1
 		elif c == INDEX:
 			for p in sensor_powers(i):
 				if _index_bits.has(Vector2i(id_map[i], id_map[p])):
@@ -1158,11 +1163,11 @@ static func _sig_occupied(sig: Array) -> bool:
 func _begin_step() -> void:
 	_watch.clear()
 	_passed.clear()
-	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX):
-		return   # no Blinker or Index: nothing needs watching
+	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX) and not color_map.has(SWITCH):
+		return   # no Blinker, Switch or Index: nothing needs watching
 	for i in color_map.size():
 		var oc := color_map[i]
-		if (is_sensor(oc) or oc == INDEX) and _sensor_sides[i] != 0:
+		if (is_sensor(oc) or oc == INDEX or oc == SWITCH) and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
 				sigs[d] = _sig(cell(i) + DIRS[d])
@@ -1256,6 +1261,38 @@ func _index_edges() -> bool:
 	return flipped
 
 
+## Switches: a block on a watched side that changed colour since
+## _begin_step (red <-> blue on E) flips the Switch's power block(s) that side
+## drives, and it stays flipped (on top of what occupancy holds). Two opposite
+## power blocks (AND): both watched sides must change. Returns true if any flipped.
+func _switch_flips() -> bool:
+	if _watch.is_empty():
+		return false
+	var flipped := false
+	for i in color_map.size():
+		if color_map[i] != SWITCH or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+			continue
+		var w: Array = _watch[id_map[i]]
+		if _sensor_sides[i] != w[1] or cell(i) != w[0]:
+			continue
+		var hits: Array[int] = []
+		for d in sensor_sides(i):
+			if _recoloured(w[2][d], _sig(cell(i) + DIRS[d])):
+				hits.append(d)
+		if hits.is_empty():
+			continue
+		for p in _sensor_triggered(i, hits):
+			if id_map[p] == EMPTY:
+				continue
+			var key := Vector2i(id_map[i], id_map[p])
+			if _switch_bits.has(key):
+				_switch_bits.erase(key)
+			else:
+				_switch_bits[key] = true
+			flipped = true
+	return flipped
+
+
 ## The power blocks of observer i that a change on `hits` (sides) drives. A
 ## power block's axis is it and the side opposite it: a change there drives
 ## it, and only it. Two power blocks opposite each other make an AND gate
@@ -1315,10 +1352,11 @@ func sensor_opposite_power(i: int, d: int) -> int:
 func _end_step() -> void:
 	var pulses := _sensor_pulses()
 	var flipped := _index_edges()
+	flipped = _switch_flips() or flipped
 	if pulses.is_empty() and not flipped:
 		return
 	_pulsing.merge(pulses)
-	update_locks()
+	_update_with_late_edges()
 
 
 ## Powered conveyor belts carry the items and the player on them one cell in
@@ -1976,11 +2014,28 @@ func _round() -> bool:
 	_pulsing.clear()
 	_pulsing.merge(_sensor_pulses())
 	var flipped := _index_edges()
+	flipped = _switch_flips() or flipped
 	var sensed := _sense_step()
 	if changed or had_pulse or flipped or sensed or not _pulsing.is_empty():
-		update_locks()
+		_update_with_late_edges()
 		return true
 	return false
+
+
+## update_locks, plus what it changes (a toggle or kill chain switching on or
+## off) counts as an edge for Index blocks and Switches right away: they take
+## another look after it. (Without this they'd miss it: the next round starts
+## from the new state.)
+func _update_with_late_edges() -> void:
+	var watch_late := color_map.has(INDEX) or color_map.has(SWITCH)
+	if watch_late:
+		_begin_step()
+	update_locks()
+	if watch_late:
+		var late := _index_edges()
+		late = _switch_flips() or late
+		if late:
+			update_locks()
 
 
 ## Sensors look at their watched sides: which ones have a powered wire on
@@ -2571,6 +2626,7 @@ func snapshot() -> Dictionary:
 		"pulsing": _pulsing.duplicate(),
 		"index_bits": _index_bits.duplicate(),
 		"sense": _sense.duplicate(),
+		"switch_bits": _switch_bits.duplicate(),
 		"contact": _belt_contact.duplicate(),
 	}
 
@@ -2599,6 +2655,7 @@ func restore(snap: Dictionary) -> void:
 	_pulsing = snap.get("pulsing", {}).duplicate()
 	_index_bits = snap.get("index_bits", {}).duplicate()
 	_sense = snap.get("sense", {}).duplicate()
+	_switch_bits = snap.get("switch_bits", {}).duplicate()
 	_belt_contact = snap.get("contact", {}).duplicate()
 	zoom_trails.clear()
 	burned_cells.clear()
