@@ -90,12 +90,18 @@ def add_display(g, sx, top):
         if i < 3:
             g.path("L0s%d" % (i + 1), (X + 9, top + 9), (X + 2, top + 9))
     # bits down to the decoder's literals at x = 4k
-    DX, DY = sx, top + 20
+    # The display decoder sits to the right of the CPU, level with its ROM:
+    # each bit runs down, right, up the CPU's right side, and into literal k.
+    C0 = g.bounds()[2] + 3                  # first free column right of the CPU
+    DX, DY = C0 + 7, 0
     for k in range(4):
-        x0, jy = sx + 10 * k + 1, top + 12 + 2 * k
+        x0, jy = sx + 10 * k + 1, top + 12 + 2 * (3 - k)
+        cx, ty, tx = C0 + 2 * (3 - k), DY - 2 - 2 * k, DX + 4 * k + 1
         g.path("B%d" % k, (x0, top + 11), (x0, jy))
-        g.path("B%d" % k, (x0, jy), (4 * k, jy))
-        g.path("B%d" % k, (4 * k, jy), (4 * k, DY - 1))
+        g.path("B%d" % k, (x0, jy), (cx, jy))
+        g.path("B%d" % k, (cx, jy), (cx, ty))
+        g.path("B%d" % k, (cx, ty), (tx, ty))
+        g.path("B%d" % k, (tx, ty), (tx, DY - 1))
     rows = [[(v >> k) & 1 for k in range(4)] for v in range(16)]
     rom = [[int(v >= 10)] + [int(s in SEGS[v % 10]) for s in DCOLS[1:]] for v in range(16)]
     dec, OX = decoder_rom(rows, rom, 4, ["S" + c for c in DCOLS])
