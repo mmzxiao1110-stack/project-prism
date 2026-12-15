@@ -115,6 +115,11 @@ W1  Laid out like the Blinker (S1, S2, S2b, S2c). While anything (a block,
 W2  Inverted by a null (S2c): the power block is on while the side is
     empty and off while it's occupied.
 W3  Physical rules as the Blinker (S8). Indicators as in S1.
+W4  A Switch reacts to changes: every change on a watched side flips it.
+    Something arriving or leaving is a change (W1), and so is an ON red /
+    blue block there changing colour on E (an OFF one is unseen: O1).
+    E.g. an ON red block in front holds it on; E (blue) flips it off; E
+    again (red) flips it back on. Undo and restart bring the flips back.
 
 
 INDEX  - the observer sign in lavender (block 18)

@@ -164,6 +164,7 @@ var _inverted := PackedByteArray()    # an observer's power blocks that are inve
 var _held := PackedByteArray()        # power blocks a Switch or an Index holds on right now
 ## Index bits that are 1: Vector2i(index id, power block id) -> true.
 var _index_bits := {}
+var _switch_flips := {}   # Vector2i(Switch id, side) -> true: an odd number of colour changes seen there
 var _relay := {}   # Relay id -> the watched sides (bitmask) it saw powered last round
 var _sensor_sides := PackedInt32Array() # per sensor cell: bitmask (1 << d) of the sides it watches
 var _belt_on := PackedByteArray()     # conveyor cells whose chain is powered
@@ -961,7 +962,7 @@ func _update_sensors() -> void:
 		if c < SENSOR:
 			continue
 		if c == SWITCH:
-			for p in _sensor_triggered(i, occupied_sides(i)):
+			for p in _sensor_triggered(i, switch_sides(i)):
 				_held[p] ^= 1
 		elif c == INDEX:
 			for p in sensor_powers(i):
@@ -999,6 +1000,43 @@ func occupied_sides(i: int) -> Array[int]:
 		if cell_occupied(cell(i) + DIRS[d]):
 			out.append(d)
 	return out
+
+
+## The watched sides of Switch i that are "on": occupied, flipped once more
+## for every colour change an ON red / blue block made there (W4). So every
+## change on a side (arriving, leaving, changing colour) flips the Switch.
+func switch_sides(i: int) -> Array[int]:
+	var out: Array[int] = []
+	for d in sensor_sides(i):
+		var on := cell_occupied(cell(i) + DIRS[d])
+		if _switch_flips.has(Vector2i(id_map[i], d)):
+			on = not on
+		if on:
+			out.append(d)
+	return out
+
+
+## Switches: an ON red / blue block on a watched side changing colour since
+## _begin_step flips that side (W4). Returns true if any side flipped.
+func _switch_edges() -> bool:
+	var flipped := false
+	if _watch.is_empty():
+		return false
+	for i in color_map.size():
+		if color_map[i] != SWITCH or not _watch.has(id_map[i]) or _sensor_sides[i] == 0:
+			continue
+		var w: Array = _watch[id_map[i]]
+		if _sensor_sides[i] != w[1] or cell(i) != w[0]:
+			continue
+		for d in sensor_sides(i):
+			if _recoloured(w[2][d], _sig(cell(i) + DIRS[d])):
+				var key := Vector2i(id_map[i], d)
+				if _switch_flips.has(key):
+					_switch_flips.erase(key)
+				else:
+					_switch_flips[key] = true
+				flipped = true
+	return flipped
 
 
 ## The Index bit for the power block on cell p, as set by the Index on cell
@@ -1175,11 +1213,11 @@ static func _sig_occupied(sig: Array) -> bool:
 func _begin_step() -> void:
 	_watch.clear()
 	_passed.clear()
-	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX):
-		return   # no Blinker or Index: nothing needs watching
+	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX) and not color_map.has(SWITCH):
+		return   # no Blinker, Index or Switch: nothing needs watching
 	for i in color_map.size():
 		var oc := color_map[i]
-		if (is_sensor(oc) or oc == INDEX) and _sensor_sides[i] != 0:
+		if (is_sensor(oc) or oc == INDEX or oc == SWITCH) and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
 				sigs[d] = _sig(cell(i) + DIRS[d])
@@ -1332,6 +1370,7 @@ func sensor_opposite_power(i: int, d: int) -> int:
 func _end_step() -> void:
 	var pulses := _sensor_pulses()
 	var flipped := _index_edges()
+	flipped = _switch_edges() or flipped
 	if pulses.is_empty() and not flipped:
 		return
 	_pulsing.merge(pulses)
@@ -2002,6 +2041,7 @@ func _round() -> bool:
 	_pulsing.clear()
 	_pulsing.merge(_sensor_pulses())
 	var flipped := _index_edges()
+	flipped = _switch_edges() or flipped
 	var sensed := _relay_step()
 	if changed or had_pulse or flipped or sensed or not _pulsing.is_empty():
 		update_locks()
@@ -2596,6 +2636,7 @@ func snapshot() -> Dictionary:
 		"floor_id": floor_id.duplicate(),
 		"pulsing": _pulsing.duplicate(),
 		"index_bits": _index_bits.duplicate(),
+		"switch_flips": _switch_flips.duplicate(),
 		"sense": _relay.duplicate(),
 		"contact": _belt_contact.duplicate(),
 	}
@@ -2624,6 +2665,7 @@ func restore(snap: Dictionary) -> void:
 	floor_id = snap.get("floor_id", _filled(color_map.size())).duplicate()
 	_pulsing = snap.get("pulsing", {}).duplicate()
 	_index_bits = snap.get("index_bits", {}).duplicate()
+	_switch_flips = snap.get("switch_flips", {}).duplicate()
 	_relay = snap.get("sense", {}).duplicate()
 	_belt_contact = snap.get("contact", {}).duplicate()
 	zoom_trails.clear()
