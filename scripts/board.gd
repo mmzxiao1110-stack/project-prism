@@ -645,7 +645,18 @@ func _draw_prism(i: int, pos: Vector2) -> void:
 	var lit := state.prism_lit(i)
 	var frame := int(_time * PRISM_FPS) % 12
 	var sheet: Texture2D = PRISM_LIT if lit else PRISM_DARK
-	draw_texture_rect_region(sheet, Rect2(pos, Vector2(TILE, TILE)), Rect2(frame * TILE, 0, TILE, TILE))
+	draw_texture_rect_region(sheet, _prism_rect(i, pos), Rect2(frame * TILE, 0, TILE, TILE))
+
+
+## The prism's tile; on a belt it's drawn smaller, so the belt shows round it
+## (like the small block riding one).
+const PRISM_ON_BELT := 0.72
+func _prism_rect(i: int, pos: Vector2) -> Rect2:
+	var f := state.floor_map[i] if i >= 0 and i < state.floor_map.size() else LevelState.EMPTY
+	if f >= 0 and f <= 3:
+		var sz := Vector2(TILE, TILE) * PRISM_ON_BELT
+		return Rect2(pos + (Vector2(TILE, TILE) - sz) * 0.5, sz)
+	return Rect2(pos, Vector2(TILE, TILE))
 
 
 ## A prism you've already collected (the level is solved): just its outline,
@@ -694,7 +705,7 @@ func _draw_prism_over() -> void:
 		var near := 1.0 - d
 		_draw_prism(i, pos)
 		# No glow: just a white flash on the prism itself as you step onto it.
-		draw_rect(Rect2(pos, Vector2(TILE, TILE)), Color(1, 1, 1, 0.55 * near * near))
+		draw_rect(_prism_rect(i, pos), Color(1, 1, 1, 0.55 * near * near))
 		return
 
 
