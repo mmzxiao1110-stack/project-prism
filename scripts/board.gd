@@ -26,13 +26,13 @@ const BLOCK_TEX := {
 	LevelState.SLIME: preload("res://assets/blocks/block_slime.png"),
 }
 const LAMP_ON_TEX := preload("res://assets/blocks/lamp_on.png")  # the power block, lit
-## Kill block: white diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
+## Kill block: light grey diagonal stripes, 2 on 2 off, on a 12 x 12 grid (each
 ## pixel 2 x 2 art pixels), sliding right. Drawn faint while it's off.
 const KILL_FPS := 6.0
 const KILL_OFF_ALPHA := 0.3
 ## The kill block's stripe colours: live, and off (drawn at KILL_OFF_ALPHA).
-static var kill_live_col := Color.WHITE
-static var kill_off_col := Color.WHITE
+static var kill_live_col := Color8(200, 200, 206)   # light grey
+static var kill_off_col := Color8(200, 200, 206)
 static var _kill_frames: Array[Texture2D] = []
 
 

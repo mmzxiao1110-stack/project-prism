@@ -695,14 +695,25 @@ func _zoom(at: int, d: int) -> void:
 			break
 		var ni := idx(nxt)
 		if color_map[ni] == KILL:
-			# Dashing into a kill block (on or off) breaks both: a kill block
-			# never stops a teleport block.
-			if c != start:
-				zoom_trails.append([start, c])
-			_burn(ni)
-			_burn(idx(c))
-			_update_kill()
-			return
+			if kill_live(ni):
+				# Dashing into a live kill block breaks both.
+				if c != start:
+					zoom_trails.append([start, c])
+				_burn(ni)
+				_burn(idx(c))
+				_update_kill()
+				return
+			# An off kill block is stepped over: the zoom goes on past it (and
+			# past a row of them), or stops in front if the cell beyond is taken.
+			var over := nxt
+			while in_bounds(over) and color_map[idx(over)] == KILL and not kill_live(idx(over)):
+				over += DIRS[d]
+			if not in_bounds(over) or char_at(over) != -1 or occupied(idx(over)) or is_z_floor(idx(over)):
+				break
+			_move_piece(idx(c), idx(over))
+			_passed[idx(over)] = true
+			c = over
+			continue
 		if occupied(ni) or is_z_floor(ni):
 			break
 		_move_piece(idx(c), ni)
