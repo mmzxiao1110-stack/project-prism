@@ -1252,16 +1252,28 @@ func _run_belts() -> void:
 				anim_stage["p%d" % player_ids[ck]] = _stage
 			else:
 				if occupied(t):
-					if hold_map[i] != EMPTY and color_map[t] == KILL:
-						# A junction on a belt pushes a kill block (and the row
-						# ahead of it, like you would) and follows.
-						var group := _push_group(t, d, false)
-						if not group.is_empty():
-							_move_group(group, d)
-							if not occupied(t):
+					if hold_map[i] != EMPTY and hold_map[i] != PRISM:
+						# A junction on a belt pushes what's in its way (the
+						# row ahead, like you would) and follows; a teleport
+						# block it pushes zooms off. A row that can't move
+						# (pinned: bedrock, a wall, the edge) stops it.
+						if color_map[t] == TELEPORT:
+							var beyond := cell(t) + DIRS[d]
+							if in_bounds(beyond) and not occupied(idx(beyond)) and not is_z_floor(idx(beyond)) and char_at(beyond) == -1:
+								var b := idx(beyond)
+								_move_piece(t, b)
+								_zoom(b, d)
 								_move_piece(i, t)
 								moved[i] = true
 								progress = true
+						elif not belt_running(t):
+							var group := _push_group(t, d, false)
+							if not group.is_empty():
+								_move_group(group, d)
+								if not occupied(t):
+									_move_piece(i, t)
+									moved[i] = true
+									progress = true
 						continue
 					if color_map[i] == SMALL and color_map[t] != KILL and color_map[t] != TELEPORT and not belt_running(t):
 						# A small block on a belt pushes the row ahead of it, as

@@ -928,7 +928,8 @@ Kill + Kill
   it touches an on junction. Kill blocks never burn each other.
 Kill + Conveyor belt
   Kill blocks can't go onto running belts. A junction carried by a belt
-  pushes kill blocks (and the row ahead) and follows [B14]. A belt-carried
+  pushes kill blocks (and anything else in its way, the row ahead) and
+  follows [B14]. A belt-carried
   small block and a live kill block destroy each other.
 Kill + Toggle block
   Powered the same way: one junction can arm a kill chain and raise a toggle
@@ -962,7 +963,9 @@ Belt + Piston
   push off belts like any block (no sticking), and can push junctions onto
   running belts.
 Belt + Black junction
-  Junctions ride running belts.
+  Junctions ride running belts. A carried junction pushes what's in its
+  way (the row ahead, as you would) and follows; a pinned row stops it
+  [B14].
 Belt + Red junction
   Rides belts, holding as it goes.
 Belt + Blue junction
