@@ -92,14 +92,14 @@ func _ready() -> void:
 		# Back from making a map's level in the editor: that map, in edit mode.
 		var back: Dictionary = Campaign.edit_return
 		Campaign.edit_return = {}
-		map_editing = true
+		map_editing = not bool(back.get("play", false))   # (Tab: back to playing, not to the map editor)
 		title_screen.visible = false
 		map_index = clampi(int(back.get("map", 0)), 0, maps.size() - 1)
 		var bm: Dictionary = maps[map_index]
 		var bi := Campaign.node_index(bm, str(back.get("node", "")))
 		if bi >= 0:
 			map_spots[bm["id"]] = bm["nodes"][bi]["slot"]
-		previewing = bool(back.get("preview", false))
+		previewing = bool(back.get("preview", false)) or bool(back.get("play", false))
 		_show_map(map_index)
 		return
 	_show_title()
@@ -910,6 +910,8 @@ static func dir_held(d: Vector2i) -> bool:
 
 
 func _level_key(k: InputEventKey) -> void:
+	if k.keycode == KEY_TAB and not k.echo and _tab_edit():
+		return
 	if won:
 		return
 	var d := _dir_of(k)
@@ -1044,9 +1046,7 @@ func _build_fx() -> void:
 	title_label.add_theme_font_override("font", font)
 	title_label.add_theme_font_size_override("font_size", 48)
 	title_label.add_theme_color_override("font_color", Color(0.93, 0.95, 1.0))
-	title_label.add_theme_color_override("font_shadow_color", TITLE_SHADOW)
-	title_label.add_theme_constant_override("shadow_offset_x", 0)
-	title_label.add_theme_constant_override("shadow_offset_y", 4)
+	title_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))   # titles have no shadow
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	title_label.offset_top = 48
@@ -1214,9 +1214,6 @@ var _no_blur_check: CheckButton
 var no_blur := false   # setting: no edge blur on the map
 var _no_grid_check: CheckButton
 var no_grid := false   # setting: no grid under the levels (and their map previews)
-var _title_shadow_check: CheckButton
-var title_shadow := false    # setting: the blue shadow under the titles
-const TITLE_SHADOW := Color(0.3, 0.45, 0.9, 0.6)
 var dark_previews := true    # the levels around the one you're on, darker (always on)
 const DARK_PV := 0.45        # how bright the darkened previews are
 var _overview_check: CheckButton
@@ -1377,20 +1374,10 @@ func _build_settings() -> void:
 		_ov_settle(OV_TIME)
 		_save_game_settings())
 	orow.add_child(_overview_check)
-	_title_shadow_check = _setting_row(tg, "Title shadow", "The blue shadow under the titles", func(on: bool):
-		title_shadow = on
-		_apply_title_shadow())
 	var back := _menu_button("Back", _close_settings, Vector2(200, 52), 18)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(back)
 	_click_switches(box)
-
-
-## The titles' shadow, on or off (Settings): every title is a copy of title_label.
-func _apply_title_shadow() -> void:
-	for l in [title_label, map_name_label, _pv_name]:
-		if l != null:
-			(l as Label).add_theme_color_override("font_shadow_color", TITLE_SHADOW if title_shadow else Color(0, 0, 0, 0))
 
 
 ## Every switch in the Settings clicks: higher switching on, lower switching off.
@@ -1493,9 +1480,6 @@ func _load_game_settings() -> void:
 	no_grid = bool(cfg.get_value("game", "no_grid", false))
 	_no_grid_check.set_pressed_no_signal(no_grid)
 	_refresh_grids()
-	title_shadow = bool(cfg.get_value("game", "title_shadow", false))
-	_title_shadow_check.set_pressed_no_signal(title_shadow)
-	_apply_title_shadow()
 	overview = bool(cfg.get_value("game", "overview", false))
 	_overview_check.set_pressed_no_signal(overview)
 	_refresh_grids()
@@ -1555,7 +1539,6 @@ func _save_game_settings() -> void:
 	cfg.set_value("game", "no_blur", no_blur)
 	cfg.set_value("game", "no_grid", no_grid)
 	cfg.set_value("game", "overview", overview)
-	cfg.set_value("game", "title_shadow", title_shadow)
 	cfg.set_value("game", "map_bg", map_bg)
 	cfg.save(SETTINGS)
 
@@ -1666,6 +1649,7 @@ var _map_tool := "main"
 var _map_tool_buttons := {}
 var _slot_menu: PanelContainer
 var _slot_target := -1        # node the slot menu is for
+var _if_button: Button        # in the slot menu, for hard levels: set up its IF
 var _pick_panel: Control
 var _pick_list: VBoxContainer
 var _map_count: Label
@@ -1673,16 +1657,6 @@ var _map_theme_button: Button
 var _undo: Array[String] = []     # map editing: earlier versions of this map (JSON)
 var _redo: Array[String] = []
 var _move_node := -1              # Move tool: the level being dragged
-const NO_CELL := -99999
-var _panel_from := Vector2i(NO_CELL, NO_CELL)   # Panel tool: where the drag started
-
-
-## The panel between two grid squares (both included), kept to where panels may go.
-func _panel_rect(a: Vector2i, b: Vector2i) -> Rect2i:
-	var r := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
-	return r.intersection(Overworld.PANEL_AREA)
-
-
 func _build_map_editor() -> void:
 	_map_bar = PanelContainer.new()
 	_map_bar.theme = UITheme.build()
@@ -1705,8 +1679,9 @@ func _build_map_editor() -> void:
 	_map_title.text_submitted.connect(func(_t): get_viewport().gui_release_focus())
 	row.add_child(_map_title)
 	var group := ButtonGroup.new()
-	for t in [["main", "Main"], ["side", "Side"], ["hard", "Hard"], ["start", "Start"], ["end", "End"],
-			["solid", "Solid road"], ["dotted", "Dotted road"], ["move", "Move"], ["panel", "Panel"], ["erase", "Erase"]]:
+	# (a side level is just one that branches off the main road: no tool of its own)
+	for t in [["main", "Level"], ["hard", "Hard"], ["start", "Start"], ["end", "End"],
+			["solid", "Solid road"], ["dotted", "Dotted road"], ["move", "Move"], ["erase", "Erase"]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -1773,6 +1748,14 @@ func _build_map_editor() -> void:
 	sb.tooltip_text = "Pick one of your saved levels"
 	sb.pressed.connect(_slot_select)
 	col.add_child(sb)
+	_if_button = Button.new()
+	_if_button.text = "If..."
+	_if_button.tooltip_text = "Unlock this hard level once the levels you click next are all completed (click it again to finish)"
+	_if_button.pressed.connect(func():
+		_slot_menu.visible = false
+		overworld.if_target = _slot_target
+		overworld.queue_redraw())
+	col.add_child(_if_button)
 
 	_pick_panel = ColorRect.new()
 	(_pick_panel as ColorRect).color = Color(0.03, 0.03, 0.08, 0.7)
@@ -1972,6 +1955,8 @@ func _map_download(b: Button) -> void:
 
 
 func _set_map_editing(on: bool) -> void:
+	if overworld:
+		overworld.if_target = -1
 	map_editing = on
 	_slot_menu.visible = false
 	_pick_panel.visible = false
@@ -2023,8 +2008,6 @@ func _map_input(event: InputEvent) -> void:
 		if event.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
 			overworld.pan_by(event.relative)   # right / middle drag: pan
 		overworld.hover_slot = overworld.slot_at(local)
-		if _panel_from.x != NO_CELL:
-			overworld.panel_drag = _panel_rect(_panel_from, overworld.cell_at(local))
 		return
 	var mb := event as InputEventMouseButton
 	if mb and mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -2035,22 +2018,17 @@ func _map_input(event: InputEvent) -> void:
 		return
 	if not mb.pressed:
 		if _move_node != -1:
-			# Move tool: drop the level on an empty spot (its roads follow).
+			# Move tool: drop the level on an empty spot. Every road joined to
+			# it is deleted (draw them again from its new place).
 			var to := overworld.slot_at(local)
 			var mm: Dictionary = maps[map_index]
 			if to.x >= 0 and Campaign.node_at(mm, to) == -1 and _move_node < mm["nodes"].size():
 				mm["nodes"][_move_node]["slot"] = [to.x, to.y]
+				var mid := str(mm["nodes"][_move_node]["id"])
+				mm["roads"] = mm["roads"].filter(func(r): return r["a"] != mid and r["b"] != mid)
 				Campaign.save_map(mm)
 			_move_node = -1
 			overworld.selected = -1
-			return
-		if _panel_from.x != NO_CELL:
-			# Panel tool: let go to place the rectangle dragged out.
-			var r := _panel_rect(_panel_from, overworld.cell_at(local))
-			_panel_from = Vector2i(NO_CELL, NO_CELL)
-			overworld.panel_drag = Rect2i()
-			maps[map_index]["panels"].append([r.position.x, r.position.y, r.size.x, r.size.y])
-			Campaign.save_map(maps[map_index])
 		return
 	if _slot_menu.visible and _slot_menu.get_global_rect().has_point(mb.position):
 		return
@@ -2058,26 +2036,20 @@ func _map_input(event: InputEvent) -> void:
 		return
 	_slot_menu.visible = false
 	var slot := overworld.slot_at(local)
-	var cell := overworld.cell_at(local)
 	if _map_tool == "move":
 		_move_node = Campaign.node_at(maps[map_index], slot) if slot.x >= 0 else -1
 		overworld.selected = _move_node
 		get_viewport().set_input_as_handled()
 		return
-	if _map_tool == "panel" and overworld.PANEL_AREA.has_point(cell):
-		get_viewport().set_input_as_handled()
-		_panel_from = cell
-		overworld.panel_drag = _panel_rect(cell, cell)
-		return
 	if _map_tool == "erase" and (slot.x < 0 or Campaign.node_at(maps[map_index], slot) == -1):
-		# Erase a panel: the last one placed under the click.
-		var panels: Array = maps[map_index]["panels"]
-		for k in range(panels.size() - 1, -1, -1):
-			if Rect2i(panels[k][0], panels[k][1], panels[k][2], panels[k][3]).has_point(cell):
-				panels.remove_at(k)
-				Campaign.save_map(maps[map_index])
-				get_viewport().set_input_as_handled()
-				return
+		# Erase a road: the one nearest the click (within a little way of it).
+		var k := overworld.road_at(local)
+		if k >= 0:
+			maps[map_index]["roads"].remove_at(k)
+			Campaign.save_map(maps[map_index])
+			overworld.queue_redraw()
+			get_viewport().set_input_as_handled()
+			return
 	if slot.x < 0:
 		return
 	get_viewport().set_input_as_handled()
@@ -2087,8 +2059,25 @@ func _map_input(event: InputEvent) -> void:
 func _map_click(slot: Vector2i, at: Vector2) -> void:
 	var m: Dictionary = maps[map_index]
 	var i := Campaign.node_at(m, slot)
+	if overworld.if_target >= 0:
+		# Setting up a hard level's IF: click levels to add / remove them;
+		# the hard level itself (or an empty square) finishes.
+		var t: int = overworld.if_target
+		if i == -1 or i == t or t >= m["nodes"].size():
+			overworld.if_target = -1
+		elif str(m["nodes"][i]["kind"]) not in ["start", "end"]:
+			var list: Array = m["nodes"][t].get("if", [])
+			var id := str(m["nodes"][i]["id"])
+			if list.has(id):
+				list.erase(id)
+			else:
+				list.append(id)
+			m["nodes"][t]["if"] = list
+			Campaign.save_map(m)
+		overworld.queue_redraw()
+		return
 	match _map_tool:
-		"main", "side", "hard":
+		"main", "hard":
 			if i == -1:
 				m["nodes"].append({"id": Campaign.new_id(m), "kind": _map_tool, "slot": [slot.x, slot.y]})
 				i = m["nodes"].size() - 1
@@ -2097,6 +2086,7 @@ func _map_click(slot: Vector2i, at: Vector2) -> void:
 			else:
 				m["nodes"][i]["kind"] = _map_tool
 			_slot_target = i
+			_if_button.visible = str(m["nodes"][i]["kind"]) == "hard"
 			_slot_menu.position = at + Vector2(12, 12)
 			_slot_menu.visible = true
 		"start", "end":
@@ -2855,6 +2845,8 @@ func _preview_key(k: InputEventKey) -> void:
 			_preview_close()   # to the map's layout (only to edit it)
 		return
 	if k.keycode == KEY_TAB and not k.echo:
+		if not map_editing and _tab_edit():
+			return
 		_set_map_editing(not map_editing)
 		# Leaving edit mode can send the cat back to an open level: show that one.
 		_preview_open(false)
@@ -3143,9 +3135,22 @@ func _moved_cells(a: LevelState, b: LevelState) -> Array:
 	return out
 
 
+## Tab (no button, no hint): edit the level you're on, from its preview on the
+## map or from inside it. Back in the game you're on that level again.
+func _tab_edit() -> bool:
+	if _pv_node < 0 or maps.is_empty() or _pv_node >= maps[map_index]["nodes"].size():
+		return false
+	if str(maps[map_index]["nodes"][_pv_node].get("kind", "main")) in ["start", "end"]:
+		return false
+	if screen != Screen.LEVEL and not (screen == Screen.MAP and previewing):
+		return false
+	_open_in_editor(_pv_node, true)
+	return true
+
+
 ## Opens map node i's level in the editor (making the file if it has none);
 ## the editor's Back to map comes back to this level's preview.
-func _open_in_editor(i: int) -> void:
+func _open_in_editor(i: int, play := false) -> void:
 	var m: Dictionary = maps[map_index]
 	var n: Dictionary = m["nodes"][i]
 	var path := str(n.get("file", ""))
@@ -3157,7 +3162,7 @@ func _open_in_editor(i: int) -> void:
 		Campaign.write_level(path, l)
 	n["file"] = path
 	Campaign.save_map(m)
-	Campaign.edit_return = {"map": map_index, "node": str(n["id"]), "path": path, "preview": previewing}
+	Campaign.edit_return = {"map": map_index, "node": str(n["id"]), "path": path, "preview": previewing, "play": play}
 	_go(func(): get_tree().change_scene_to_file(EDITOR_SCENE))
 
 

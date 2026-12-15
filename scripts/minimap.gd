@@ -15,6 +15,7 @@ const END := 8.0            # the start ring's and the end dot's radius
 const RING := 11.5          # the "you are here" ring
 const LINE := 3.0
 const FAINT := 0.32
+const HARD := Color8(240, 92, 102)   # an unlocked hard level
 const MARGIN_X := 110.0     # from the screen's right edge
 
 var map: Dictionary = {}
@@ -120,6 +121,13 @@ func _draw() -> void:
 				draw_arc(at[i], END - LINE * 0.5, 0.0, TAU, 24, col, LINE, true)
 			"end":
 				draw_circle(at[i], END, col, true, -1.0, true)
+			"hard":
+				if world.is_done(i):
+					draw_circle(at[i], END, LevelBar.SOLVED, true, -1.0, true)   # solved: a bigger green dot
+				elif _open(i):
+					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, HARD, 2.5, true)   # unlocked: red
+				else:
+					draw_arc(at[i], DOT - 1.0, 0.0, TAU, 16, col, 2.5, true)
 			_:
 				if world.is_done(i):
 					draw_circle(at[i], DOT, LevelBar.SOLVED, true, -1.0, true)   # solved: a green dot

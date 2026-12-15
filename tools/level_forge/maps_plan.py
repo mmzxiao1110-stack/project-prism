@@ -28,14 +28,14 @@ MAPS = {
     # Forest: belts (run by power), toggle doors (lit junction), the small block
     "forest": {"order": 3, "pieces": [DREAM, FOREST], "focus": [
         ("Current", ["}", "P"]), ("Gate", ["f", "1"]), ("Pebble", ["o", "}"]), ("Blue Gate", ["f", "2"]),
-        ("Wild Gate", ["f", "w"]), ("Thorn Gate", ["f", "K"]), ("Burn", ["o", "K"]), ("Rapids", ["}", "T"]),
+        ("Drift", ["{", "g"]), ("Thorn Gate", ["f", "K"]), ("Burn", ["o", "K"]), ("Rapids", ["}", "T"]),
         ("Gate Dash", ["f", "T"]), ("Moss", ["f", "g"]), ("Stepping Stone", ["f", "o"]),
         ("Thorn River", ["}", "K"]), ("Crosscurrent", ["}", "{", "o"]), ("Wildfire", ["}", "K", "T"]),
         ("Undergrowth", ["f", "}", "o"]),
     ]},
     # Mono: pistons (lit by the junction behind them)
     "mono": {"order": 4, "pieces": [DREAM, FOREST, MONO], "focus": [
-        ("Plunger", [">", "1"]), ("Lift", ["^", "2"]), ("Wild Press", ["v", "w"]), ("Ram", [">", "K"]),
+        ("Plunger", [">", "1"]), ("Lift", ["^", "2"]), ("Nudge", ["<", "o"]), ("Ram", [">", "K"]),
         ("Grey Arm", [">", "g"]), ("Shove Gate", ["<", "f"]), ("Launcher", [">", "T"]),
         ("Chip", ["^", "o"]), ("Slime Press", ["^", "L"]), ("Assembly", [">", "}"]),
         ("Two Arms", [">", "<"]), ("Firing Line", [">", "K", "T"]), ("Press Gate", ["v", "f", "o"]),
@@ -46,7 +46,7 @@ MAPS = {
         ("Blink", ["O", "K"]), ("Hold", ["S", "K"]), ("Count", ["I", "K"]), ("Freeze", ["N", "K"]),
         ("Flash", ["O", "T"]), ("Weight", ["S", "o"]), ("Latch", ["I", "f"]), ("Invert", ["N", "O"]),
         ("Trigger", ["S", ">"]), ("Watcher", ["O", "}"]), ("Pause", ["N", "}"]), ("Toll", ["I", ">"]),
-        ("Tripwire", ["S", "K", "T"]), ("Afterglow", ["O", "N", "K"]), ("Farewell", ["I", "S", ">"]),
+        ("Tripwire", ["S", "T"]), ("Afterglow", ["O", "N", "K"]), ("Farewell", ["S", "N"]),
     ]},
     # Summit: pieces from different maps together (pairs and triples no other level uses)
     "summit": {"order": 6, "pieces": [DREAM, FOREST, MONO, FAREWELL], "focus": [

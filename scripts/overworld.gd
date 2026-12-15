@@ -126,6 +126,13 @@ func is_open(i: int) -> bool:
 	var k := kind(i)
 	if k == "start" or is_done(i):
 		return true
+	if k == "hard" and not Array(nodes()[i].get("if", [])).is_empty():
+		# a hard level with an IF: open once every level it lists is done
+		for id in nodes()[i]["if"]:
+			var j := Campaign.node_index(map, str(id))
+			if j == -1 or not is_done(j):
+				return false
+		return true
 	if is_merge(i):
 		for j in incoming(i):
 			if not (kind(j) == "start" or is_done(j)):
@@ -157,6 +164,51 @@ func branch_open(i: int) -> bool:
 				seen[o] = true
 				stack.append(o)
 	return false
+
+
+## The levels on the main road: joined to the start by solid roads.
+func _main_road() -> Dictionary:
+	var out := {}
+	var s := Campaign.node_index(map, "start")
+	if s == -1:
+		return out
+	var stack: Array[int] = [s]
+	out[s] = true
+	while not stack.is_empty():
+		var i: int = stack.pop_back()
+		var id := str(nodes()[i]["id"])
+		for r in map.get("roads", []):
+			if str(r.get("style", "solid")) != "solid":
+				continue
+			var other := ""
+			if r["a"] == id:
+				other = r["b"]
+			elif r["b"] == id:
+				other = r["a"]
+			var j := Campaign.node_index(map, other) if other != "" else -1
+			if j != -1 and not out.has(j) and kind(j) != "hard":
+				out[j] = true
+				stack.append(j)
+	return out
+
+
+## The road nearest a point (local), if it's within half a square: its index
+## in the map's roads, or -1.
+func road_at(p: Vector2) -> int:
+	var best := -1
+	var best_d := CELL * 0.5
+	var roads: Array = map.get("roads", [])
+	for k in roads.size():
+		var a := Campaign.node_index(map, roads[k]["a"])
+		var b := Campaign.node_index(map, roads[k]["b"])
+		if a < 0 or b < 0:
+			continue
+		var q := Geometry2D.get_closest_point_to_segment(p, slot_center(slot_of(a)), slot_center(slot_of(b)))
+		var d := p.distance_to(q)
+		if d < best_d:
+			best_d = d
+			best = k
+	return best
 
 
 func moving() -> bool:
@@ -266,7 +318,6 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if map.is_empty():
 		return
-	draw_texture(_panels_tex(), Vector2(PANEL_AREA.position) * CELL)
 	if editing:
 		_draw_grid()
 	for r in map.get("roads", []):
@@ -300,7 +351,8 @@ const PANEL_RADIUS := 14
 const PANEL_FILL := Color(0.05, 0.07, 0.12, 0.24)
 const PANEL_RIM := Color(0.62, 0.72, 0.88, 0.34)
 const PANEL_AREA := Rect2i(-9, -1, GRID + 18, GRID + 2)   # where panels may go, in grid squares
-var panel_drag := Rect2i()     # editing: the panel being dragged out (none if empty)
+var panel_drag := Rect2i()     # (panels are gone; kept so old maps still load)
+var if_target := -1            # editing: the hard level whose IF is being set up
 var _panels: Texture2D
 var _panels_key := ""
 
@@ -434,10 +486,11 @@ func _draw_node(i: int) -> void:
 		draw_texture(mark_tile(k == "start"), c - Vector2(h, h))
 		return
 	var look := "grey"
-	if is_done(i):
+	if editing:
+		# editing: red hard levels, green on the main road, grey off it
+		look = "red" if k == "hard" else ("green" if _main_road().has(i) else "grey")
+	elif is_done(i):
 		look = "green"
-	elif editing:
-		look = {"main": "black", "side": "grey", "hard": "red"}.get(k, "grey")
 	elif is_open(i):
 		look = "red" if k == "hard" else "blue"
 	elif k == "main":
@@ -447,6 +500,11 @@ func _draw_node(i: int) -> void:
 	else:
 		look = "glass"
 	draw_texture(tile(look), c - Vector2(h, h))
+	if editing and if_target >= 0 and if_target < nodes().size() and (i == if_target \
+			or Array(nodes()[if_target].get("if", [])).has(str(nodes()[i]["id"]))):
+		# setting up a hard level's IF: it and the levels it waits for
+		var hh := h + 2 * PX
+		_frame(Rect2(c - Vector2(hh, hh), Vector2(hh, hh) * 2), Color(1, 0.4, 0.45) if i == if_target else Color.WHITE)
 	if editing and str(nodes()[i].get("file", "")) == "":
 		# No level picked yet: a small dot in the middle.
 		draw_rect(Rect2(c - Vector2(PX, PX), Vector2(PX, PX) * 2), Color(1, 1, 1, 0.9))
