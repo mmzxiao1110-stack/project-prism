@@ -120,6 +120,9 @@ W4  A Switch reacts to changes: every change on a watched side flips it.
     blue block there changing colour on E (an OFF one is unseen: O1).
     E.g. an ON red block in front holds it on; E (blue) flips it off; E
     again (red) flips it back on. Undo and restart bring the flips back.
+W5  Every Switch starts OFF, whatever is in front of it when the level
+    starts: only a change from then on turns it on. With a null (W2) it
+    starts ON, the inverse.
 
 
 INDEX  - the observer sign in lavender (block 18)

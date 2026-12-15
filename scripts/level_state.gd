@@ -243,6 +243,7 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
+	s._switches_start_off()
 	if settle_initial:
 		s.settle()
 	s.anim_stage.clear()
@@ -1014,6 +1015,25 @@ func switch_sides(i: int) -> Array[int]:
 		if on:
 			out.append(d)
 	return out
+
+
+## Every Switch starts OFF, whatever is in front of it (W5): a side that is
+## occupied at the start counts as already flipped, so only a change from
+## here on (arriving, leaving, changing colour) turns it on. A null still
+## inverts it: an inverted Switch starts ON.
+func _switches_start_off() -> void:
+	if not color_map.has(SWITCH):
+		return
+	var any := false
+	for i in color_map.size():
+		if color_map[i] != SWITCH:
+			continue
+		for d in sensor_sides(i):
+			if cell_occupied(cell(i) + DIRS[d]):
+				_switch_flips[Vector2i(id_map[i], d)] = true
+				any = true
+	if any:
+		update_locks()
 
 
 ## Switches: an ON red / blue block on a watched side changing colour since
