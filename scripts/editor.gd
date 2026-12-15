@@ -65,6 +65,18 @@ var tool_buttons: Array[Button] = []
 var width_value: Label
 var height_value: Label
 var roam_toggle: CheckButton
+var misc_toggle: CheckButton
+## Misc blocks: experiments (the Life block), shown in the palette only while
+## this is on. Not part of the game's rules or the campaign.
+var misc_blocks := false
+## Free roam's timer: in play, presses E by itself, 2 times a second at 1x
+## (0 = off). The piston clock speeds up with it.
+const TIMER_SPEEDS := [0, 1, 2, 4, 8]
+const TIMER_RATE := 2.0
+var timer_speed := 0
+var _timer_clock := 0.0
+var timer_bar: PanelContainer
+var _timer_btns: Array[Button] = []
 var _piston_dir := 0          # direction of the piston brush (Q / E turn it)
 var _belt_dir := 0            # direction of the conveyor belt brush (Q / E turn it)
 var _view_custom := false     # true once the view has been panned or zoomed (F resets)
@@ -154,9 +166,20 @@ func _process(delta: float) -> void:
 				if _held_t >= MOVE_REPEAT:
 					_held_t -= MOVE_REPEAT
 					_play_move(_held_dir)
+		var tick := PISTON_TICK
+		if _timer_on():
+			tick = PISTON_TICK / timer_speed
+			if not won and not play_state.dead and _autoplay_queue.is_empty():
+				_timer_clock += delta
+				var every := 1.0 / (TIMER_RATE * timer_speed)
+				while _timer_clock >= every:
+					_timer_clock -= every
+					_play_interact(timer_speed <= 2)
+					if play_undo.size() > 2000:
+						play_undo.pop_front()
 		_piston_clock += delta
-		while _piston_clock >= PISTON_TICK:
-			_piston_clock -= PISTON_TICK
+		while _piston_clock >= tick:
+			_piston_clock -= tick
 			var m0 := Sfx.measure(play_state)
 			if play_state.step_round():
 				Sfx.after_round(m0, play_state)
@@ -876,6 +899,10 @@ func _rebuild_tools() -> void:
 			"key": "Shift+%d" % (c + 1), "tex": Board.HOLD_TEX[c], "section": "hold"})
 	tools.append({"kind": "hold", "color": LevelState.HOLD_WILD, "name": "Wild junction", "key": "H",
 		"tex": Board.HOLD_TEX[LevelState.HOLD_WILD], "section": "hold"})
+	# MISC (experiments, behind the Misc blocks switch)
+	if misc_blocks:
+		tools.append({"kind": "block", "color": LevelState.LIFE, "section": "misc", "key": "",
+			"name": "Life block (misc: Game of Life, one generation per E; only sees other Life blocks)", "tex": Board.LIFE_TEX})
 	# EDIT
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
@@ -884,7 +911,7 @@ func _rebuild_tools() -> void:
 	tool_buttons.clear()
 	var group := ButtonGroup.new()
 	var sections := [["LEVEL BLOCKS", ["level"]], ["N-BLOCKS", ["n"]], ["FUNCTION BLOCKS", ["function"]],
-		["Z-BLOCKS", ["z"]], ["JUNCTIONS", ["hold"]], ["EDIT", ["edit"]]]
+		["Z-BLOCKS", ["z"]], ["JUNCTIONS", ["hold"]], ["MISC", ["misc"]], ["EDIT", ["edit"]]]
 	var bottom := dock == "bottom"
 	# The bar's own buttons: move it (left <-> bottom) and minimize it.
 	var head := HBoxContainer.new()
@@ -932,7 +959,7 @@ func _rebuild_tools() -> void:
 				var tb := _tool_button(tools[k], group)
 				tb.custom_minimum_size = Vector2(50, 50)
 				grid.add_child(tb)
-			if grp == _side_groups()[1]:
+			if grp == _side_groups_main()[1]:
 				# more colours (a level with 3+): after red and blue
 				for k in tools.size():
 					if tools[k]["kind"] == "block" and tools[k]["color"] >= 3 and tools[k]["color"] <= LevelState.ORANGE and not placed.has(k):
@@ -955,6 +982,13 @@ func _rebuild_tools() -> void:
 ## observers and null; the Z-blocks; the junctions; then select and erase.
 const SIDE_GAP := 14
 func _side_groups() -> Array:
+	var g := _side_groups_main()
+	if misc_blocks:
+		g.insert(g.size() - 1, [["block", LevelState.LIFE]])
+	return g
+
+
+func _side_groups_main() -> Array:
 	return [
 		[["player", -1], ["prism", -1]],
 		[["block", LevelState.BLACK], ["block", LevelState.SLIME], ["block", LevelState.SMALL], ["block", LevelState.OFF]],
@@ -1053,6 +1087,8 @@ func _set_mode(m: int) -> void:
 	status_bar.visible = not playing
 	file_actions.visible = not playing
 	play_actions.visible = playing
+	if timer_bar:
+		timer_bar.visible = playing and bool(level.get("infinite", false))
 	name_edit.editable = not playing
 	_stop_autoplay()
 	solution_btn.visible = playing and level.has("solution")
@@ -1063,6 +1099,7 @@ func _set_mode(m: int) -> void:
 		play_state = LevelState.from_level(LevelData.for_play(level), false)
 		play_state.auto_settle = false
 		_piston_clock = 0.0
+		_timer_clock = 0.0
 		play_undo.clear()
 		play_log.clear()
 		_log_undo.clear()
@@ -1112,12 +1149,13 @@ func _play_move(dir: Vector2i) -> void:
 		board.bump()
 
 
-func _play_interact() -> void:
+func _play_interact(sound := true) -> void:
 	play_undo.append(play_state.snapshot())
 	_log_input("E")
 	var m0 := Sfx.measure(play_state)
 	play_state.interact()
-	Sfx.after_action("E", m0, play_state)
+	if sound:
+		Sfx.after_action("E", m0, play_state)
 	_after_play_action(false)
 
 
@@ -1415,6 +1453,11 @@ func _handle_play_key(k: InputEventKey) -> bool:
 			_play_dir_key(Vector2i.LEFT, k.echo)
 		KEY_D, KEY_RIGHT:
 			_play_dir_key(Vector2i.RIGHT, k.echo)
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
+			if not bool(level.get("infinite", false)):
+				return false
+			if not k.echo:
+				set_timer_speed(TIMER_SPEEDS[k.keycode - KEY_0])
 		KEY_E, KEY_SPACE:
 			# At most 4 presses a second: extra presses inside the cooldown are ignored.
 			if not won and not play_state.dead and not k.echo and _game_time - _last_interact >= INTERACT_COOLDOWN:
@@ -1431,6 +1474,9 @@ func _layout() -> void:
 	if board == null or board.state == null:
 		return
 	var vp := get_viewport_rect().size
+	if timer_bar:
+		timer_bar.reset_size()
+		timer_bar.position = Vector2(round((vp.x - timer_bar.size.x) * 0.5), GAP)
 	var area: Rect2
 	if mode == Mode.EDIT:
 		# The board gets everything the tool bar doesn't (all of it when the
@@ -1737,6 +1783,9 @@ func _load_settings() -> void:
 	board.show_grid = grid_toggle.button_pressed
 	level_folder = str(cfg.get_value("files", "folder", ""))
 	dock = str(cfg.get_value("view", "dock", "left"))
+	misc_blocks = bool(cfg.get_value("view", "misc_blocks", false))
+	if misc_toggle:
+		misc_toggle.set_pressed_no_signal(misc_blocks)
 	sky.set_preset("dark")   # the editor's background: always dark grey
 
 
@@ -1746,6 +1795,7 @@ func _save_settings() -> void:
 	cfg.set_value("view", "grid", board.show_grid)
 	cfg.set_value("files", "folder", level_folder)
 	cfg.set_value("view", "dock", dock)
+	cfg.set_value("view", "misc_blocks", misc_blocks)
 	cfg.save(LevelData.SETTINGS_PATH)
 
 
@@ -1782,6 +1832,44 @@ func _build_ui() -> void:
 	_build_toast(root)
 	_build_open_dialog(root)
 	_build_win_overlay(root)
+	_build_timer_bar(root)
+
+
+## Free roam's timer, at the top of the screen in play: Off, 1x (2 E a second), 2x, 4x, 8x.
+func _build_timer_bar(root: Control) -> void:
+	timer_bar = PanelContainer.new()
+	timer_bar.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.PANEL, 0.92), 10, UITheme.BORDER, 1, Vector4(12, 8, 12, 8)))
+	timer_bar.visible = false
+	root.add_child(timer_bar)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	timer_bar.add_child(h)
+	var l := _label("Timer", 14, UITheme.MUTED)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	var group := ButtonGroup.new()
+	_timer_btns.clear()
+	for k in TIMER_SPEEDS.size():
+		var sp: int = TIMER_SPEEDS[k]
+		var b := _button("Off" if sp == 0 else "%dx" % sp, func(): set_timer_speed(sp),
+			"Timer off   [0]" if sp == 0 else "Presses E %d times a second   [%d]" % [int(TIMER_RATE) * sp, k])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = sp == timer_speed
+		h.add_child(b)
+		_timer_btns.append(b)
+
+
+func _timer_on() -> bool:
+	return timer_speed > 0 and bool(level.get("infinite", false))
+
+
+func set_timer_speed(sp: int) -> void:
+	timer_speed = sp
+	_timer_clock = 0.0
+	for k in _timer_btns.size():
+		_timer_btns[k].set_pressed_no_signal(TIMER_SPEEDS[k] == sp)
+	_toast("Timer off" if sp == 0 else "Timer %dx: %d E a second" % [sp, int(TIMER_RATE) * sp])
 
 
 func _build_top_bar(root: Control) -> void:
@@ -1939,6 +2027,20 @@ func _build_right_panel(root: Control) -> void:
 	grid_toggle.focus_mode = Control.FOCUS_NONE
 	grid_toggle.toggled.connect(_on_grid_toggled)
 	view_card.add_child(grid_toggle)
+
+	# Misc: experimental blocks, editor only
+	var misc_card := _card(col, "MISC")
+	misc_toggle = CheckButton.new()
+	misc_toggle.text = "Misc blocks"
+	misc_toggle.tooltip_text = "Experimental blocks (the Life block) in the palette. Editor only: not part of the game"
+	misc_toggle.focus_mode = Control.FOCUS_NONE
+	misc_toggle.button_pressed = misc_blocks
+	misc_toggle.toggled.connect(func(on: bool):
+		misc_blocks = on
+		_rebuild_tools()
+		_save_settings()
+		_toast("Misc blocks on: the Life block is in the palette" if on else "Misc blocks off"))
+	misc_card.add_child(misc_toggle)
 
 
 func _build_status_bar(root: Control) -> void:

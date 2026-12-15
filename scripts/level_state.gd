@@ -59,6 +59,14 @@ const BELT_BLOCK := 40  # 40..43: a conveyor belt that's off, as a pushable bloc
 ## tile (in floor_map); while its chain touches an on junction it's on: a
 ## bright green solid block (in color_map).
 const TOGGLE := 44        # a toggle block that's on: bright green, solid
+## Misc blocks (editor only, behind the "Misc blocks" switch): experiments,
+## not part of the game's rules or the campaign.
+## The Life block: Conway's Game of Life, one generation per E. It only sees
+## other Life blocks (8 neighbours, diagonals too): one with 2 or 3 survives,
+## any other count dies; an empty cell with exactly 3 gets a new one (only an
+## empty cell: anything else there blocks the birth). Pushable, sticks to
+## nothing, burns.
+const LIFE := 50
 const FLOOR_TOGGLE := 5   # a toggle block that's off: dark green floor
 ## Removed pieces: 14 (spike), 15 (the old E-switched green toggle block),
 ## 20..35 (keys, coins, doors) and the old purple floor tile (floor 4). Old
@@ -534,12 +542,58 @@ func interact() -> void:
 	for i in color_map.size():
 		if color_map[i] != EMPTY and not frozen.has(i):
 			color_map[i] = next_color(color_map[i])
+	_life_step()
 	update_locks()
 	_run_belts()
 	update_locks()
 	_end_step()
 	if auto_settle:
 		settle()
+
+
+## One Game of Life generation for the Life blocks (see LIFE).
+func _life_step() -> void:
+	ensure_margin()   # free roam: room for births past the edge
+	var alive: Array[int] = []
+	for i in color_map.size():
+		if color_map[i] == LIFE:
+			alive.append(i)
+	if alive.is_empty():
+		return
+	var count := {}   # cell -> Life neighbours
+	for i in alive:
+		var c := cell(i)
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				if dx == 0 and dy == 0:
+					continue
+				var n := c + Vector2i(dx, dy)
+				if in_bounds(n):
+					var j := idx(n)
+					count[j] = int(count.get(j, 0)) + 1
+	var dies: Array[int] = []
+	for i in alive:
+		var k := int(count.get(i, 0))
+		if k != 2 and k != 3:
+			dies.append(i)
+	var born: Array[int] = []
+	for j in count:
+		if int(count[j]) == 3 and _life_room(j):
+			born.append(j)
+	for i in dies:
+		color_map[i] = EMPTY
+		id_map[i] = EMPTY
+		lock_mask[i] = 0
+		lock_dir[i] = NO_LOCK
+	for j in born:
+		color_map[j] = LIFE
+		id_map[j] = _new_id()
+
+
+## Can a Life block be born on cell j? Only on a truly empty cell.
+func _life_room(j: int) -> bool:
+	return color_map[j] == EMPTY and hold_map[j] == EMPTY and piston_map[j] == EMPTY \
+		and head_map[j] == EMPTY and floor_map[j] == EMPTY and char_at(cell(j)) == -1
 
 
 ## Everything that moves if the piece on cell `start` (or the player, when
@@ -1481,7 +1535,7 @@ func burn_kind(a: int) -> String:
 		NULL_BLOCK: return "null"
 		KILL: return "kill"
 		SENSOR, SENSOR_AND, SWITCH, INDEX: return "sensor"
-		SMALL: return "small"
+		SMALL, LIFE: return "small"
 		TELEPORT: return "teleport"
 		TOGGLE: return "toggle"
 	if is_belt_block(color_map[a]):
@@ -2101,7 +2155,7 @@ func _special_sticks(a: int, b: int) -> bool:
 	var ca := color_map[a]
 	var cb := color_map[b]
 	for c in [ca, cb]:
-		if c == SMALL or c == TELEPORT or is_belt_block(c):
+		if c == SMALL or c == TELEPORT or c == LIFE or is_belt_block(c):
 			return false
 	var mine := a if (ca >= SENSOR and ca != SLIME) else b
 	var other := b if mine == a else a

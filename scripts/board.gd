@@ -78,6 +78,7 @@ const SWITCH_IDLE_TEX := preload("res://assets/blocks/switch_idle.png")
 const INDEX_TEX := preload("res://assets/blocks/index.png")
 const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
+const LIFE_TEX := preload("res://assets/blocks/block_life.png")   # the Life block (misc): a white block
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.5        # the teleport block's white trail
 
@@ -91,6 +92,7 @@ static func piece_tex(code: int) -> Texture2D:
 		LevelState.SWITCH: return SWITCH_IDLE_TEX
 		LevelState.INDEX: return INDEX_TEX
 		LevelState.TOGGLE: return TOGGLE_ON_TEX
+		LevelState.LIFE: return LIFE_TEX
 	if code == LevelState.KILL:
 		return kill_tex(0)
 	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])
@@ -228,6 +230,7 @@ func set_state(s: LevelState, snap := true) -> void:
 
 ## Call after every logical change so colour changes "pop".
 func on_state_changed(moved: bool) -> void:
+	_grow_ids()
 	for c in state.popped_cells:
 		_pop_fx.append([_cell_px(c), 0.0])
 	state.popped_cells.clear()
@@ -262,6 +265,31 @@ func on_state_changed(moved: bool) -> void:
 		elif key < _wait.size():
 			_wait[key] = wait
 	queue_redraw()
+
+
+## Pieces that came into being in play (a Life block born, an off belt
+## standing up) get new ids past the end of the arrays: make room, and they
+## pop in where they are.
+func _grow_ids() -> void:
+	var n := state.entity_count
+	if n <= _vis.size():
+		return
+	var old := _vis.size()
+	_vis.resize(n)
+	_pop.resize(n)
+	_ext.resize(n)
+	_wait.resize(n)
+	for id in range(old, n):
+		_pop[id] = 0.0
+		_ext[id] = 0.0
+		_wait[id] = 0.0
+	for i in state.id_map.size():
+		var id := state.id_map[i]
+		if id >= old:
+			_vis[id] = _cell_px(state.cell(i))
+			_pop[id] = 1.0
+		if state.floor_id[i] >= old and state.floor_id[i] < n:
+			_vis[state.floor_id[i]] = _cell_px(state.cell(i))
 
 
 ## Little nudge when the player walks into something solid.
@@ -330,6 +358,7 @@ func _colors_by_id() -> PackedInt32Array:
 func _process(delta: float) -> void:
 	if state == null:
 		return
+	_grow_ids()
 	_time += delta
 	var k := 1.0 - exp(-SLIDE_SPEED * delta)
 	for i in state.id_map.size():
@@ -447,6 +476,7 @@ func _update_glass() -> void:
 func _draw() -> void:
 	if state == null:
 		return
+	_grow_ids()
 	if show_grid and state.infinite:
 		_draw_infinite_grid()
 	elif _roam_grid:

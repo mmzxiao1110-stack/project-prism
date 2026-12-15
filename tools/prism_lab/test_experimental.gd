@@ -7,7 +7,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
-	var B := {"K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
+	var B := {"W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
 		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
@@ -516,5 +516,26 @@ func _init():
 	s = mk(["Pr..hrP", "rh>r...", "......."], [".......", "....#..", "....#.."], Vector2i(4, 2))
 	check("toggle: without the small block nothing moves (red doesn't stick, the chain is held down)",
 		at(s, 3, 1) == 1 and at(s, 4, 1) == TG and not s.is_extended(s.idx(Vector2i(2, 1))), s)
+	# ---- misc: the Life block (Game of Life, one generation per E)
+	s = mk([".....", ".WWW.", "....."], [], Vector2i(0, 0))
+	s.interact()
+	check("life: a blinker turns upright on E", at(s, 2, 0) == LevelState.LIFE and at(s, 2, 1) == LevelState.LIFE and at(s, 2, 2) == LevelState.LIFE and at(s, 1, 1) == -1 and at(s, 3, 1) == -1, s)
+	s.interact()
+	check("life: and back on the next E", at(s, 1, 1) == LevelState.LIFE and at(s, 3, 1) == LevelState.LIFE and at(s, 2, 0) == -1, s)
+	s = mk(["....", ".WW.", ".WW.", "...."], [], Vector2i(0, 0))
+	s.interact()
+	check("life: a 2x2 square never changes", at(s, 1, 1) == LevelState.LIFE and at(s, 2, 2) == LevelState.LIFE and at(s, 0, 0) == -1, s)
+	s = mk(["..b..", ".WWW.", "....."], [], Vector2i(0, 0))
+	s.interact()
+	check("life: a block blocks a birth (only Life blocks count, only empty cells)", at(s, 2, 0) == 2 or at(s, 2, 0) == 1, s)
+	check("life: the birth below still happens", at(s, 2, 2) == LevelState.LIFE, s)
+	s = mk(["@W..."], [], Vector2i(0, 0))
+	s.try_move(R)
+	check("life: the player pushes a Life block", at(s, 2, 0) == LevelState.LIFE, s)
+	s.interact()
+	check("life: a lone Life block dies on E", at(s, 2, 0) == -1, s)
+	s = mk([".W.....", "..W....", "WWW....", ".......", ".......", "......."], [], Vector2i(6, 5))
+	for t in 4: s.interact()
+	check("life: a glider moves one cell down-right in 4 generations", at(s, 2, 1) == LevelState.LIFE and at(s, 3, 2) == LevelState.LIFE and at(s, 1, 3) == LevelState.LIFE and at(s, 2, 3) == LevelState.LIFE and at(s, 3, 3) == LevelState.LIFE and at(s, 1, 0) == -1, s)
 	print("FAILS: %d" % fails)
 	quit()

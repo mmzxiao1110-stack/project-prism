@@ -125,7 +125,7 @@ func _play(song: String, fast: bool) -> void:
 		var old_len := _cur.stream.get_length()
 		var new_len := stream.get_length()
 		if old_len > 0.0:
-			from = fmod(_cur.get_playback_position() * new_len / old_len, new_len)
+			from = fmod(_position(_cur) * new_len / old_len, new_len)
 		fade_in = SPEED_FADE
 		fade_old = SPEED_FADE
 	if _cur and is_instance_valid(_cur):
@@ -143,9 +143,22 @@ func _play(song: String, fast: bool) -> void:
 		(func(): _play_in(p, fade_in, from)).call_deferred()
 
 
+## Where a song is, in seconds. Counted from when it started rather than asked
+## of the player: on the web, get_playback_position() lags behind (about a
+## second), so switching speed there jumped back.
+func _position(p: AudioStreamPlayer) -> float:
+	if not p.has_meta("t0"):
+		return p.get_playback_position()
+	var len := p.stream.get_length()
+	var t: float = float(p.get_meta("from")) + (Time.get_ticks_usec() - int(p.get_meta("t0"))) / 1000000.0
+	return fmod(t, len) if len > 0.0 else t
+
+
 func _play_in(p: AudioStreamPlayer, fade_in: float, from: float) -> void:
 	add_child(p)
 	p.play(from)
+	p.set_meta("t0", Time.get_ticks_usec())
+	p.set_meta("from", from)
 	var t := create_tween()
 	t.tween_property(p, "volume_linear", db_to_linear(VOLUME_DB), fade_in) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
