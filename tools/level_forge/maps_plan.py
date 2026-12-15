@@ -17,39 +17,44 @@ MONO = {">": 1, "<": 1, "v": 1, "^": 1}
 FAREWELL = {"O": 1, "S": 1, "I": 1, "N": 2}
 
 MAPS = {
+    # Dream: power -> red / blue -> junction -> kill block, and E swapping colours
     "dream": {"order": 2, "pieces": [DREAM], "focus": [
-        ("Glow", ["r", "P", "1"]), ("Tide", ["b", "P", "2"]), ("Flip", ["r", "b", "P"]),
-        ("Wildcard", ["w", "P"]), ("Live Wire", ["K", "1"]), ("Blue Line", ["K", "2", "b"]),
-        ("Any Colour", ["K", "w"]), ("Breakthrough", ["K", "T"]), ("Red Zoom", ["T", "1", "r"]),
-        ("Sticky Glow", ["g", "r", "P"]), ("Blue Ooze", ["L", "b", "P"]), ("Grey Fuse", ["K", "g"]),
-        ("Wild Dash", ["K", "T", "w"]), ("Two Keys", ["1", "2", "K"]), ("Daydream", ["T", "g", "K", "P"]),
+        ("Live Wire", ["K", "1"]), ("Blue Line", ["K", "2"]), ("Any Colour", ["K", "w"]),
+        ("Flip Switch", ["K", "r", "b"]), ("Both Keys", ["K", "1", "2"]), ("Breakthrough", ["K", "T"]),
+        ("Grey Fuse", ["K", "g"]), ("Ooze Fuse", ["K", "L"]), ("Wild Dash", ["K", "T", "w"]),
+        ("Blue Dash", ["K", "T", "2"]), ("Sticky Wire", ["K", "g", "1"]), ("Slime Line", ["K", "L", "2"]),
+        ("Dash and Glue", ["K", "T", "g"]), ("Wild Glue", ["K", "w", "g"]), ("Daydream", ["K", "T", "L", "1"]),
     ]},
+    # Forest: belts (run by power), toggle doors (lit junction), the small block
     "forest": {"order": 3, "pieces": [DREAM, FOREST], "focus": [
-        ("Current", ["}", "P"]), ("Gate", ["f", "1"]), ("Pebble", ["o"]), ("Raft", ["o", "}", "P"]),
-        ("Thorn Gate", ["f", "K"]), ("Red River", ["{", "r"]), ("Wild Gate", ["f", "w"]),
-        ("Burn", ["o", "K"]), ("Rapids", ["~", "T"]), ("Moss", ["f", "g"]), ("Skipping Stone", ["o", "T"]),
-        ("Crosscurrent", ["}", "{", "P"]), ("Stepping Stone", ["f", "o"]), ("Wildfire", ["}", "K", "T"]),
-        ("Undergrowth", ["f", "}", "o", "P"]),
+        ("Current", ["}", "P"]), ("Gate", ["f", "1"]), ("Pebble", ["o", "}"]), ("Blue Gate", ["f", "2"]),
+        ("Wild Gate", ["f", "w"]), ("Thorn Gate", ["f", "K"]), ("Burn", ["o", "K"]), ("Rapids", ["}", "T"]),
+        ("Gate Dash", ["f", "T"]), ("Moss", ["f", "g"]), ("Stepping Stone", ["f", "o"]),
+        ("Thorn River", ["}", "K"]), ("Crosscurrent", ["}", "{", "o"]), ("Wildfire", ["}", "K", "T"]),
+        ("Undergrowth", ["f", "}", "o"]),
     ]},
+    # Mono: pistons (lit by the junction behind them)
     "mono": {"order": 4, "pieces": [DREAM, FOREST, MONO], "focus": [
-        ("Plunger", [">", "1"]), ("Lift", ["^", "2"]), ("Grip", [">", "r"]), ("Ram", ["v", "K"]),
+        ("Plunger", [">", "1"]), ("Lift", ["^", "2"]), ("Wild Press", ["v", "w"]), ("Ram", [">", "K"]),
         ("Grey Arm", [">", "g"]), ("Shove Gate", ["<", "f"]), ("Launcher", [">", "T"]),
-        ("Chip", ["^", "o"]), ("Wild Press", ["v", "w"]), ("Two Arms", [">", "<"]),
-        ("Assembly", [">", "}"]), ("Slime Press", ["^", "L"]), ("Firing Line", [">", "K", "T"]),
-        ("Press Gate", ["v", "f", "o"]), ("Machine", [">", "^", "K", "g"]),
+        ("Chip", ["^", "o"]), ("Slime Press", ["^", "L"]), ("Assembly", [">", "}"]),
+        ("Two Arms", [">", "<"]), ("Firing Line", [">", "K", "T"]), ("Press Gate", ["v", "f", "o"]),
+        ("Grey Ram", [">", "g", "K"]), ("Machine", [">", "^", "K"]),
     ]},
+    # Farewell: the observers (Blinker, Switch, Index) and the null block
     "farewell": {"order": 5, "pieces": [DREAM, FOREST, MONO, FAREWELL], "focus": [
-        ("Blink", ["O", "P"]), ("Hold", ["S", "P"]), ("Count", ["I", "P"]), ("Freeze", ["N", "r"]),
-        ("Flash", ["O", "T"]), ("Weight", ["S", "o"]), ("Toll", ["I", "K"]), ("Invert", ["N", "O"]),
-        ("Trigger", ["S", ">"]), ("Watcher", ["O", "}"]), ("Pause", ["N", "}"]), ("Latch", ["I", "f"]),
-        ("Tripwire", ["S", "K", "T"]), ("Afterglow", ["O", "N", "r"]), ("Farewell", ["I", "S", ">", "K"]),
+        ("Blink", ["O", "K"]), ("Hold", ["S", "K"]), ("Count", ["I", "K"]), ("Freeze", ["N", "K"]),
+        ("Flash", ["O", "T"]), ("Weight", ["S", "o"]), ("Latch", ["I", "f"]), ("Invert", ["N", "O"]),
+        ("Trigger", ["S", ">"]), ("Watcher", ["O", "}"]), ("Pause", ["N", "}"]), ("Toll", ["I", ">"]),
+        ("Tripwire", ["S", "K", "T"]), ("Afterglow", ["O", "N", "K"]), ("Farewell", ["I", "S", ">"]),
     ]},
+    # Summit: mixes of three or four from every map
     "summit": {"order": 6, "pieces": [DREAM, FOREST, MONO, FAREWELL], "focus": [
         ("Ascent", ["K", "T", ">"]), ("Cold Door", ["N", "f", "1"]), ("Spark", ["O", ">", "o"]),
         ("Switchback", ["S", "}", "T"]), ("Ridge", ["I", "K", "g"]), ("Glacier", ["L", "g", ">"]),
         ("Frost", ["N", "K", "w"]), ("Avalanche", ["T", "o", "}"]), ("Rockfall", ["f", ">", "K"]),
-        ("Beacon", ["O", "S", "P"]), ("Cairn", ["I", "T", "K"]), ("Pass", ["g", "<", "f", "1"]),
-        ("Thin Air", ["N", "S", "}", "P"]), ("Overhang", ["K", "T", "o", ">"]), ("Summit", ["O", "I", "N", "K"]),
+        ("Beacon", ["O", "S", "K"]), ("Cairn", ["I", "T", "K"]), ("Pass", ["g", "<", "f"]),
+        ("Thin Air", ["N", "S", "}"]), ("Overhang", ["K", "T", "o", ">"]), ("Summit", ["O", "I", "N", "K"]),
     ]},
 }
 
@@ -77,7 +82,8 @@ def configs(work, only=()):
                 for k, v in p.items():
                     bag[k] = bag.get(k, 0) + max(1, v // 2)
             for ch in req:
-                bag[ch] = 1   # rare in the fill: every copy has to be needed
+                bag[ch] = max(bag.get(ch, 0), 2)
+            for ch in req:
                 for k, v in SUPPORT.get(ch, {}).items():
                     bag[k] = bag.get(k, 0) + v
             w, h = (6, 6) if len(req) < 3 else (7, 6)
