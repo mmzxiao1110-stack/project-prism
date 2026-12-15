@@ -6,7 +6,7 @@ extends Node2D
 ## mode hides all the UI and runs the real rules.
 
 const TOP_H := 76.0
-const LEFT_W := 250.0
+const LEFT_W := 140.0   # two tool buttons across
 const RIGHT_W := 340.0
 const STATUS_H := 40.0
 const GAP := 18.0
@@ -908,27 +908,74 @@ func _rebuild_tools() -> void:
 		row.add_child(hv)
 	else:
 		tool_grid_root.add_child(head)
-	for sec in sections:
-		var holder: Container
-		if bottom:
+	if bottom:
+		for sec in sections:
 			row.add_child(_vsep())
-			holder = row
-		else:
-			tool_grid_root.add_child(_section_label(sec[0]))
+			for i in tools.size():
+				if tools[i].get("section", tools[i]["kind"]) in sec[1]:
+					var tb := _tool_button(tools[i], group)
+					tb.custom_minimum_size = Vector2(58, 58)
+					row.add_child(tb)
+	else:
+		# Down the side: two across, in groups split by a gap (no titles).
+		var placed := {}
+		for grp in _side_groups():
+			if tool_grid_root.get_child_count() > 1:
+				var gap := Control.new()
+				gap.custom_minimum_size.y = SIDE_GAP
+				tool_grid_root.add_child(gap)
 			var grid := GridContainer.new()
-			grid.columns = 4   # four across: the whole palette fits without scrolling
+			grid.columns = 2
 			grid.add_theme_constant_override("h_separation", 6)
 			grid.add_theme_constant_override("v_separation", 6)
 			tool_grid_root.add_child(grid)
-			holder = grid
-		for i in tools.size():
-			if tools[i].get("section", tools[i]["kind"]) in sec[1]:
-				var tb := _tool_button(tools[i], group)
-				tb.custom_minimum_size = Vector2(58, 58) if bottom else Vector2(50, 50)
-				holder.add_child(tb)
+			for key in grp:
+				var k := _tool_find(key[0], key[1])
+				if k == -1 or placed.has(k):
+					continue
+				placed[k] = true
+				var tb := _tool_button(tools[k], group)
+				tb.custom_minimum_size = Vector2(50, 50)
+				grid.add_child(tb)
+			if grp == _side_groups()[1]:
+				# more colours (a level with 3+): after red and blue
+				for k in tools.size():
+					if tools[k]["kind"] == "block" and tools[k]["color"] >= 3 and tools[k]["color"] <= LevelState.ORANGE and not placed.has(k):
+						placed[k] = true
+						var tb2 := _tool_button(tools[k], group)
+						tb2.custom_minimum_size = Vector2(50, 50)
+						grid.add_child(tb2)
 	# Keep the same tool selected when the palette changes, if it still exists.
 	_select_tool(1)
 	_select_tool_by(prev_kind, prev_color)
+
+
+## The tool groups down the side, as [kind, colour] pairs (two per row):
+## Nano and prism; the plain blocks; power, teleport and the colours; the
+## observers and null; the Z-blocks; the junctions; then select and erase.
+const SIDE_GAP := 14
+func _side_groups() -> Array:
+	return [
+		[["player", -1], ["prism", -1]],
+		[["block", LevelState.BLACK], ["block", LevelState.SLIME], ["block", LevelState.SMALL], ["block", LevelState.OFF]],
+		[["block", LevelState.POWER], ["block", LevelState.TELEPORT], ["block", 1], ["block", 2]],
+		[["block", LevelState.NULL_BLOCK], ["block", LevelState.SENSOR], ["block", LevelState.SWITCH], ["block", LevelState.INDEX]],
+		[["piston", -2], ["floor", LevelState.FLOOR_TOGGLE], ["floor", -3], ["block", LevelState.KILL]],
+		[["hold", 0], ["hold", 1], ["hold", LevelState.HOLD_WILD], ["hold", 2]],
+		[["select", -1], ["erase", -1]],
+	]
+
+
+## The tool of this kind and colour (-2: any piston, -3: the belt).
+func _tool_find(kind: String, color: int) -> int:
+	for k in tools.size():
+		var t: Dictionary = tools[k]
+		if t["kind"] != kind:
+			continue
+		if color == -2 or (color == -3 and t["color"] != LevelState.FLOOR_TOGGLE) or t["color"] == color \
+				or (color == -1 and kind in ["player", "prism", "select", "erase"]):
+			return k
+	return -1
 
 
 ## Tool icon for a conveyor belt pointing in direction d.
