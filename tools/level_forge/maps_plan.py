@@ -48,13 +48,13 @@ MAPS = {
         ("Trigger", ["S", ">"]), ("Watcher", ["O", "}"]), ("Pause", ["N", "}"]), ("Toll", ["I", ">"]),
         ("Tripwire", ["S", "K", "T"]), ("Afterglow", ["O", "N", "K"]), ("Farewell", ["I", "S", ">"]),
     ]},
-    # Summit: mixes of three or four from every map
+    # Summit: pieces from different maps together (pairs and triples no other level uses)
     "summit": {"order": 6, "pieces": [DREAM, FOREST, MONO, FAREWELL], "focus": [
-        ("Ascent", ["K", "T", ">"]), ("Cold Door", ["N", "f", "1"]), ("Spark", ["O", ">", "o"]),
-        ("Switchback", ["S", "}", "T"]), ("Ridge", ["I", "K", "g"]), ("Glacier", ["L", "g", ">"]),
-        ("Frost", ["N", "K", "w"]), ("Avalanche", ["T", "o", "}"]), ("Rockfall", ["f", ">", "K"]),
-        ("Beacon", ["O", "S", "K"]), ("Cairn", ["I", "T", "K"]), ("Pass", ["g", "<", "f"]),
-        ("Thin Air", ["N", "S", "}"]), ("Overhang", ["K", "T", "o", ">"]), ("Summit", ["O", "I", "N", "K"]),
+        ("Ascent", ["N", "T"]), ("Cold Door", ["N", "f", "1"]), ("Spark", ["O", "o"]),
+        ("Switchback", ["S", "f"]), ("Ridge", ["I", "T"]), ("Glacier", ["L", "g", ">"]),
+        ("Frost", ["N", "g"]), ("Avalanche", ["I", "o"]), ("Rockfall", ["O", "f"]),
+        ("Beacon", ["S", "g"]), ("Cairn", ["O", "L"]), ("Pass", ["g", "<", "f"]),
+        ("Thin Air", ["S", "}"]), ("Overhang", ["I", "}"]), ("Summit", ["O", "w"]),
     ]},
 }
 

@@ -254,7 +254,8 @@ func motif(ch: String) -> Array:
 		"!", "~":
 			return [[0, 0, ch], [0, 1, ch], [1, 0, "P"]]
 		"O", "S", "I":
-			return [[0, 0, ch], [1, 0, "P"]]
+			# its output power block drives a blob, a junction and a kill block
+			return [[0, 0, ch], [1, 0, "P"], [2, 0, c], [3, 0, j], [3, 1, "K"]]
 		"N":
 			return [[0, 0, "N"], [1, 0, c], [2, 0, "P"]]
 	return [[0, 0, ch]]
