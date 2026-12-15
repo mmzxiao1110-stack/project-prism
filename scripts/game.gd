@@ -45,6 +45,8 @@ var _held_dir := Vector2i.ZERO   # the direction key being held in a level
 var _held_t := 0.0
 
 var fx: CanvasLayer
+var touch: TouchControls      # swipes and buttons on phones and tablets
+var force_touch := false      # show the touch controls on a desktop too (for testing)
 var title_label: Label
 var subtitle_label: Label
 var map_name_label: Label     # the map's title, on top while the map is shown
@@ -55,6 +57,8 @@ var menu_box: VBoxContainer
 var menu_items: Array = []     # [label, callable]
 var menu_index := 0
 var menu_open := false
+var _left_level_at := -100000   # ticks when Esc last left a level for the map
+const LEAVE_GUARD_MS := 1200
 var title_screen: Control
 var title_buttons: VBoxContainer   # Play, Editor, Online, Quit, Settings
 var play_button: Button
@@ -267,17 +271,40 @@ func _show_level(node: Dictionary) -> void:
 		_show_title_text(str(level_data.get("name", "")), ("%s  ·  %s" % [code, str(maps[map_index].get("title", ""))]) if code != "" else str(maps[map_index].get("title", "")))
 
 
+## Phones turn: a tall window lays the game out for portrait (1080 x 1920),
+## a wide one for landscape (1920 x 1080).
+func _fit_orientation() -> void:
+	var win := get_tree().root.size
+	var want := Vector2i(1080, 1920) if win.y > win.x else Vector2i(1920, 1080)
+	if get_tree().root.content_scale_size != want:
+		get_tree().root.content_scale_size = want
+
+
+func portrait() -> bool:
+	return get_viewport_rect().size.y > get_viewport_rect().size.x
+
+
 func _layout() -> void:
+	_fit_orientation()
 	var vp := get_viewport_rect().size
 	var area := Rect2(Vector2(vp.x * 0.1, vp.y * 0.14), Vector2(vp.x * 0.8, vp.y * 0.76))
 	if board:
-		board.fit_level(Rect2(Vector2.ZERO, vp))  # 2 empty cells around the longer side
+		# 2 empty cells around the longer side, clear of the touch controls
+		board.fit_level(touch.play_rect("level") if touch and touch.mode != "off" else Rect2(Vector2.ZERO, vp))
 	if overworld:
 		overworld.center_on(vp)
 	if previewing and screen == Screen.MAP and overworld and is_instance_valid(_pv_world) and (_pv_tween == null or not _pv_tween.is_running()):
 		_preview_build()
 		_pv_cam = _pv_center(_pv_node)
 		_pv_apply(_pv_cam, _pv_screen_mid(), _pv_rest_zoom())
+
+
+func _pv_cell_frac() -> Vector2:
+	return PV_CELL_TALL if portrait() else PV_CELL_WIDE
+
+
+func _pv_spacing_frac() -> Vector2:
+	return PV_SPACING_TALL if portrait() else PV_SPACING_WIDE
 
 
 # ------------------------------------------------------------ transitions
@@ -310,6 +337,16 @@ func _process(delta: float) -> void:
 	_fade_other_previews(delta)
 	_update_arrows(delta)
 	_update_status_bar(delta)
+	if touch:
+		# swipes move, a tap presses E; Undo / Reset in levels, Back at the top left
+		var busy := WaveTransition.busy or menu_open or settings_panel.visible
+		var phone := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or force_touch
+		if busy or not phone or screen == Screen.TITLE or screen == Screen.COMMUNITY:
+			touch.mode = "off"
+		elif screen == Screen.LEVEL:
+			touch.mode = "level"
+		else:
+			touch.mode = "map"
 	_menu_process(delta)
 	_map_bg_process(delta)
 	_fade_sky(delta)
@@ -769,8 +806,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_ov_settle(OV_TIME)
 			get_viewport().set_input_as_handled()
 			return
+		# Leaving a level: a second Esc right after it (a double tap, or one
+		# touch firing the Back button twice) must not go on to the main menu.
+		if screen == Screen.MAP and Time.get_ticks_msec() - _left_level_at < LEAVE_GUARD_MS:
+			get_viewport().set_input_as_handled()
+			return
 		Sfx.play("64-click-low")
 		if screen == Screen.LEVEL:
+			_left_level_at = Time.get_ticks_msec()
 			if not _community_level.is_empty():
 				_go(func(): _show_community())
 			elif previewing and board != null:
@@ -1725,7 +1768,8 @@ func _build_map_editor() -> void:
 	_map_bar_button(row2, "Delete map", _delete_map, "Click twice to delete this map")
 	_map_bar_button(row2, "Move ◂", func(_b): _move_map(-1), "Swap this map with the one before")
 	_map_bar_button(row2, "Move ▸", func(_b): _move_map(1), "Swap this map with the one after")
-	_map_theme_button = _map_bar_button(row2, "", func(_b): _cycle_theme(), "Change the map's background")
+	_map_theme_button = _map_bar_button(row2, "", func(_b): _cycle_theme(), "")
+	_map_theme_button.visible = false   # no background choice in the map editor
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(spacer2)
@@ -1959,6 +2003,7 @@ func _set_map_editing(on: bool) -> void:
 		if not on:
 			overworld.reset_view()
 			overworld.setup(maps[map_index], completed, overworld.player)
+	sky.set_preset("dark" if on else _map_theme())   # editing: plain dark grey behind the map
 	_refresh_map_editor()
 
 
@@ -1969,7 +2014,7 @@ func _refresh_map_editor() -> void:
 		if not _map_title.has_focus():
 			_map_title.text = str(maps[map_index].get("title", ""))
 		_map_count.text = "Map %d / %d" % [map_index + 1, maps.size()]
-		_map_theme_button.text = "Theme: %s" % str(maps[map_index].get("theme", "dream")).capitalize()
+		_map_theme_button.visible = false
 	if not show:
 		_slot_menu.visible = false
 
@@ -2176,8 +2221,10 @@ const PREVIEW_ZOOM := 0.26    # seconds: the box opening into the level (and bac
 const PREVIEW_GLIDE := 0.26   # seconds: gliding to the next level (eased in and out)
 const PREVIEW_STEP_GAP := 0.2 # seconds: the least time between two steps, however fast WASD is pressed or held
 const LEVEL_ZOOM := 0.45      # seconds: zooming from a preview into its level (and back out)
-const PV_CELL := Vector2(0.5, 0.56)      # a level's space, in screens
-const PV_SPACING := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
+const PV_CELL_WIDE := Vector2(0.5, 0.56)      # a level's space, in screens (landscape)
+const PV_SPACING_WIDE := Vector2(0.56, 0.62)  # from one map spot to the next, in screens: the neighbours peek in
+const PV_CELL_TALL := Vector2(0.84, 0.34)     # the same in portrait
+const PV_SPACING_TALL := Vector2(0.92, 0.68)  # neighbours just off screen in portrait
 var previewing := true       # the map is its level previews (the overworld only shows to edit the layout)
 var _pv_world: Node2D         # every level of the map (in world, so leaving the map frees it)
 var _pv_items := {}           # node index -> Board (or a Label for start / end / empty spots)
@@ -2280,6 +2327,8 @@ func _build_preview_ui() -> void:
 	_sky_button.offset_bottom = -66
 	_sky_button.pressed.connect(_toggle_sky)
 	fx.add_child(_sky_button)
+	touch = TouchControls.new()
+	fx.add_child(touch)
 
 
 func _preview_ui_refresh() -> void:
@@ -2489,7 +2538,7 @@ func _preview_build() -> void:
 	_pv_world = Node2D.new()
 	world.add_child(_pv_world)
 	var vp := get_viewport_rect().size
-	var cell := vp * PV_CELL
+	var cell := vp * _pv_cell_frac()
 	var m: Dictionary = maps[map_index]
 	for i in m["nodes"].size():
 		var n: Dictionary = m["nodes"][i]
@@ -2590,7 +2639,7 @@ func _preview_barrier(i: int, b: Board) -> PreviewBarrier:
 ## The middle of node i's space in _pv_world.
 func _pv_center(i: int) -> Vector2:
 	var s := overworld.slot_of(i)
-	return Vector2(s) * get_viewport_rect().size * PV_SPACING
+	return Vector2(s) * get_viewport_rect().size * _pv_spacing_frac()
 
 
 ## Puts _pv_world's point `cam` at screen point `at`, at zoom z.
@@ -2653,7 +2702,7 @@ func _pv_screen_mid() -> Vector2:
 func _pv_box_zoom() -> float:
 	var box := float(Overworld.CELL) * overworld.scale.x
 	var it = _pv_items.get(_pv_node)
-	var size := get_viewport_rect().size * PV_CELL
+	var size := get_viewport_rect().size * _pv_cell_frac()
 	if it is Board:
 		size = (it as Board).pixel_size() * (it as Board).scale.x
 	return box / maxf(size.x, size.y)

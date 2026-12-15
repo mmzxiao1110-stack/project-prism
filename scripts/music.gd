@@ -82,6 +82,17 @@ static func play(song: String, fast: bool) -> void:
 		m._play(song, fast)
 
 
+## Fade the music out (the editor plays none). The next play() starts its
+## song fresh.
+static func stop() -> void:
+	var m := _get_node()
+	if m and m._cur and is_instance_valid(m._cur):
+		m._fade_out(m._cur, FADE_OUT)
+	if m:
+		m._cur = null
+		m._song = ""
+
+
 func _stream(file: String) -> AudioStream:
 	if not _streams.has(file):
 		var s = load(DIR + file + ".ogg")
