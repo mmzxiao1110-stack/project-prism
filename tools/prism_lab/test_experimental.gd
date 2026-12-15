@@ -7,7 +7,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
-	var B := {"Z": LevelState.SENSE, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
+	var B := {"Z": LevelState.RELAY, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
 		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
@@ -408,12 +408,33 @@ func _init():
 	s.restore(snap)
 	check("undo restores the Index's bit", not s.power_working(1), s)
 	# ---- Index: a block on the watched side changing colour (red <-> blue on E) flips it
-	s = mk(["rPIr.", "....."], [], Vector2i(4, 1), false)
+	s = mk(["rPIrP", "....."], [], Vector2i(4, 1), false)
 	check("Index: a red block in front, starts at 0", not s.power_working(1), s)
 	s.interact()
 	check("Index: E turns it blue, the colour change flips it to 1", at(s, 3, 0) == 2 and s.power_working(1), s)
 	s.interact()
 	check("Index: E turns it red again, it flips back to 0", at(s, 3, 0) == 1 and not s.power_working(1), s)
+	# ---- O1: only ON red / blue blocks trigger the Blinker, the Switch and the Index
+	s = mk(["rPIr.", "....."], [], Vector2i(4, 1), false)
+	s.interact()
+	check("O1 Index: an OFF block in front changing colour on E does nothing", at(s, 3, 0) == 2 and not s.power_working(1), s)
+	s.interact()
+	check("O1 Index: ...nor on the next E", not s.power_working(1), s)
+	s = mk(["rPOr.", "....."], [], Vector2i(4, 1), false)
+	s.interact()
+	check("O1 Blinker: an OFF block in front changing colour on E: no pulse", not s.power_working(1), s)
+	s = mk(["rPOrP", "....."], [], Vector2i(4, 1), false)
+	s.interact()
+	check("O1 Blinker: an ON block in front changing colour on E: pulse", s.power_working(1), s)
+	s = mk(["rPSr.", "....."], [], Vector2i(4, 1), false)
+	check("O1 Switch: an OFF block in front doesn't hold it on", not s.power_working(1), s)
+	s = mk(["rPSrP", "....."], [], Vector2i(4, 1), false)
+	check("O1 Switch: an ON block in front holds it on", s.power_working(1), s)
+	s = mk(["rPS..", "....."], [], Vector2i(3, 1), false)
+	s.try_move(U)
+	check("O1 Switch: the player on the watched side still holds it on", s.power_working(1), s)
+	s = mk(["rPSgr", "....P"], [], Vector2i(0, 1), false)
+	check("O1 Switch: a grey block still counts", s.power_working(1), s)
 	# ---- Blinker sharing a power block with a Switch: its sides shift green
 	s = mk([".....", "rPO..", ".S...", ".k..."], [], Vector2i(4, 3), false)
 	var sp := s.idx(Vector2i(1, 1))
@@ -537,7 +558,7 @@ func _init():
 	s = mk([".W.....", "..W....", "WWW....", ".......", ".......", "......."], [], Vector2i(6, 5))
 	for t in 4: s.interact()
 	check("life: a glider moves one cell down-right in 4 generations", at(s, 2, 1) == LevelState.LIFE and at(s, 3, 2) == LevelState.LIFE and at(s, 1, 3) == LevelState.LIFE and at(s, 2, 3) == LevelState.LIFE and at(s, 3, 3) == LevelState.LIFE and at(s, 1, 0) == -1, s)
-	# ---- misc: the Sensor (reads powered wires)
+	# ---- misc: the Relay (reads powered wires)
 	var pw := func(st: LevelState, x: int, y: int) -> bool: return st.block_powered(st.idx(Vector2i(x, y)))
 	s = mk(["PrrrZPrrr"], [], Vector2i(0, 0))
 	check("sensor: a relay carries a powered wire on", pw.call(s, 7, 0), s)

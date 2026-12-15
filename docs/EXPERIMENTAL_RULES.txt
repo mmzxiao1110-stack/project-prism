@@ -39,6 +39,14 @@ bit of 1 flips it once (two flips cancel out), and a Blinker pulse flips
 it for a round. So any one of them changing flips the power block, on to
 off or off to on, like a staircase light switch.
 
+O1  Only ON coloured blocks trigger an observer. A red or blue block that's
+    off (no power block powers its blob) is invisible to the Blinker, the
+    Switch and the Index: it doesn't occupy a watched side, and its colour
+    changing on E does nothing. When it turns on (power reaches it) it
+    appears on that side; when it turns off it leaves it. Everything else
+    (the player, grey, black, small blocks, junctions, pistons...) is seen
+    as before. The Relay is different: it reads powered wires, not blocks.
+
 
 BLINKER (was the sensor)  - the observer sign in dark blue (block 11; old AND 16 loads as 11)
 ------------------------------------------------------------------------
@@ -79,7 +87,7 @@ S4  A pulse turns the output power block on for exactly one piston round
 S5  A Blinker fires a pulse when what's on the watched cell changes:
       - the player enters or leaves it
       - a block, item, junction or piston enters or leaves it
-      - a block there changes colour (E)
+      - a block there changes colour (E) (only an ON red / blue block: O1)
       - a piston head comes out onto it or goes back
       - a kill block there switches on or off
       - a teleport block zooms THROUGH it (even without stopping there).
@@ -349,7 +357,7 @@ MISC BLOCKS (editor only, behind Board > Misc blocks; not part of the game)
 [L4] A free-roam level with Life blocks keeps growing in play (it isn't cut
      to a box round everything), so patterns can travel.
 
-[N1] The Sensor (amber): an observer laid out like the others (S1, S2, S2b,
+[N1] The Relay (amber): an observer laid out like the others (S1, S2, S2b,
      S2c) that watches for POWERED WIRES. A watched side is on while a
      powered red or blue blob (either colour) touches it there.
      - One power block: it follows the watched side opposite it.
@@ -357,12 +365,12 @@ MISC BLOCKS (editor only, behind Board > Misc blocks; not part of the game)
        two wires cross without mixing.
      - Two opposite each other: an AND gate; both turn on only while both
        watched sides are on.
-     - A null next to it inverts it (NOT). NAND: two inverting Sensors whose
+     - A null next to it inverts it (NOT). NAND: two inverting Relays whose
        outputs feed one wire (wires that merge are an OR).
 [N2] It never reads a power block directly (power blocks touching it are its
-     outputs), so two Sensors always have a wire between them.
-[N3] It reads what it saw at the end of the last piston round: every Sensor
-     adds one round of delay. A loop of Sensors with an odd number of
+     outputs), so two Relays always have a wire between them.
+[N3] It reads what it saw at the end of the last piston round: every Relay
+     adds one round of delay. A loop of Relays with an odd number of
      inverters keeps flipping in play (a clock). Start a clock with one
      inverter and the rest relays: a ring of only inverters starts in step
      and just flips every round.
