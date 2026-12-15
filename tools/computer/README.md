@@ -27,3 +27,19 @@ Edit `DEMO` in `computer.py` (`pc: (X, N, X_when_zero, N_when_zero)`), then run
 
 `prim.py`, `t_dff.py`, `t_rom.py` and `t_acc2.py` check the gates, the
 flip-flop, the decoder + ROM and the accumulator on their own.
+
+# The video player (levels/machines/video.json)
+
+Same parts, used as a tiny video player: every E shows the next frame of a
+16-frame, 8 x 8 animation (an apple rolls in, hops, and rolls out).
+
+- **Frame counter**: the four bits on top count E presses (0..15).
+- **Frame memory**: the big grid. The decoder on its left lights the row of the
+  current frame; each of the 64 columns is one pixel.
+- **Screen**: bottom left. Each pixel column drops into a channel above its
+  screen row and lights one 7 x 7 pixel through a Relay.
+
+A frame takes about 90 rounds to draw (the frame's row has to pass 64 Relays).
+The board is 320 x 204, so each round is slow: about 60 ms here, so ~5 s a
+frame at best. Edit `APPLE` / `frames()` in `video.py` to change the animation,
+then `export.py`; `t_video.py` checks every frame in the engine.

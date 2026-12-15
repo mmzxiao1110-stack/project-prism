@@ -105,7 +105,7 @@ def dff_pc(D="D", Q="Q"):
     g.wire("=" + Q, (5, 4), (5, 3), (5, 2), (4, 2), (3, 2), (6, 2))
     return g
 
-def acc_cell(i, first=False, last=False):
+def acc_cell(i, first=False, last=False, out=None):
     """One accumulator bit for a row of bits (10 wide, 8 tall). Local coords:
     carry in (=C<i>) at (0,0) from the left, X enters (4,0) from above,
     carry out leaves (9,0) into the next bit's (0,0), the ACC != 0 bus (=L0)
@@ -123,8 +123,12 @@ def acc_cell(i, first=False, last=False):
     g.power((5, 2), "ck"); g.put((6, 2), SENSOR)
     g.wire("clk", (7, 2)); g.fixed["clk"] = RED; g.power((7, 1), "clk")
     g.wire("a", (0, 3), *[(x, 4) for x in range(0, 9)])
-    g.relay((1, 5)); g.power((1, 6), "=L0")  # bit -> ACC != 0
-    g.wire("=L0", *[(x, 7) for x in range(0, 10)])
+    g.relay((1, 5))
+    if out:                                 # bit -> its own output wire (1,7)
+        g.power((1, 6), "=" + out); g.wire("=" + out, (1, 7))
+    else:                                   # bit -> ACC != 0
+        g.power((1, 6), "=L0")
+        g.wire("=L0", *[(x, 7) for x in range(0, 10)])
     if not last:
         g.wire("a", (8, 3))
         g.relay((8, 2)); g.null((9, 2))     # NOT bit
