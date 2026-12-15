@@ -349,7 +349,27 @@ MISC BLOCKS (editor only, behind Board > Misc blocks; not part of the game)
 [L4] A free-roam level with Life blocks keeps growing in play (it isn't cut
      to a box round everything), so patterns can travel.
 
+[N1] The Sensor (amber): an observer laid out like the others (S1, S2, S2b,
+     S2c) that watches for POWERED WIRES. A watched side is on while a
+     powered red or blue blob (either colour) touches it there.
+     - One power block: it follows the watched side opposite it.
+     - Two side by side: two channels; each follows the side opposite it, so
+       two wires cross without mixing.
+     - Two opposite each other: an AND gate; both turn on only while both
+       watched sides are on.
+     - A null next to it inverts it (NOT). NAND: two inverting Sensors whose
+       outputs feed one wire (wires that merge are an OR).
+[N2] It never reads a power block directly (power blocks touching it are its
+     outputs), so two Sensors always have a wire between them.
+[N3] It reads what it saw at the end of the last piston round: every Sensor
+     adds one round of delay. A loop of Sensors with an odd number of
+     inverters keeps flipping in play (a clock). Start a clock with one
+     inverter and the rest relays: a ring of only inverters starts in step
+     and just flips every round.
+[N4] Pushable, sticks like the other observers, burns like them.
+
 FREE ROAM TIMER (editor, play mode, free-roam levels only)
-  Off, 1x, 2x, 4x, 8x (keys 0-4): presses E by itself 2, 4, 8 or 16 times a
-  second. The piston clock speeds up by the same amount. Sounds are left out
-  at 4x and 8x.
+  Off, 1x, 2x, 4x, 8x, 16x, 32x (keys 0-6): presses E by itself 2 times a
+  second per 1x (64 a second at 32x). The piston clock speeds up by the same
+  amount. Sounds are left out from 4x up. On a board too big to keep up, the
+  timer drops time (the machine runs slower) instead of the frame rate.

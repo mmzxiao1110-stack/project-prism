@@ -79,6 +79,7 @@ const INDEX_TEX := preload("res://assets/blocks/index.png")
 const TOGGLE_ON_TEX := preload("res://assets/blocks/toggle_on.png")
 const TOGGLE_OFF_TEX := preload("res://assets/blocks/toggle_off.png")
 const LIFE_TEX := preload("res://assets/blocks/block_life.png")   # the Life block (misc): a white block
+const SENSE_TEX := preload("res://assets/blocks/sense_idle.png")   # the Sensor (misc): an amber observer
 const BELT_ANIM_TIME := 0.3   # the chevrons' slide when E runs the belts
 const ZOOM_TIME := 0.5        # the teleport block's white trail
 
@@ -93,6 +94,7 @@ static func piece_tex(code: int) -> Texture2D:
 		LevelState.INDEX: return INDEX_TEX
 		LevelState.TOGGLE: return TOGGLE_ON_TEX
 		LevelState.LIFE: return LIFE_TEX
+		LevelState.SENSE: return SENSE_TEX
 	if code == LevelState.KILL:
 		return kill_tex(0)
 	return BLOCK_TEX.get(code, BLOCK_TEX[LevelState.OFF])

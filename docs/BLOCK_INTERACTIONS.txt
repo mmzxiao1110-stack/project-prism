@@ -204,20 +204,23 @@ OBSERVERS SEE  (what counts as a change / an occupant on a watched side)
 12 BLINKER
    Power blocks touching it are its outputs; it watches the other sides.
    A change on a watched side pulses the power block opposite for one round
-   [S1-S5]. Two power blocks make a gate that drives both [S2b]: side by
-   side an OR (either watched side changes), opposite each other an AND
-   (both watched sides change in the same step; taller indicator lines). Indicator line per watched side:
+   [S1-S5]. Two power blocks [S2b]: side by side, two separate channels
+   (each follows the watched side opposite it, so signals cross); opposite
+   each other, an AND gate that drives both (both watched sides change in
+   the same step; taller indicator lines). Indicator line per watched side:
    green = output on, red = off. Pushable; sticks to a piston's face and
    glue; burns (kill dies) [S8].
 
 13 SWITCH
    Like the Blinker, but holds its output on while a watched side is
-   occupied [W1-W3]. Gates: OR = either side occupied, AND = both.
+   occupied [W1-W3]. Two power blocks: side by side, two channels (each
+   follows its own opposite side); opposite, AND = both sides occupied.
 
 14 INDEX
    Like the Blinker, but a T flip-flop: each arrival on a watched side flips
    its output, held until the next arrival [I1-I4]. Remembers its bits
-   through undo. Gates: OR = an arrival on either side, AND = the moment
+   through undo. Two power blocks: side by side, two channels; opposite,
+   AND = the moment
    both sides are occupied.
 
 15 KILL BLOCK
@@ -672,8 +675,8 @@ Power + Null block
   power block's axis [S2c].
 Power + Blinker
   The Blinker's outputs: a power block touching it pulses for one round on a
-  change opposite it. Two power blocks: side by side an OR gate, opposite an
-  AND gate.
+  change opposite it. Two power blocks: side by side two separate channels,
+  opposite an AND gate.
   Linked power blocks wear the filled-circle look [S1-S4].
 Power + Switch
   The Switch's outputs: held on while the opposite side is occupied.

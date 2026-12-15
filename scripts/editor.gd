@@ -71,7 +71,11 @@ var misc_toggle: CheckButton
 var misc_blocks := false
 ## Free roam's timer: in play, presses E by itself, 2 times a second at 1x
 ## (0 = off). The piston clock speeds up with it.
-const TIMER_SPEEDS := [0, 1, 2, 4, 8]
+const TIMER_SPEEDS := [0, 1, 2, 4, 8, 16, 32]
+## At high timer speeds the game does at most this much simulation per frame
+## (milliseconds); past it, time is dropped (the machine slows down) rather than
+## the frame rate.
+const TIMER_BUDGET_MS := 12
 const TIMER_RATE := 2.0
 var timer_speed := 0
 var _timer_clock := 0.0
@@ -167,19 +171,33 @@ func _process(delta: float) -> void:
 					_held_t -= MOVE_REPEAT
 					_play_move(_held_dir)
 		var tick := PISTON_TICK
+		var quiet := false   # no sounds at 4x and up (and no measuring for them)
+		var start := Time.get_ticks_msec()
+		var changed := false
 		if _timer_on():
 			tick = PISTON_TICK / timer_speed
+			quiet = timer_speed >= 4
 			if not won and not play_state.dead and _autoplay_queue.is_empty():
 				_timer_clock += delta
 				var every := 1.0 / (TIMER_RATE * timer_speed)
 				while _timer_clock >= every:
 					_timer_clock -= every
-					_play_interact(timer_speed <= 2)
-					if play_undo.size() > 2000:
+					_play_interact(not quiet, quiet)
+					if play_undo.size() > 300:
 						play_undo.pop_front()
+					if Time.get_ticks_msec() - start > TIMER_BUDGET_MS:
+						_timer_clock = 0.0   # too slow to keep up: drop the rest
 		_piston_clock += delta
 		while _piston_clock >= tick:
 			_piston_clock -= tick
+			if quiet:
+				if play_state.step_round():
+					changed = true
+					_last_piston_change = _game_time
+					_ticks_since += 1
+				if Time.get_ticks_msec() - start > TIMER_BUDGET_MS:
+					_piston_clock = 0.0
+				continue
 			var m0 := Sfx.measure(play_state)
 			if play_state.step_round():
 				Sfx.after_round(m0, play_state)
@@ -189,6 +207,11 @@ func _process(delta: float) -> void:
 				_update_status()
 				if not won and play_state.is_won():
 					_on_won()
+		if changed:   # fast timer: the board catches up once a frame
+			board.on_state_changed(false)
+			_update_status()
+			if not won and play_state.is_won():
+				_on_won()
 	if _autosave_timer > 0.0:
 		_autosave_timer -= delta
 		if _autosave_timer <= 0.0:
@@ -903,6 +926,8 @@ func _rebuild_tools() -> void:
 	if misc_blocks:
 		tools.append({"kind": "block", "color": LevelState.LIFE, "section": "misc", "key": "",
 			"name": "Life block (misc: Game of Life, one generation per E; only sees other Life blocks)", "tex": Board.LIFE_TEX})
+		tools.append({"kind": "block", "color": LevelState.SENSE, "section": "misc", "key": "",
+			"name": "Sensor (misc: reads powered wires; its power blocks follow the side opposite them, two opposite = AND, a null inverts)", "tex": Board.SENSE_TEX})
 	# EDIT
 	tools.append({"kind": "select", "color": -1, "name": "Select", "key": "S", "tex": _select_icon(), "section": "edit"})
 	tools.append({"kind": "erase", "color": -1, "name": "Eraser", "key": "X", "tex": ICON_ERASE, "section": "edit"})
@@ -984,7 +1009,7 @@ const SIDE_GAP := 14
 func _side_groups() -> Array:
 	var g := _side_groups_main()
 	if misc_blocks:
-		g.insert(g.size() - 1, [["block", LevelState.LIFE]])
+		g.insert(g.size() - 1, [["block", LevelState.LIFE], ["block", LevelState.SENSE]])
 	return g
 
 
@@ -1149,10 +1174,10 @@ func _play_move(dir: Vector2i) -> void:
 		board.bump()
 
 
-func _play_interact(sound := true) -> void:
+func _play_interact(sound := true, _fast := false) -> void:
 	play_undo.append(play_state.snapshot())
 	_log_input("E")
-	var m0 := Sfx.measure(play_state)
+	var m0 := Sfx.measure(play_state) if sound else {}
 	play_state.interact()
 	if sound:
 		Sfx.after_action("E", m0, play_state)
@@ -1453,7 +1478,7 @@ func _handle_play_key(k: InputEventKey) -> bool:
 			_play_dir_key(Vector2i.LEFT, k.echo)
 		KEY_D, KEY_RIGHT:
 			_play_dir_key(Vector2i.RIGHT, k.echo)
-		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4:
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
 			if not bool(level.get("infinite", false)):
 				return false
 			if not k.echo:

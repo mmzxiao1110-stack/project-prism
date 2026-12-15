@@ -7,7 +7,7 @@ func lvl(rows: Array, floor_rows: Array, player: Vector2i) -> Dictionary:
 	var h := rows.size(); var w: int = rows[0].length()
 	var L := LevelData.create(w, h)
 	L["players"] = [[player.x, player.y]]
-	var B := {"W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
+	var B := {"Z": LevelState.SENSE, "W": LevelState.LIFE, "K": LevelState.KILL, "r": 1, "b": 2, "g": 0, "k": 8, "P": 7, "N": 9, "O": LevelState.SENSOR, "o": LevelState.SMALL,
 		"T": LevelState.TELEPORT, "S": LevelState.SWITCH, "I": LevelState.INDEX, "L": LevelState.SLIME}
 	var PI_ := {">": 0, "<": 1, "v": 2, "^": 3}
 	for y in h:
@@ -537,5 +537,42 @@ func _init():
 	s = mk([".W.....", "..W....", "WWW....", ".......", ".......", "......."], [], Vector2i(6, 5))
 	for t in 4: s.interact()
 	check("life: a glider moves one cell down-right in 4 generations", at(s, 2, 1) == LevelState.LIFE and at(s, 3, 2) == LevelState.LIFE and at(s, 1, 3) == LevelState.LIFE and at(s, 2, 3) == LevelState.LIFE and at(s, 3, 3) == LevelState.LIFE and at(s, 1, 0) == -1, s)
+	# ---- misc: the Sensor (reads powered wires)
+	var pw := func(st: LevelState, x: int, y: int) -> bool: return st.block_powered(st.idx(Vector2i(x, y)))
+	s = mk(["PrrrZPrrr"], [], Vector2i(0, 0))
+	check("sensor: a relay carries a powered wire on", pw.call(s, 7, 0), s)
+	s = mk([".rrrZPrrr"], [], Vector2i(0, 0))
+	check("sensor: an unpowered wire: output off", not pw.call(s, 7, 0), s)
+	s = LevelState.from_level(lvl(["PrrrZPrrr"], [], Vector2i(0, 0)), false)
+	s.auto_settle = false
+	s.update_locks()
+	var before: bool = pw.call(s, 7, 0)
+	s.step_round()
+	check("sensor: one round of delay (off before the round, on after it)", not before and pw.call(s, 7, 0), s)
+	s = mk(["....N....", ".rrrZPrrr"], [], Vector2i(0, 0))
+	check("sensor + null: NOT (no input -> on)", pw.call(s, 7, 1), s)
+	s = mk(["....N....", "PrrrZPrrr"], [], Vector2i(0, 0))
+	check("sensor + null: NOT (input -> off)", not pw.call(s, 7, 1), s)
+	s = mk(["...b...", "...b...", "PrrZPrr", "...P...", "...b...", "...b..."], [], Vector2i(6, 5))
+	check("sensor: crossing, left wire on -> right output on", pw.call(s, 5, 2), s)
+	check("sensor: crossing, top wire off -> bottom output off", not pw.call(s, 3, 4), s)
+	s = mk(["..Pb...", "...b...", ".rrZPrr", "...P...", "...b...", "...b..."], [], Vector2i(6, 5))
+	check("sensor: crossing, top wire on -> bottom on", pw.call(s, 3, 4), s)
+	check("sensor: crossing, left wire off -> right off (no mixing)", not pw.call(s, 5, 2), s)
+	s = mk(["...P...", "...b...", "rrPZPrr", "...r...", "...P..."], [], Vector2i(6, 4))
+	check("sensor: AND, both wires on -> outputs on", pw.call(s, 0, 2) and pw.call(s, 6, 2), s)
+	s = mk(["...P...", "...b...", "rrPZPrr", "...r...", "......."], [], Vector2i(6, 4))
+	check("sensor: AND, one wire off -> outputs off", not pw.call(s, 0, 2) and not pw.call(s, 6, 2), s)
+	# NAND = two inverters whose outputs merge into one wire (OR is free)
+	s = mk(["..N....", "PrZPr..", "....r..", "..N.rrr", ".rZPr..", "......."], [], Vector2i(6, 5))
+	check("sensor: NAND from two NOTs, one input on -> out on", pw.call(s, 6, 3), s)
+	s = mk(["..N....", "PrZPr..", "....r..", "..N.rrr", "PrZPr..", "......."], [], Vector2i(6, 5))
+	check("sensor: NAND from two NOTs, both inputs on -> out off", not pw.call(s, 6, 3), s)
+	# a clock: three inverters in a loop keep flipping in play
+	s = mk([".N..N..N..", "rZPrZPrZPr", "r........r", "rrrrrrrrrr", ".........."], [], Vector2i(0, 4), false)
+	var flips := 0
+	for t in 40:
+		if s.step_round(): flips += 1
+	check("sensor: a loop of inverters ticks forever in play (a clock)", flips >= 30, s)
 	print("FAILS: %d" % fails)
 	quit()
