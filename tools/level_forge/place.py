@@ -1,6 +1,6 @@
 """Put generated levels on a campaign map.
 
-  python3 place.py <map.json> <level dir> <prefix> <file1.json> ... <file15.json>
+  python3 place.py <map.json> <level dir> <prefix> <file1.json> ... <file15.json> [--replace]
 
 The level files are copied into levels/campaign/<map id>/<prefix>NN.json.
 A map with no levels yet gets them as its whole map: the first ones on the
@@ -57,7 +57,7 @@ def free_path(taken, start, n):
 
 def main():
     map_path, level_dir, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
-    files = sys.argv[4:]
+    files = [f for f in sys.argv[4:] if not f.startswith("--")]
     m = json.load(open(map_path))
     ids = []
     for i, f in enumerate(files):
@@ -66,6 +66,8 @@ def main():
         ids.append(nid)
     res = "res://" + level_dir.rstrip("/") + "/%s.json"
     has_levels = any(n.get("file") for n in m["nodes"])
+    if "--replace" in sys.argv:
+        has_levels = False   # the new levels become the whole map
     if not has_levels:
         n_main = len(ids) - 4
         # the main road: a snake of rows of 5 (y = 4, 3, 2, ...), each row
@@ -74,7 +76,7 @@ def main():
         m["roads"] = []
         cells = []
         for r in range(0, n_main, 5):
-            row = ids[r:r + 5]
+            row = ids[r:min(r + 5, n_main)]
             xs = list(range(1, 1 + len(row)))
             if (r // 5) % 2:
                 xs.reverse()

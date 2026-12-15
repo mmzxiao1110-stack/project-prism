@@ -79,6 +79,141 @@
 				7,
 				1
 			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x01.json",
+			"id": "x01",
+			"kind": "side",
+			"slot": [
+				6,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x02.json",
+			"id": "x02",
+			"kind": "side",
+			"slot": [
+				6,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x03.json",
+			"id": "x03",
+			"kind": "side",
+			"slot": [
+				7,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x04.json",
+			"id": "x04",
+			"kind": "side",
+			"slot": [
+				8,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x05.json",
+			"id": "x05",
+			"kind": "side",
+			"slot": [
+				9,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x06.json",
+			"id": "x06",
+			"kind": "side",
+			"slot": [
+				10,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x07.json",
+			"id": "x07",
+			"kind": "side",
+			"slot": [
+				11,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x08.json",
+			"id": "x08",
+			"kind": "side",
+			"slot": [
+				12,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x09.json",
+			"id": "x09",
+			"kind": "side",
+			"slot": [
+				13,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x10.json",
+			"id": "x10",
+			"kind": "side",
+			"slot": [
+				14,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x11.json",
+			"id": "x11",
+			"kind": "side",
+			"slot": [
+				15,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x12.json",
+			"id": "x12",
+			"kind": "side",
+			"slot": [
+				16,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x13.json",
+			"id": "x13",
+			"kind": "side",
+			"slot": [
+				17,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x14.json",
+			"id": "x14",
+			"kind": "side",
+			"slot": [
+				18,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/dream/x15.json",
+			"id": "x15",
+			"kind": "side",
+			"slot": [
+				19,
+				3
+			]
 		}
 	],
 	"order": 2,
@@ -123,6 +258,81 @@
 			"a": "n2",
 			"b": "end",
 			"style": "solid"
+		},
+		{
+			"a": "n2",
+			"b": "x01",
+			"style": "dotted"
+		},
+		{
+			"a": "x01",
+			"b": "x02",
+			"style": "dotted"
+		},
+		{
+			"a": "x02",
+			"b": "x03",
+			"style": "dotted"
+		},
+		{
+			"a": "x03",
+			"b": "x04",
+			"style": "dotted"
+		},
+		{
+			"a": "x04",
+			"b": "x05",
+			"style": "dotted"
+		},
+		{
+			"a": "x05",
+			"b": "x06",
+			"style": "dotted"
+		},
+		{
+			"a": "x06",
+			"b": "x07",
+			"style": "dotted"
+		},
+		{
+			"a": "x07",
+			"b": "x08",
+			"style": "dotted"
+		},
+		{
+			"a": "x08",
+			"b": "x09",
+			"style": "dotted"
+		},
+		{
+			"a": "x09",
+			"b": "x10",
+			"style": "dotted"
+		},
+		{
+			"a": "x10",
+			"b": "x11",
+			"style": "dotted"
+		},
+		{
+			"a": "x11",
+			"b": "x12",
+			"style": "dotted"
+		},
+		{
+			"a": "x12",
+			"b": "x13",
+			"style": "dotted"
+		},
+		{
+			"a": "x13",
+			"b": "x14",
+			"style": "dotted"
+		},
+		{
+			"a": "x14",
+			"b": "x15",
+			"style": "dotted"
 		}
 	],
 	"theme": "dream",
