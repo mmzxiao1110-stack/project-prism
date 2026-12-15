@@ -17,7 +17,7 @@ func _init():
 gd = os.path.join(TMP, "pretty.gd")
 open(gd, "w").write(GD)
 for make, fn in [(lambda: level(DEMO, "Computer"), "computer"),
-                 (lambda: level(PI, "Computer (pi)"), "computer-pi"),
+                 (lambda: level(PI, "Computer (pi)", True), "computer-pi"),
                  (lambda: video.level("Video"), "video")]:
     lvl, org = make()
     raw = os.path.join(TMP, fn + "_raw.json")
