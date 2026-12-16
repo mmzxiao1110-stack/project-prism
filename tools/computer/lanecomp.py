@@ -348,3 +348,33 @@ if __name__ == "__main__":
     print("\n".join(audit(t)) or "audit ok")
     g = t.grid("")
     print("\n".join(g.check()[:30]) or "check ok")
+
+
+def fill_lamp(t, xmin=25, ymin=28):
+    """Grow the lamp SL into the empty space by the DFF: a bigger pixel."""
+    from collections import deque
+    pq = (t.pq[0], t.pq[1] + 1)
+    lamp = {c for c, n in t.wire.items() if n == "SL"}
+    q = deque(lamp)
+    while q:
+        c = q.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p = (c[0] + dx, c[1] + dy)
+            x, y = p
+            if not (xmin <= x <= t.W - 2 and ymin <= y <= t.H - 3) or p in t.wire or p in t.piece or p in t.keep:
+                continue
+            bad = False
+            for ex, ey in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                r = (x + ex, y + ey)
+                v = t.piece.get(r)
+                if (v == POWER and r != pq) or v == NULL or r in t.keep:
+                    bad = True
+            if bad:
+                continue
+            t.wire[p] = "SL"
+            q.append(p)
+    return t
+
+
+def build_full():
+    return fill_lamp(build())
