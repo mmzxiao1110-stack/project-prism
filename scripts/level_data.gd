@@ -36,7 +36,7 @@ const MAX_W := 24
 const MIN_H := 3
 const MAX_H := 14
 const MAX_GOAL := 10
-const MAX_ROAM := 2048   # largest free-roam level that can be saved or loaded
+const MAX_ROAM := 4096   # largest free-roam level that can be saved or loaded
 ## Every board layer. "floor" is optional in files (only written when used).
 const LAYERS := ["blocks", "holds", "pistons", "floor"]
 
