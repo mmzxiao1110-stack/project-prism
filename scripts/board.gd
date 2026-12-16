@@ -407,6 +407,8 @@ func _colors_by_id() -> PackedInt32Array:
 	var out := PackedInt32Array()
 	out.resize(state.entity_count)
 	out.fill(LevelState.EMPTY)
+	if state.width * state.height >= CHUNK_MIN_CELLS:
+		return out   # only small boards pop on a colour change
 	for i in state.id_map.size():
 		if state.id_map[i] != LevelState.EMPTY:
 			out[state.id_map[i]] = state.color_map[i]
@@ -654,12 +656,13 @@ func _update_chunks(sliding: bool) -> void:
 			n.queue_free()
 		_chunks.clear()
 		_chunk_dirty.clear()
+		_lod_clear()
 		state.look_all = true
 	var want := _chunkable(sliding)
 	if want != _chunk_mode:
 		_chunk_mode = want
 		for n in _chunks.values():
-			n.visible = want
+			n.visible = want and not _lod_mode
 		state.look_all = true
 		_redraw = true
 	if state.look_all:
@@ -667,13 +670,17 @@ func _update_chunks(sliding: bool) -> void:
 		state.look_cells.clear()
 		if _chunk_mode:
 			_all_chunks_dirty()
+		_lod_stale = true
 	elif not state.look_cells.is_empty():
 		if _chunk_mode:
 			var w := state.width
 			for i in state.look_cells:
 				_chunk_dirty[Vector2i((i % w) / CHUNK, (i / w) / CHUNK)] = true
+		if not _lod_stale and not _lod_imgs.is_empty():
+			_lod_pending.append_array(state.look_cells)
 		state.look_cells.clear()
-	if not _chunk_mode or _chunk_dirty.is_empty():
+	_update_lod()
+	if not _chunk_mode or _lod_mode or _chunk_dirty.is_empty():
 		return
 	var vr := _view_cells(CHUNK)
 	var c0 := Vector2i(vr.position.x / CHUNK, vr.position.y / CHUNK)
@@ -682,6 +689,184 @@ func _update_chunks(sliding: bool) -> void:
 		if k.x >= c0.x and k.y >= c0.y and k.x < c1.x and k.y < c1.y:
 			_chunk_dirty.erase(k)
 			_chunk_node(k).queue_redraw()
+
+
+## Zoomed far out on a big still board, a block is only a few screen pixels:
+## drawing every sprite then costs seconds a frame. Instead the board is drawn
+## as pictures of LOD_TILE x LOD_TILE cells, a few pixels per cell, and only
+## the cells the engine says changed are painted again.
+const LOD_PX := 6.0          # below this many screen pixels per cell
+const LOD_TILE := 128        # cells per side of one picture
+var _lod_mode := false
+var _lod_res := 4            # picture pixels per cell (per side)
+var _lod_stale := true       # every cell must be painted again
+var _lod_pending := PackedInt32Array()
+var _lod_imgs := {}          # Vector2i -> Image
+var _lod_sprites := {}       # Vector2i -> Sprite2D
+var _lod_dirty := {}         # pictures to upload again
+var _lod_cache := {}         # [texture, shade] / colour -> small Image
+
+
+func _lod_clear() -> void:
+	for n in _lod_sprites.values():
+		n.queue_free()
+	_lod_sprites.clear()
+	_lod_imgs.clear()
+	_lod_dirty.clear()
+	_lod_pending.clear()
+	_lod_stale = true
+
+
+func _update_lod() -> void:
+	var want := _chunk_mode and _cell_screen_px() < LOD_PX
+	if want != _lod_mode:
+		_lod_mode = want
+		for n in _chunks.values():
+			n.visible = _chunk_mode and not want
+		for n in _lod_sprites.values():
+			n.visible = want
+		_redraw = true
+	if not _lod_mode:
+		return
+	if _lod_imgs.is_empty() or _lod_stale:
+		_lod_build()
+	elif not _lod_pending.is_empty():
+		var w := state.width
+		for i in _lod_pending:
+			_lod_paint(i, w)
+		_lod_pending.clear()
+	for k in _lod_dirty.keys():
+		var img: Image = _lod_imgs[k]
+		img.generate_mipmaps()
+		var sp: Sprite2D = _lod_sprites.get(k)
+		if sp == null:
+			sp = Sprite2D.new()
+			sp.centered = false
+			sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			sp.texture = ImageTexture.create_from_image(img)
+			sp.position = _cell_px(k * LOD_TILE)
+			sp.scale = Vector2.ONE * (float(CELL) / _lod_res)
+			add_child(sp)
+			if _overlay:
+				move_child(_overlay, -1)
+			_lod_sprites[k] = sp
+		else:
+			(sp.texture as ImageTexture).update(img)
+	_lod_dirty.clear()
+
+
+func _lod_build() -> void:
+	_lod_stale = false
+	_lod_pending.clear()
+	# 4 picture pixels a cell side, fewer on huge boards (memory: 4 bytes a pixel)
+	var cells := state.width * state.height
+	_lod_res = 4 if cells <= 1_500_000 else (2 if cells <= 6_000_000 else 1)
+	var r := _lod_res
+	for k in _lod_imgs.keys():
+		(_lod_imgs[k] as Image).fill(Color(0, 0, 0, 0))
+	for ty in ceili(state.height / float(LOD_TILE)):
+		for tx in ceili(state.width / float(LOD_TILE)):
+			var k := Vector2i(tx, ty)
+			if not _lod_imgs.has(k):
+				var cw := mini(LOD_TILE, state.width - tx * LOD_TILE)
+				var ch := mini(LOD_TILE, state.height - ty * LOD_TILE)
+				_lod_imgs[k] = Image.create(cw * r, ch * r, false, Image.FORMAT_RGBA8)
+			_lod_dirty[k] = true
+	# Lamps (most of a big screen) in runs along each row: one fill a run
+	var w := state.width
+	var lamp := LevelState.LAMP_BLOCK
+	for y in state.height:
+		var x := 0
+		var base := y * w
+		while x < w:
+			var i := base + x
+			if state.id_map[i] == LevelState.EMPTY:
+				x += 1
+				continue
+			if state.color_map[i] != lamp:
+				_lod_paint(i, w)
+				x += 1
+				continue
+			var on := state.block_powered(i)
+			var e := x + 1
+			# a run stays inside one picture
+			var stop := mini(w, (x / LOD_TILE + 1) * LOD_TILE)
+			while e < stop and state.color_map[base + e] == lamp and state.id_map[base + e] != LevelState.EMPTY \
+					and state.block_powered(base + e) == on:
+				e += 1
+			var k := Vector2i(x / LOD_TILE, y / LOD_TILE)
+			var img: Image = _lod_imgs[k]
+			img.fill_rect(Rect2i((x - k.x * LOD_TILE) * _lod_res, (y - k.y * LOD_TILE) * _lod_res,
+				(e - x) * _lod_res, _lod_res), LAMP_GAP_ON if on else LAMP_GAP_OFF)
+			x = e
+
+
+func _lod_paint(i: int, w: int) -> void:
+	var x := i % w
+	var y := i / w
+	var k := Vector2i(x / LOD_TILE, y / LOD_TILE)
+	var img: Image = _lod_imgs.get(k)
+	if img == null:
+		return
+	var r := _lod_res
+	var dst := Vector2i((x - k.x * LOD_TILE) * r, (y - k.y * LOD_TILE) * r)
+	var src = _lod_look(i)
+	if src is Color:
+		img.fill_rect(Rect2i(dst, Vector2i(r, r)), src)
+	else:
+		img.blit_rect(src, Rect2i(0, 0, r, r), dst)
+	_lod_dirty[k] = true
+
+
+## What cell i looks like, small: a solid colour or a small picture of the
+## sprite _draw_piece would draw (without its little indicator marks).
+func _lod_look(i: int) -> Variant:
+	if state.id_map[i] == LevelState.EMPTY:
+		return Color(0, 0, 0, 0)
+	if state.piston_map[i] != LevelState.EMPTY:
+		return _lod_small(PISTON_TEX[state.piston_map[i]], Color.WHITE)
+	if state.hold_map[i] == LevelState.PRISM:
+		return Color(1, 1, 1, 0.8)   # (boards with a prism never use pictures)
+	if state.hold_map[i] != LevelState.EMPTY:
+		return _lod_small(HOLD_TEX[state.hold_map[i]], Color.WHITE if state.hold_on(i) else OFF_SHADE)
+	var col := state.color_map[i]
+	if col == LevelState.LAMP_BLOCK:
+		return LAMP_GAP_ON if state.block_powered(i) else LAMP_GAP_OFF
+	if col == LevelState.POWER and state.power_linked(i):
+		return _lod_small(POWER_LINKED_ON_TEX if state.power_working(i) else POWER_LINKED_TEX, Color.WHITE)
+	if LevelState.is_belt_block(col):
+		return _lod_small(BELT_OFF_TEX[0], Color.WHITE)
+	if col >= LevelState.SENSOR:
+		return _lod_small(piece_tex(col), Color.WHITE)
+	if col == LevelState.KILL:
+		return kill_live_col if state.kill_live(i) else Color(kill_off_col, KILL_OFF_ALPHA)
+	var tex: Texture2D = BLOCK_TEX[col]
+	if state.lamp_lit(i):
+		tex = LAMP_ON_TEX if col == LevelState.POWER else NULL_ON_TEX
+	var coloured := col >= LevelState.RED and col <= LevelState.ORANGE
+	return _lod_small(tex, OFF_SHADE if coloured and not state.block_powered(i) else Color.WHITE)
+
+
+func _lod_small(tex: Texture2D, shade: Color) -> Image:
+	var key := [tex, shade, _lod_res]
+	var img: Image = _lod_cache.get(key)
+	if img == null:
+		img = tex.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		# the sprite is TILE of a CELL: leave its share of the gap clear
+		var full := Image.create(CELL, CELL, false, Image.FORMAT_RGBA8)
+		img.resize(TILE, TILE, Image.INTERPOLATE_BILINEAR)
+		full.blit_rect(img, Rect2i(0, 0, TILE, TILE), Vector2i((CELL - TILE) / 2, (CELL - TILE) / 2))
+		full.resize(_lod_res, _lod_res, Image.INTERPOLATE_LANCZOS)
+		if shade != Color.WHITE:
+			for yy in _lod_res:
+				for xx in _lod_res:
+					full.set_pixel(xx, yy, full.get_pixel(xx, yy) * shade)
+		img = full
+		_lod_cache[key] = img
+	return img
 
 
 ## The grid: hidden when cells are tiny on screen (zoomed out), and in free
