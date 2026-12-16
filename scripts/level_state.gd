@@ -210,9 +210,27 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	var blocks: Array = level["blocks"]
 	var holds: Array = level["holds"]
 	var pistons: Array = level.get("pistons", [])
+	var wd := s.width
 	for y in s.height:
-		for x in s.width:
-			var i := y * s.width + x
+		# rows at once (native) where a row has blocks only; cell by cell
+		# where holds or pistons share it
+		var brow := PackedInt32Array(blocks[y])
+		var hrow := PackedInt32Array(holds[y])
+		var prow := PackedInt32Array(pistons[y]) if y < pistons.size() else PackedInt32Array()
+		var simple := brow.size() >= wd and hrow.count(EMPTY) == hrow.size() and prow.count(EMPTY) == prow.size()
+		var base := y * wd
+		if simple:
+			if brow.count(EMPTY) == brow.size():
+				continue
+			for x in wd:
+				var b := brow[x]
+				if b != EMPTY:
+					s.color_map[base + x] = b
+					s.id_map[base + x] = s.entity_count
+					s.entity_count += 1
+			continue
+		for x in wd:
+			var i := base + x
 			var b := int(blocks[y][x])
 			var h := int(holds[y][x])
 			var p := int(pistons[y][x]) if y < pistons.size() else EMPTY
@@ -559,9 +577,10 @@ func interact() -> void:
 	anim_stage.clear()
 	_stage = 0
 	var frozen := frozen_cells()
-	for i in color_map.size():
-		if color_map[i] != EMPTY and not frozen.has(i):
-			color_map[i] = next_color(color_map[i])
+	if not _flip_fast(frozen):
+		for i in color_map.size():
+			if color_map[i] != EMPTY and not frozen.has(i):
+				color_map[i] = next_color(color_map[i])
 	_life_step()
 	update_locks()
 	var ticks := belt_ticks
@@ -571,6 +590,55 @@ func interact() -> void:
 	_end_step()
 	if auto_settle:
 		settle()
+
+
+
+## E on a big board: every red / blue / yellow block not frozen moves one
+## colour on. Two neighbours that both move stay equal (or not) as before, so
+## the blobs only change where a frozen blob touches a block that moves (they
+## could become one colour). If none does, the layout stays good: move the
+## colours blob by blob (cheap) and keep it, instead of rebuilding it all.
+## Returns false (nothing done) when the slow way is needed.
+static var flip_fast := true      # (tests switch it off to compare)
+static var flip_fast_hits := 0
+func _flip_fast(frozen: Dictionary) -> bool:
+	if not flip_fast or color_map.size() < 4096:
+		return false   # small boards: the plain loop is quick
+	_layout_fresh()   # (rebuilt if it wasn't good: good now)
+	var w := width
+	for f in frozen:
+		var fc := color_map[f]
+		var x := int(f) % w
+		var y := int(f) / w
+		for d in 4:
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx < 0 or ny < 0 or nx >= w or ny >= height:
+				continue
+			var j := ny * w + nx
+			if frozen.has(j):
+				continue
+			var c := color_map[j]
+			if c != EMPTY and next_color(c) != c and next_color(c) == fc:
+				return false
+	var flipped := PackedInt32Array()
+	for b in _blob_start.size() - 1:
+		var a := _blob_start[b]
+		var e := _blob_start[b + 1]
+		var first := _blob_cells[a]
+		var c := color_map[first]
+		var nc := next_color(c)
+		if nc == c or frozen.has(first):
+			continue
+		var cells := _blob_cells.slice(a, e)
+		for i in cells:
+			color_map[i] = nc
+		flipped.append_array(cells)
+	_lay_color = color_map.duplicate()
+	if not look_all:
+		look_cells.append_array(flipped)
+	flip_fast_hits += 1
+	return true
 
 
 ## One Game of Life generation for the Life blocks (see LIFE).
