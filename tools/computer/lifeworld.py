@@ -3,7 +3,7 @@ checks it in the engine against a plain Game of Life."""
 import json
 import sys
 
-from grid import NULL, POWER, save
+from grid import NULL, POWER, RELAY, save
 from lifekit import LifeGrid, level_of, life_step
 from run import run
 
@@ -17,6 +17,11 @@ def world(t, nx, ny, alive):
             g.paste(part, tx * t.W, ty * t.H)
             if alive[ty][tx]:
                 g.null((tx * t.W + t.init[0], ty * t.H + t.init[1]))
+        # past the right edge: the relays that would hold this column's
+        # left-going power blocks (unheld, they would be on)
+        for (x, y), v in t.piece.items():
+            if x == 0 and v == RELAY:
+                g.relay((nx * t.W, ty * t.H + y))
     return g
 
 

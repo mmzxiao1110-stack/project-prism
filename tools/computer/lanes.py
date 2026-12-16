@@ -31,8 +31,20 @@ GATES_T = [
     ("os", "A", "o", "S"), ("o3", "X", "o", "S"), ("o2", "X", "o3", "os"),
     ("nx", "A", "f", "o2"),
 ]
+GATES_R = [
+    ("w0", "X", "u", "d"), ("x", "A", "u", "d"),
+    ("v0", "X", "w0", "S"), ("ws", "A", "w0", "S"), ("y", "X", "x", "ws"),
+    ("p", "X", "l0", "v0"), ("k1", "A", "l0", "v0"),
+    ("o", "X", "p", "r0"), ("k2", "A", "p", "r0"), ("k", "X", "k1", "k2"),
+    ("q1", "X", "l1", "y"), ("a1", "A", "l1", "y"),
+    ("q2", "X", "r1", "k"), ("a2", "A", "r1", "k"),
+    ("h0", "X", "q1", "q2"), ("c", "A", "q1", "q2"), ("t", "X", "a1", "a2"), ("h1", "X", "t", "c"),
+    ("e", "X", "h0", "h1"), ("z", "X", "o", "h0"), ("ez", "A", "e", "z"), ("f", "X", "e", "ez"),
+    ("os", "A", "o", "S"), ("o3", "X", "o", "S"), ("o2", "X", "o3", "os"),
+    ("nx", "A", "f", "o2"),
+]
 import os as _os
-GATES = GATES_T if _os.environ.get("LOGIC") == "T" else GATES_W
+GATES = GATES_R if _os.environ.get("LOGIC") == "R" else GATES_T if _os.environ.get("LOGIC") == "T" else GATES_W
 RENAME_R = {"v0": "l0", "y": "l1"}    # crossing the right edge
 RENAME_L = {"v0": "r0", "y": "r1"}    # crossing the left edge
 FIXED = {0: "d", 2: "S"}             # up lanes
