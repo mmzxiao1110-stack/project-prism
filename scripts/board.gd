@@ -384,7 +384,14 @@ func fit_level(rect: Rect2, margin := 2.0) -> void:
 
 ## Zooms by `factor` keeping the point under `canvas_pos` still.
 func zoom_at(canvas_pos: Vector2, factor: float) -> void:
-	var new_scale := clampf(scale.x * factor, 0.03 if state and state.infinite else 0.08, 3.0)
+	var lo := 0.03 if state and state.infinite else 0.08
+	# a big board (a machine) must still zoom out until it all fits, with room
+	# to spare: half the scale that fits it on screen
+	if state:
+		var size := pixel_size()
+		var view := get_viewport_rect().size
+		lo = minf(lo, 0.5 * minf(view.x / size.x, view.y / size.y))
+	var new_scale := clampf(scale.x * factor, lo, 3.0)
 	position = canvas_pos - (canvas_pos - position) * (new_scale / scale.x)
 	scale = Vector2(new_scale, new_scale)
 
