@@ -484,19 +484,42 @@ static func _list_dir(folder: String) -> Array:
 		if not f.ends_with(".json"):
 			continue
 		var path := "%s/%s" % [folder, f]
-		var level := load_file(path)
-		if level.is_empty():
+		var head := _peek(path)
+		if head.is_empty():
 			continue
-		out.append({
-			"path": path,
-			"name": level["name"],
-			"width": level["width"],
-			"height": level["height"],
-			"colors": level["colors"],
-			"modified": FileAccess.get_modified_time(path),
-		})
+		head["path"] = path
+		head["modified"] = FileAccess.get_modified_time(path)
+		out.append(head)
 	out.sort_custom(func(a, b): return a["modified"] > b["modified"])
 	return out
+
+
+## A level's name, width, height and colors, read from the start of its file
+## only (they come first): lists stay quick with big machine levels around.
+## Falls back to loading the whole file if they aren't there.
+static func _peek(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var head := f.get_buffer(mini(f.get_length(), 4096)).get_string_from_utf8()
+	f.close()
+	var out := {}
+	var re := RegEx.new()
+	re.compile('"name"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")')
+	var m := re.search(head)
+	if m:
+		out["name"] = str(JSON.parse_string(m.get_string(1)))
+	for key in ["width", "height", "colors"]:
+		re.compile('"%s"\\s*:\\s*(-?\\d+)' % key)
+		m = re.search(head)
+		if m:
+			out[key] = int(m.get_string(1))
+	if out.size() == 4:
+		return out
+	var level := load_file(path)
+	if level.is_empty():
+		return {}
+	return {"name": level["name"], "width": level["width"], "height": level["height"], "colors": level["colors"]}
 
 
 static func autosave(level: Dictionary) -> void:
