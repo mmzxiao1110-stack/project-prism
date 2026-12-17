@@ -6,6 +6,8 @@ extends SceneTree
 ##      {"op": "rounds", "n": k}                      k piston rounds
 ##      {"op": "settle", "max": k}                    rounds until nothing changes
 ##      {"op": "E"}                                   press E
+##      {"op": "move", "dir": [dx, dy]}               the player tries one step
+##      {"op": "pos"}                                 prints the player's cell
 ##      {"op": "read", "name": s, "cells": [[x, y], ...]}  prints 1/0 per cell
 
 var s: LevelState
@@ -46,6 +48,16 @@ func _init():
 				print("SETTLE %d" % n)
 			"E":
 				s.interact()
+			"move":
+				s.try_move(Vector2i(int(st["dir"][0]), int(st["dir"][1])))
+			"pos":
+				print("POS %d %d" % [s.player.x + ox, s.player.y + oy])
+			"peek":
+				var o := ""
+				for a in st["cells"]:
+					var c := _c(a)
+					o += "%d/%d " % [s.color_map[s.idx(c)], s.hold_map[s.idx(c)]]
+				print("PEEK %s" % o)
 			"read":
 				var out := ""
 				for a in st["cells"]:

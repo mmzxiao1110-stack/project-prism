@@ -13,7 +13,7 @@ def run(lvl, origin, steps, tag="t"):
     with open(pp, "w") as f:
         json.dump({"level": lp, "origin": list(origin), "steps": steps}, f)
     out = subprocess.run([G, "--headless", "--path", ROOT, "-s", "res://tools/computer/harness.gd"],
-                         env=dict(os.environ, PLAN=pp), capture_output=True, text=True, timeout=600)
+                         env=dict(os.environ, PLAN=pp), capture_output=True, text=True, timeout=int(os.environ.get("RUN_TIMEOUT", 600)))
     reads, settles = [], []
     for line in out.stdout.splitlines():
         if line.startswith("READ "):
@@ -21,6 +21,10 @@ def run(lvl, origin, steps, tag="t"):
             reads.append((n, b))
         elif line.startswith("SETTLE "):
             settles.append(int(line.split()[1]))
+        elif line.startswith("PEEK "):
+            reads.append(("peek", line[5:]))
+        elif line.startswith("POS "):
+            reads.append(("pos", tuple(int(v) for v in line.split()[1:])))
     if not reads and not settles:
         print(out.stdout[-3000:], out.stderr[-3000:])
     return reads, settles

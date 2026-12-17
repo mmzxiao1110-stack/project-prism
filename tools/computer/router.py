@@ -19,6 +19,7 @@ fed by the crossing's power block. A net fed by more than one power block
 (a wired OR) never crosses and is never crossed.
 """
 from collections import deque
+import heapq
 from grid import RELAY, POWER, NULL, INDEX, SENSOR, RED, DIRS
 from lifekit import LifeGrid, LAMPC
 
@@ -39,6 +40,10 @@ class Tile:
         self.wire = {}      # cell -> net (segment)
         self.fixed = {}     # base net -> colour (RED clock block, LAMPC lamp)
         self.keep = set()   # cells that must stay empty
+        self.cross_cost = 0  # extra path length a crossing counts as
+        self.halo_cost = 0   # extra cost of a cell 2-3 cells from another net's wire
+        self.near = {}       # cell -> {nets with a wire 2-3 cells away}
+        self._join = set()   # while routing: laid pieces of this net still to reach
         self.lamp = set()   # base nets drawn as lamps (they may touch other wires)
         self.nullok = set() # base nets allowed next to a null (frozen on purpose)
         self.nocross = set()  # base nets that must not be crossed
@@ -113,6 +118,8 @@ class Tile:
         """May segment `net` lay a wire on c? (ignore: a neighbour not to look at)"""
         if c in self.piece or c in self.keep:
             return False
+        if c in self._join:
+            return True
         if c in self.wire:
             return self.wire[c] == net
         if c in self.pin and self.b(self.pin[c]) != self.b(net):
@@ -120,6 +127,8 @@ class Tile:
         bn = self.b(net)
         for q, wrap in self.nbw(c):
             if q == ignore and not wrap:
+                continue
+            if q in self._join and not wrap:
                 continue
             p = self.piece.get(q)
             if p == POWER and (wrap or net not in self.feeds[q]):
@@ -186,7 +195,7 @@ class Tile:
             for q in (add(c, v, -1), c, add(c, v)):
                 for dx, dy in DIRS:
                     r = (q[0] + dx, q[1] + dy)
-                    if self.wire.get(r) == other and r not in cells:
+                    if self.wire.get(r) == other and r not in cells and r != add(c, v, -2):
                         bad = True
             if bad:
                 continue
@@ -257,7 +266,31 @@ class Tile:
             if not seeds:
                 raise ValueError("net %s: nowhere to start" % net)
         drvgroups = [{q for q, wrap in self.nbw(d) if not wrap} for d in self.drivers(net)]
-        todo = [g for g in self.terminals(net) if not (g & set(tree))]
+        # pieces laid beforehand that don't touch each other: grow from the one
+        # by a driver, and the others are places to reach (whole)
+        extra = []
+        if tree:
+            left = set(tree)
+            comps = []
+            while left:
+                c0 = left.pop()
+                comp, st = {c0}, [c0]
+                while st:
+                    c = st.pop()
+                    for dx, dy in DIRS:
+                        q = (c[0] + dx, c[1] + dy)
+                        if q in left:
+                            left.discard(q)
+                            comp.add(q)
+                            st.append(q)
+                comps.append(comp)
+            if len(comps) > 1:
+                dcells = set().union(*drvgroups) if drvgroups else set()
+                comps.sort(key=lambda cp: not (cp & dcells))
+                tree = {c: tree[c] for c in comps[0]}
+                extra = comps[1:]
+        todo = [g for g in self.terminals(net) if not (g & set(tree))] + list(extra)
+        self._join = set().union(*extra) if extra else set()
         if seeds:
             rest = [g for g in todo if g not in drvgroups]
             if rest:
@@ -273,10 +306,15 @@ class Tile:
             for q in seeds:
                 prev[q] = None
                 seg[q] = net
-            dq = deque(list(tree) + seeds)
+            dist = {c: 0 for c in prev}
+            heap = [(0, i, c) for i, c in enumerate(list(tree) + seeds)]
+            heapq.heapify(heap)
+            cnt = len(heap)
             hit = None
-            while dq:
-                c = dq.popleft()
+            while heap:
+                dc, _, c = heapq.heappop(heap)
+                if dc > dist.get(c, 1 << 30):
+                    continue
                 if c in want and c not in tree:
                     hit = c
                     break
@@ -285,12 +323,19 @@ class Tile:
                     break
                 for d in DIRS:
                     q = add(c, d)
-                    if not self.inside(q) or q in prev:
+                    if not self.inside(q):
+                        continue
+                    nq = dc + 1
+                    if self.halo_cost and any(n != net for n in self.near.get(q, ())):
+                        nq += self.halo_cost
+                    if dist.get(q, 1 << 30) <= nq:
                         continue
                     if self.ok(q, seg[c]):
                         prev[q] = (c, None)
                         seg[q] = seg[c]
-                        dq.append(q)
+                        dist[q] = nq
+                        cnt += 1
+                        heapq.heappush(heap, (nq, cnt, q))
                     elif cross and not multi and q not in self.wire and q not in self.piece \
                             and add(q, d) in self.wire and self.b(self.wire[add(q, d)]) != net \
                             and self.ok(q, seg[c], ignore=add(q, d)):
@@ -301,11 +346,14 @@ class Tile:
                         if v is None:
                             continue
                         land = add(q, d, 3)
-                        if land in prev:
+                        nd = dc + 1 + self.cross_cost
+                        if dist.get(land, 1 << 30) <= nd:
                             continue
                         prev[land] = (c, (d, v, ns, q))
                         seg[land] = ns
-                        dq.append(land)
+                        dist[land] = nd
+                        cnt += 1
+                        heapq.heappush(heap, (nd, cnt, land))
             if hit is None:
                 left = [sorted(g)[:3] for g in todo]
                 raise ValueError("net %s: can't reach %s" % (net, left))
@@ -315,14 +363,22 @@ class Tile:
                 pc, x = prev[c]
                 path.append((c, pc, x))
                 c = pc
+            root = net
             if c not in tree:           # a seed: the net starts here
-                self.wire[c] = net
+                if tree:                # another side of the driver: a blob of its own
+                    self._roots = getattr(self, "_roots", 0) + 1
+                    root = "%s^%d" % (net, self._roots)
+                    self.base[root] = net
+                    for d in self.drivers(net):
+                        if any(q == c for q, wrap in self.nbw(d)):
+                            self.feeds[d].add(root)
+                self.wire[c] = root
                 if c in self.pin:
-                    self.pin[c] = net
-                tree[c] = net
+                    self.pin[c] = root
+                tree[c] = root
                 seeds = []
             path.reverse()
-            rename = {}
+            rename = {net: root} if root != net else {}
             for c, pc, x in path:
                 s = seg[pc]
                 s = rename.get(s, s)
@@ -345,7 +401,31 @@ class Tile:
                     if c in self.pin:
                         self.pin[c] = real
                     tree[c] = real
-            todo = [g for g in self.terminals(net) if not (g & set(tree))]
+            for cp in extra:
+                if hit in cp:
+                    s_hit = tree[hit]
+                    for q in cp:         # the piece joins the segment that reached it
+                        self.wire[q] = s_hit
+                        if q in self.pin:
+                            self.pin[q] = s_hit
+                        tree[q] = s_hit
+            extra = [cp for cp in extra if hit not in cp]
+            self._join = set().union(*extra) if extra else set()
+            todo = [g for g in self.terminals(net) if not (g & set(tree))] + list(extra)
+            # one driver: every side of its power block is the same net, so a
+            # branch may also start from another side of it
+            drv = self.drivers(net)
+            if todo and len(drv) == 1:
+                seeds = [q for q, wrap in self.nbw(drv[0])
+                         if not wrap and q not in tree and self.ok(q, net)]
+        self._join = set()
+        if True:                        # note where this net runs, for halo_cost
+            for (x, y), sname in self.wire.items():
+                if self.b(sname) != net:
+                    continue
+                for k in (2, 3):
+                    for q in ((x + k, y), (x - k, y), (x, y + k), (x, y - k)):
+                        self.near.setdefault(q, set()).add(net)
         return tree
 
     # ------------------------------------------------------------- output
