@@ -345,7 +345,7 @@ func _init():
 	check("AND Switch: one watched side occupied, power stays off", not s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(3, 2))), s)
 	LS["players"] = [[2, 1], [2, 3]]
 	s = LevelState.from_level(LS)
-	check("W5 AND Switch: both sides occupied at the start: still OFF", not s.power_working(s.idx(Vector2i(1, 2))) and not s.power_working(s.idx(Vector2i(3, 2))), s)
+	check("W5 AND Switch: both sides occupied at the start: ON", s.power_working(s.idx(Vector2i(1, 2))) and s.power_working(s.idx(Vector2i(3, 2))), s)
 	LS["players"] = [[1, 1], [1, 3]]
 	s = LevelState.from_level(LS)
 	s.try_move(R)
@@ -444,9 +444,9 @@ func _init():
 	check("O1 Switch: a grey block still counts", at(s, 3, 0) == 0 and s.power_working(1), s)
 	# ---- W4: a Switch flips when an ON red / blue block on its watched side changes colour
 	s = mk(["rPSrP", "....."], [], Vector2i(4, 1), false)
-	check("W5 Switch: an ON block in front at the start: still OFF", not s.power_working(1), s)
+	check("W5 Switch: an ON block in front at the start: ON", s.power_working(1), s)
 	s = mk(["rPSgP", "..N..", "....."], [], Vector2i(4, 2), false)
-	check("W5 Switch with a null: something in front at the start: ON (inverted)", s.power_working(1), s)
+	check("W5 Switch with a null: something in front at the start: OFF (inverted)", not s.power_working(1), s)
 	s = mk(["rPS..", "..N..", "....."], [], Vector2i(4, 2), false)
 	check("W5 Switch with a null: nothing in front: ON (inverted)", s.power_working(1), s)
 	s = mk(["rPS.P", "...r.", "....."], [], Vector2i(3, 2), false)
@@ -467,6 +467,15 @@ func _init():
 	check("W4 Switch: the player arriving still turns it on", s.power_working(1), s)
 	s.try_move(D)
 	check("W4 Switch: the player leaving still turns it off", not s.power_working(1), s)
+	s = mk([".....", "rPS.P", "...rP", "....."], [], Vector2i(3, 3), false)
+	s.try_move(U)
+	check("W5 Switch: an ON block pushed in front turns it on", at(s, 3, 1) == 1 and s.power_working(6), s)
+	s.interact()
+	check("W5 Switch: E flips it off with the block still there", not s.power_working(6), s)
+	s.try_move(U)
+	check("W5 Switch: block pushed on, the player in front: ON", s.power_working(6), s)
+	s.try_move(D)
+	check("W5 Switch: nothing in front: OFF, no flip left behind", not s.power_working(6), s)
 	# ---- O2: an observer sees a wire another observer switches: a 3-bit E counter, no pistons
 	s = mk(["......N.......N.....", "PrIPrrZPrrIPrrZPrrIP", "........N.......N...", "...................."], [], Vector2i(0, 3))
 	var cbits := [3, 11, 19]
@@ -515,11 +524,11 @@ func _init():
 	# ---- observers sharing one power block: each one flips it
 	s = mk([".....", "..r..", ".SPSo", ".....", "....."], [], Vector2i(0, 3), false)
 	var shp := s.idx(Vector2i(2, 2))
-	check("two Switches share a power: one occupied at the start -> still off (W5)", not s.power_working(shp), s)
+	check("two Switches share a power: one occupied at the start -> on (W5)", s.power_working(shp), s)
 	s.try_move(U)
-	check("...the other becomes occupied -> on", s.power_working(shp), s)
+	check("...the other becomes occupied too -> two flips cancel: off", not s.power_working(shp), s)
 	s.try_move(D)
-	check("...it leaves -> off again", not s.power_working(shp), s)
+	check("...it leaves -> on again", s.power_working(shp), s)
 	s = mk([".....", "..r..", ".SPI.", ".....", "....."], [], Vector2i(4, 3), false)
 	shp = s.idx(Vector2i(2, 2))
 	s.try_move(U)
