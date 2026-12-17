@@ -43,3 +43,27 @@ A frame takes about 90 rounds to draw (the frame's row has to pass 64 Relays).
 With Rounds on Max that's about half a second a frame (most of it is drawing
 the 320 x 204 board). Edit `APPLE` / `frames()` in `video.py` to change the animation,
 then `export.py`; `t_video.py` checks every frame in the engine.
+
+# Tic-tac-toe (levels/machines/tictactoe.json)
+
+You play X against a machine that can't be beaten: its moves come from a
+full minimax search of the game (`ttt_rom.py`), burned into a ROM with one
+row per board you can reach (500 rows). The best you can do is a draw.
+
+- **Choose a square** by standing in the 3 x 3 pen (left of the board).
+  Every square but the centre has a Switch in the wall beside it; the
+  centre is "no Switch on". The walls are locked, so you can't push out.
+- **Press E** to put your X there. E on a taken square, or while the
+  machine is thinking (the YOUR TURN box is dark), does nothing.
+- The machine answers with its O on the 3 x 3 board (right). WIN or DRAW
+  lights when the game ends. There's no reset: reload the level to play again.
+
+Play it with Rounds on **Max**: every move goes through the ROM, which takes
+600 to 1800 rounds (over a minute at 1x). After the level loads, the machine
+waits about 1500 rounds before it listens to the ROM (a delay line
+across the top), because the ROM's outputs flicker until they settle. E takes 44
+rounds to arrive, so don't step off a square right after pressing E.
+
+`python3 ttt.py export` rebuilds the level (`ttt.py` lays out the machine,
+`router.py` wires it). `python3 t_ttt.py 1 <seed>` plays a random game
+in the engine and checks every board against the minimax.

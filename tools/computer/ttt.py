@@ -15,6 +15,7 @@ answers with its O. The board is the 3 x 3 Lamp display.
 
 Everything but the ROM sits above it and is wired by router.py.
 """
+import sys
 from grid import *
 from parts import decoder_rom
 from lifekit import LifeGrid, LAMPC, level_of
@@ -38,7 +39,10 @@ ORDER = ["O%d" % k for k in range(8, -1, -1)] + ["READY"] + ["E%d" % k for k in 
     ["WIN", "DRAW"] + DISP
 UP = set(range(len(ttt_rom.OUTS)))       # every output leaves through the top
 
-TW, TH = 350, 160     # routing tile: x 0..TW-1, machine y -TH+3 .. 2
+TW, TH = 350, 160
+# the power-on delay: DL_ROWS rows of DL_N buffer stages (wire, relay, power)
+DL_ROWS, DL_N, ARM_X = 13, 115, 345
+CK_ROWS, CK_N, CKX, CKY = 2, 22, 150, -128   # the E pulse's delay line (2 rows)     # routing tile: x 0..TW-1, machine y -TH+3 .. 2
 OY = TH - 3
 
 
@@ -212,8 +216,8 @@ def build():
         b.frozen_index(x, -3, "t%s%d" % (who, k), ["L%d" % m, "s%s%d" % (who, k)])
         if who == "X":                       # t = sel AND go
             b.and2(x, -6, "sel%d" % k, "go", "t%s%d" % (who, k))
-        else:                                # t = the ROM's O move
-            b.relay1(x, -6, "N", "rO%d" % k, "t%s%d" % (who, k))
+        else:                                # t = the ROM's O move AND arm
+            b.and2(x, -6, "rO%d" % k, "arm", "t%s%d" % (who, k))
     # ---- the pen. Each Switch's power runs out to a buffer relay; the buffer's
     #   power feeds the square's wire (q<k>) on out, and a short spur of the ring
     #   beside it. The ring is an OR chain going clockwise: each link touches one
@@ -296,12 +300,30 @@ def build():
     b.lay("rREADY", *[(xr, y) for y in range(-1, -37, -1)])
     # ---- E clock, go and ready: above the O wires, left of the E row
     LX, LY = 150, -40
-    b.B(LX, LY, "W", "clk")                       # a Blinker on a powered red block:
-    b.lay("clk", (LX - 1, LY))                    # one "ck" pulse per E
-    b.P(LX - 2, LY, "clk")
+    b.B(LX - 3, LY, "W", "clk")                   # a Blinker on a powered red block:
+    b.lay("clk", (LX - 4, LY))                    # one "ck" pulse per E
+    b.P(LX - 5, LY, "clk")
     t.fixed["clk"] = RED
-    b.P(LX + 1, LY, "ck")
-    b.keep((LX, LY - 1), (LX, LY + 1))
+    b.P(LX - 2, LY, "ckd0")
+    # E waits CK_DELAY rounds, so it reads which square you're on only after
+    # the pen's signals have settled (the centre's comes through 8 relays)
+    # (the E row's OR chain is the slow part: ~3 rounds per square it passes)
+    n = 0
+    for row in range(CK_ROWS):
+        y = CKY - 2 * row
+        right = row % 2 == 0
+        for j in range(CK_N):
+            x = CKX + 3 * j if right else CKX + 3 * CK_N - 1 - 3 * j
+            d = 1 if right else -1
+            out = "ck" if n == CK_ROWS * CK_N - 1 else "ckd%d" % (n + 1)
+            if not (row and j == 0):
+                b.lay("ckd%d" % n, (x, y))
+            b.R(x + d, y, **{"W" if right else "E": "ckd%d" % n})
+            b.P(x + 2 * d, y, out)
+            if j == CK_N - 1 and out != "ck":      # turn up to the next row
+                b.lay(out, (x + 2 * d, y - 1), (x + 2 * d, y - 2))
+            n += 1
+    b.keep((LX - 3, LY - 1), (LX - 3, LY + 1))
     b.and2(LX + 3, LY, "ck", "emsel", "g1")       # g1 = ck AND emsel
     # ready = A xor B: A flips on go, B flips when the ROM says READY again.
     #   [go relay][P goA][goA][A][P ready][B][rdyT][P rdyT][READY relay]
@@ -319,7 +341,13 @@ def build():
     b.R(RX_ - 4, RY_, N="g1", S="ready")
     b.P(RX_ - 3, RY_, "goA")
     b.P(RX_ - 5, RY_, "go")
-    b.relay1(RX_ + 4, RY_, "E", "rREADY", "rdyT")
+    b.and2(RX_ + 4, RY_, "rREADY", "arm", None, out2="rdyT", axis="EW")   # READY AND arm
+    # ---- arm: the delay line above the tile (machine()) ends in this relay.
+    #   Relays start off, so the ROM's outputs flicker for ~1000 rounds after
+    #   the level loads; nothing listens to them (O moves, READY) until arm.
+    t.keep.discard(b.c(ARM_X, -OY))
+    b.lay("armin", (ARM_X, -OY))
+    b.relay1(ARM_X, -OY + 1, "N", "armin", "arm")
     # ---- display: 3 x 3 squares (X lamp in an O ring). Each board column has a
     #   channel on its left; the six wires climb it and peel off under their square.
     DY, DPX, DPY = -112, 32, 20
@@ -348,8 +376,8 @@ def build():
     return b, rg, OX, R, player
 
 
-ROUTE_FIRST = ["rO%d" % k for k in range(8, -1, -1)] + \
-    ["ready", "emsel", "ck", "g1", "go", "rREADY"] + ["rg%d" % i for i in range(7)] + \
+ROUTE_FIRST = ["ready", "arm"] + ["rO%d" % k for k in range(8, -1, -1)] + \
+    ["emsel", "ckd0", "ck", "g1", "go", "rREADY"] + ["rg%d" % i for i in range(7)] + \
     ["sel%d" % k for k in range(8, -1, -1)] + \
     ["r" + d for d in reversed(DISP)]
 
@@ -360,6 +388,31 @@ def route(b):
         b.t.halo_cost = 3 if n.startswith("sel") else 0
         b.t.route(n)
     return b.t.ncross
+
+
+def delay_line(g):
+    """DL_ROWS x DL_N buffer stages snaking above the tile, from an always-on
+    power block to the arm relay's wire (one round per stage)."""
+    top = -OY - 2 - 2 * (DL_ROWS - 1)
+    assert ARM_X == 3 * DL_N and DL_ROWS % 2 == 1
+    g.power((0, top), "dl0")
+    n = 0
+    for r in range(DL_ROWS):
+        y = top + 2 * r
+        d, xa = (1, 1) if r % 2 == 0 else (-1, ARM_X)
+        for j in range(DL_N):
+            x = xa + d * 3 * j
+            if not (r % 2 == 1 and j == 0):
+                g.wire("dl%d" % n, (x, y))
+            g.relay((x + d, y))
+            last = r == DL_ROWS - 1 and j == DL_N - 1
+            out = "armin" if last else "dl%d" % (n + 1)
+            g.power((x + 2 * d, y), out)
+            if j == DL_N - 1 and not last:     # turn down to the next row
+                g.wire(out, (x + 2 * d, y + 1), (x + 2 * d, y + 2))
+            n += 1
+    g.wire("armin", (ARM_X, -OY - 1))
+    return n
 
 
 def machine():
@@ -380,6 +433,7 @@ def machine():
         else:
             g.put((x, y), v)
     g.fixed.update(tg.fixed)
+    delay_line(g)
     lane = lambda o: (OX + 4 * ORDER.index(o), -5)
     pins = {"X": [(4 * LIT["X", k] + 1, -2) for k in range(9)], "O": [(4 * LIT["O", k] + 1, -2) for k in range(9)],
             "ready": b.ready_at, "READY": lane("READY"), "WIN": lane("WIN"), "DRAW": lane("DRAW")}
@@ -438,7 +492,34 @@ def level(name="Tic-tac-toe"):
     return lvl, (x0, y0), pins, player
 
 
-if __name__ == "__main__":
+def compact(lvl):
+    """Drop each row's trailing empties (free-roam levels load short rows)."""
+    for key in ("blocks", "holds"):
+        rows = []
+        for r in lvl[key]:
+            n = len(r)
+            while n and r[n - 1] == -1:
+                n -= 1
+            rows.append(r[:n])
+        lvl[key] = rows
+    lvl.pop("pistons", None)
+    return lvl
+
+
+def export(path=None):
+    import json, os
+    path = path or os.path.join(os.path.dirname(__file__), "..", "..", "levels", "machines", "tictactoe.json")
+    lvl, org, pins, player = level()
+    lvl = compact(lvl)
+    with open(path, "w") as f:
+        json.dump(lvl, f, separators=(",", ":"))
+    return lvl, org, pins, player
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["export"]:
+    lvl, org, pins, player = export()
+    print("wrote tictactoe.json", len(lvl["blocks"][0]) if lvl["blocks"] else 0, "rows", len(lvl["blocks"]))
+elif __name__ == "__main__":
     import time
     t0 = time.time()
     g, player, bedrock, pins, nx = machine()
