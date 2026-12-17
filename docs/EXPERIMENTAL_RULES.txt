@@ -133,6 +133,9 @@ W4  A Switch reacts to changes: every change on a watched side flips it.
     blue block there changing colour on E (an OFF one is unseen: O1).
     E.g. an ON red block in front holds it on; E (blue) flips it off; E
     again (red) flips it back on. Undo and restart bring the flips back.
+W6  Switches settle at once: a chain of Switches reading each other's wires
+    passes a signal all the way along in the same round (Relays add a round
+    each). A loop of Switches that never settles stops after 256 passes.
 W5  A Switch with nothing in front of it is always off (on with a null,
     W2): it holds no state of its own. A side that empties forgets its
     W4 flips. Something in front when the level starts turns it on, like
