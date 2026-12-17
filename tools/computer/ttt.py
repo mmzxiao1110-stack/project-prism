@@ -39,10 +39,10 @@ ORDER = ["O%d" % k for k in range(8, -1, -1)] + ["READY"] + ["E%d" % k for k in 
     ["WIN", "DRAW"] + DISP
 UP = set(range(len(ttt_rom.OUTS)))       # every output leaves through the top
 
-TW, TH = 350, 160
+TW, TH = 400, 200
 # the power-on delay: DL_ROWS rows of DL_N buffer stages (wire, relay, power)
 DL_ROWS, DL_N, ARM_X = 13, 115, 345
-CK_ROWS, CK_N, CKX, CKY = 2, 22, 150, -128   # the E pulse's delay line (2 rows)     # routing tile: x 0..TW-1, machine y -TH+3 .. 2
+CK_ROWS, CK_N, CKX, CKY = 2, 22, 20, -150   # the E pulse's delay line (2 rows)     # routing tile: x 0..TW-1, machine y -TH+3 .. 2
 OY = TH - 3
 
 
@@ -348,46 +348,260 @@ def build():
     t.keep.discard(b.c(ARM_X, -OY))
     b.lay("armin", (ARM_X, -OY))
     b.relay1(ARM_X, -OY + 1, "N", "armin", "arm")
-    # ---- display: 3 x 3 squares (X lamp in an O ring). Each board column has a
-    #   channel on its left; the six wires climb it and peel off under their square.
-    DY, DPX, DPY = -112, 32, 20
-    lamps = {}
+    screen(b, OX)
+    return b, rg, OX, R, player
+
+
+# ------------------------------------------------------------ the game screen
+# A black frame holding only lamps: the 3 x 3 board (X, O and a cursor box
+# that follows the square you stand on) and YOUR TURN / I WIN / DRAW. Every
+# lamp is fed by a relay outside the frame through a lead across the frame;
+# the centre square's leads run in the gaps between squares.
+SQ, GAP = 15, 5                 # a square (cursor box) and the gap between squares
+SP = 4                          # track pitch beside the screen (room to cross)
+BX, BY = 277, -150              # the board's top-left (machine coordinates)
+BW = 3 * SQ + 2 * GAP           # 55
+FX0, FX1, FY0, FY1 = BX - 3, BX + BW + 2, BY - 10, BY + BW + 8     # the frame
+YP = FY1 + 14                    # the port row: every screen wire ends here, going down
+PORT_X0 = BX - 52                   # from here right, below the port row, is kept for them
+
+FONT = {   # 3 x 5; every piece of a letter touches its bottom row (the underline)
+    "Y": ["X.X", "XXX", ".X.", ".X.", ".X."], "O": ["XXX", "X.X", "X.X", "X.X", "XXX"],
+    "U": ["X.X", "X.X", "X.X", "X.X", "XXX"], "R": ["XXX", "X.X", "XX.", "X.X", "X.X"],
+    "T": ["XXX", ".X.", ".X.", ".X.", ".X."], "N": ["XX.", "X.X", "X.X", "X.X", "X.X"],
+    "D": ["XX.", "X.X", "X.X", "X.X", "XXX"], "A": ["XXX", "X.X", "XXX", "X.X", "X.X"],
+    "W": ["X...X", "X...X", "X.X.X", "X.X.X", "XXXXX"], "I": ["XXX", ".X.", ".X.", ".X.", "XXX"],
+    " ": ["...", "...", "...", "...", "..."]}
+
+
+def text(word, x0, y0):
+    """Lamp cells of `word` (top-left x0, y0) plus its underline."""
+    cells, x = [], x0
+    for ch in word:
+        for r, row in enumerate(FONT[ch]):
+            cells += [(x + c, y0 + r) for c, v in enumerate(row) if v == "X"]
+        x += len(FONT[ch][0]) + 1
+    cells += [(q, y0 + 5) for q in range(x0, x - 1)]
+    return cells
+
+
+def _line(a, b):
+    out = [a]
+    while out[-1] != b:
+        x, y = out[-1]
+        out.append((x + (b[0] > x) - (b[0] < x), y + (b[1] > y) - (b[1] < y)))
+    return out
+
+
+def _comp(cells, seed):
+    """The 4-connected piece of `cells` holding `seed`."""
+    cells, out, todo = set(cells), set(), [seed]
+    while todo:
+        c = todo.pop()
+        if c in out or c not in cells:
+            continue
+        out.add(c)
+        todo += [(c[0] + dx, c[1] + dy) for dx, dy in DIRS]
+    return out
+
+
+def screen_layout():
+    """The screen's lamps (net -> cells) and feeds [(lamp, input, side, frame cell)]."""
+    glyph, lead, feed = {}, {}, []      # net -> cells; net -> lead cells; (net, input, side, end)
+    out = {"W": lambda y: (FX0, y), "E": lambda y: (FX1, y), "N": lambda x: (x, FY0), "S": lambda x: (x, FY1)}
+    exits = {0: "W", 3: "W", 6: "W", 2: "E", 5: "E", 8: "E", 1: "N", 7: "S"}
+    # per side, in square-local coordinates: (glyph, first lead cell) for X, O, cursor
+    starts = {"W": {"X": (3, 4), "O": (1, 8), "C": (-1, 12)},
+              "E": {"X": (11, 4), "O": (13, 8), "C": (15, 12)},
+              "N": {"X": (4, 3), "O": (8, 1), "C": (12, -1)},
+              "S": {"X": (4, 11), "O": (8, 13), "C": (12, 15)}}
+    inp = {"X": "rDX%d", "O": "rDO%d", "C": "sel%d"}
     for k in range(9):
         r, c = divmod(k, 3)
-        x0, y0 = 266 + DPX * c, DY + DPY * r
-        lamps["lX%d" % k] = lamp_x(x0, y0)
-        lamps["lO%d" % k] = lamp_ring(x0 - 2, y0 - 2, 11,
-                                      gap=[(x0 - 1, y0 + 8), (x0, y0 + 8), (x0 + 1, y0 + 8)])
-        b.relay1(x0, y0 + 8, "S", "rDX%d" % k, "lX%d" % k)
-        b.relay1(x0 + 5, y0 + 10, "S", "rDO%d" % k, "lO%d" % k)
-    # WIN / DRAW: boxes high above their own outputs
-    for name, net in (("lWIN", "rWIN"), ("lDRAW", "rDRAW")):
-        xo = OX + 4 * ORDER.index(net[1:])
-        by = DY if name == "lWIN" else DY + 14
-        lamps[name] = lamp_box(xo - 4 if name == "lWIN" else xo - 1, by, 9, 9)
-        b.relay1(xo, by + 10, "S", net, name)
-        b.lay(net, *[(xo, y) for y in range(-1, by + 10, -1)])
-    lamps["lTURN"] = lamp_box(RX_ - 4, RY_ - 16, 9, 9)
-    b.relay1(RX_, RY_ - 6, "S", "ready", "lTURN")
-    for n, cells in lamps.items():
-        b.lay(n, *cells)
-        t.lamp.add(n)
-        t.fixed[n] = LAMPC
-    return b, rg, OX, R, player
+        sx, sy = BX + (SQ + GAP) * c, BY + (SQ + GAP) * r
+        glyph["lX%d" % k] = [(x, y) for x, y in lamp_x(sx + 4, sy + 4)]
+        glyph["lO%d" % k] = lamp_ring(sx + 2, sy + 2, 11)
+        glyph["lC%d" % k] = lamp_ring(sx, sy, SQ)
+        for w in "XOC":
+            net = "l%s%d" % (w, k)
+            if k == 4:     # the centre: X up the left gap, cursor down it, O up the right one
+                side = {"X": "W", "C": "W", "O": "E"}[w]
+                lx, ly = starts[side][w]
+                lane = sx - 3 if side == "W" else sx + SQ + 2
+                a = (sx + lx, sy + ly)
+                path = _line(a, (lane, a[1]))
+                if w == "C":
+                    path += _line((lane, a[1] + 1), (lane, FY1)); side = "S"; end = (lane, FY1)
+                else:
+                    path += _line((lane, a[1] - 1), (lane, FY0)); side = "N"; end = (lane, FY0)
+            else:
+                side = exits[k]
+                lx, ly = starts[side][w]
+                a = (sx + lx, sy + ly)
+                end = out[side](a[1] if side in "WE" else a[0])
+                path = _line(a, end)
+            lead[net] = path
+            feed.append((net, inp[w] % k, side, end))
+    # the words: YOUR TURN above the board, DRAW and I WIN under it
+    words = {"lYOUR": ("YOUR", BX, BY - 8, "rREADY"), "lTURN": ("TURN", BX + 40, BY - 8, "rREADY"),
+             "lDRAW": ("DRAW", BX - 2, BY + BW + 2, "rDRAW"), "lIWIN": ("I WIN", BX + 34, BY + BW + 2, "rWIN")}
+    for net, (wd, x0, y0, src) in words.items():
+        glyph[net] = text(wd, x0, y0)
+    ul = BY - 3                                   # the top words' underline row
+    lead["lYOUR"] = _line((BX - 1, ul), (FX0, ul))      # out the sides, along the underline
+    lead["lTURN"] = _line((BX + BW, ul), (FX1, ul))
+    lead["lDRAW"] = [(BX + 7, FY1)]
+    lead["lIWIN"] = [(BX + 45, FY1)]
+    feed.append(("lYOUR", "rREADY", "W", (FX0, ul)))
+    feed.append(("lTURN", "rREADY", "E", (FX1, ul)))
+    for net, x in (("lDRAW", BX + 7), ("lIWIN", BX + 45)):
+        feed.append((net, words[net][3], "S", (x, FY1)))
+    # a lead cuts a gap in any other lamp it crosses (and the cells beside it)
+    taken = {c: n for n, cs in lead.items() for c in cs}
+    lamps = {}
+    for net in glyph:
+        cells = [c for c in glyph[net] if not any(taken.get(q, net) != net for q in
+                                                    [c] + [(c[0] + dx, c[1] + dy) for dx, dy in DIRS])]
+        allc = set(cells) | set(lead[net])
+        lamps[net] = _comp(allc, lead[net][0])     # pieces cut off by gaps stay dark: drop them
+    return lamps, feed
+
+
+def screen_tracks(feed):
+    """Each feed's wire from its relay's pin to the port row under the screen,
+    nested so none cross: the left side and the top-left go down the left of
+    the screen, the right side and the top-right down the right, the bottom
+    straight down. Returns [(input, cells)], ordered by port, left to right."""
+    cx = BX + BW // 2
+    d = {"W": (-1, 0), "E": (1, 0), "N": (0, -1), "S": (0, 1)}
+    pin = lambda f: (f[3][0] + 3 * d[f[2]][0], f[3][1] + 3 * d[f[2]][1])
+    out = []
+    for grp, side, sgn, x0 in (("A", "W", -1, FX0 - 5), ("B", "E", 1, FX1 + 5)):
+        wes = sorted([f for f in feed if f[2] == side], key=lambda f: -f[3][1])       # bottom first
+        tops = sorted([f for f in feed if f[2] == "N" and (f[3][0] < cx) == (grp == "A")],
+                      key=lambda f: f[3][0] * -sgn)                                   # nearest corner first
+        for r, f in enumerate(wes + tops):
+            xt = x0 + sgn * SP * r
+            px, py = pin(f)
+            if f[2] == side:
+                cells = _line((px, py), (xt, py))
+            else:
+                yt = FY0 - 5 - 2 * (r - len(wes))
+                cells = _line((px, py), (px, yt)) + _line((px, yt), (xt, yt))[1:]
+            cells += _line(cells[-1], (xt, YP))[1:]
+            out.append((xt, f[1], cells))
+    for f in feed:
+        if f[2] == "S":
+            px, py = pin(f)
+            out.append((px, f[1], _line((px, py), (px, YP))))
+    out.sort()
+    return [(src, cells) for x, src, cells in out]
+
+
+def screen(b, OX):
+    lamps, feed = screen_layout()
+    lit = set()
+    for net, cells in lamps.items():
+        b.lay(net, *sorted(cells))
+        b.t.lamp.add(net)
+        b.t.fixed[net] = LAMPC
+        lit |= cells
+    # the frame, and nothing routed inside it
+    for x in range(FX0, FX1 + 1):
+        for y in range(FY0, FY1 + 1):
+            if (x, y) in lit:
+                continue
+            if x in (FX0, FX1) or y in (FY0, FY1):
+                b.piece(x, y, BLACK)
+            else:
+                b.keep((x, y))
+    # a relay outside the frame for every lamp
+    d = {"W": (-1, 0), "E": (1, 0), "N": (0, -1), "S": (0, 1)}
+    for net, src, side, (ex, ey) in feed:
+        dx, dy = d[side]
+        b.relay1(ex + 2 * dx, ey + 2 * dy, side, src, net)
+    # the wires from the relays to the port row, and room below it kept for them
+    tracks = screen_tracks(feed)
+    for src, cells in tracks:
+        b.lay(src, *cells)
+        b.t.roots.setdefault(src, set()).add(b.c(*cells[-1]))     # fed from the port end
+        for x, y in cells:        # wires routed later keep their distance (halo_cost)
+            for k in (2, 3):
+                for q in ((x + k, y), (x - k, y), (x, y + k), (x, y - k)):
+                    b.t.near.setdefault(b.c(*q), set()).add(src)
+    nets = {src for src, _ in tracks if src[1:] in set(ORDER[19:])}   # the ROM's: they fan in below
+    # the fan-in: each ROM wire from its port down to its ROM output, all moving
+    # left (or straight); the further right, the lower it turns, so none cross
+    ports = sorted((cells[-1][0], src) for src, cells in tracks if src in nets)
+    for rank, (px, src) in enumerate(reversed(ports)):
+        lx = OX + 4 * ORDER.index(src[1:])
+        assert lx <= px, (src, lx, px)
+        yh = -3 - 2 * rank
+        b.lay(src, *(_line((px, YP + 1), (px, yh)) + _line((px, yh), (lx, yh)) + _line((lx, yh), (lx, -2))))
+    for x in range(PORT_X0, TW - 1):
+        for y in range(YP + 1, -1):
+            c = b.c(x, y)
+            if c not in b.t.piece and c not in b.t.wire and c not in b.t.keep:
+                b.t.guard[c] = nets
+    # the band between the screen's bottom and the port row is for the two
+    # bottom cursor wires (sel4, sel7): the others reach their tracks higher up
+    for x in range(PORT_X0 - 40, FX1 + 1):
+        for y in range(FY1 + 4, YP + 1):
+            c = b.c(x, y)
+            if c not in b.t.piece and c not in b.t.wire and c not in b.t.keep:
+                b.t.guard[c] = {"sel4", "sel7"}
+    # the ROM's outputs come out in port order; wire those first, then the
+    # ones from elsewhere (the cursor, YOUR TURN), which have to cross
+    rom_nets = set(ORDER[19:])
+    b.screen_nets = [n for n in dict.fromkeys(src for src, _ in tracks) if n[1:] in rom_nets] + \
+                    [n for n in dict.fromkeys(src for src, _ in tracks) if n[1:] not in rom_nets]
+
+
+
+def _port_order():
+    lamps, feed = screen_layout()
+    order = [src[1:] for src, _ in screen_tracks(feed) if src.startswith("r") and src != "rREADY"]
+    return list(dict.fromkeys(order))
+
+
+ORDER = ORDER[:19] + _port_order()
+assert sorted(ORDER[19:]) == sorted(["WIN", "DRAW"] + DISP)
 
 
 ROUTE_FIRST = ["ready", "arm"] + ["rO%d" % k for k in range(8, -1, -1)] + \
     ["emsel", "ckd0", "ck", "g1", "go", "rREADY"] + ["rg%d" % i for i in range(7)] + \
     ["sel%d" % k for k in range(8, -1, -1)] + \
-    ["r" + d for d in reversed(DISP)]
+    ["rWIN", "rDRAW"] + ["r" + d for d in reversed(DISP)]
 
 
-def route(b):
-    for n in ROUTE_FIRST:
+def route(b, tries=40, log=False):
+    import copy
+    # rREADY (YOUR TURN) goes with the E clock's wires: its gate sits among them
+    first = [n for n in ROUTE_FIRST if n not in b.screen_nets or n == "rREADY"]
+    for n in first:
         # the sel wires keep room between them, so later ones can cross
-        b.t.halo_cost = 3 if n.startswith("sel") else 0
+        b.t.halo_cost = 3 if n.startswith("sel") or n == "rREADY" else 0
         b.t.route(n)
-    return b.t.ncross
+    b.t.halo_cost = 0
+    # the screen's wires: when one can't get through, start them over with
+    # that one first (rip up and retry)
+    order = [n for n in b.screen_nets if n not in first]
+    base = copy.deepcopy(b.t)
+    for attempt in range(tries):
+        if log: print("order", order[:6], flush=True)
+        try:
+            for n in order:
+                b.t.halo_cost = 3 if n.startswith("sel") or n == "rREADY" else 0
+                b.t.route(n)
+            return b.t.ncross
+        except ValueError as e:
+            bad = next(n for n in order if ("net %s:" % n) in str(e))
+            if log:
+                print("try", attempt, "failed on", bad, flush=True)
+            order.remove(bad)
+            order.insert(0, bad)
+            b.t = copy.deepcopy(base)
+    raise ValueError("screen wiring failed after %d tries" % tries)
 
 
 def delay_line(g):

@@ -37,6 +37,9 @@ class Tile:
         self.piece = {}     # (x, y) -> RELAY / POWER / NULL / INDEX / SENSOR
         self.feeds = {}     # power cell -> set of nets (segments)
         self.pin = {}       # cell -> net (segment) that must be a wire there
+        self.guard = {}     # cell -> the nets that may lay a wire there
+        self.extra = {}
+        self.roots = {}      # base net -> cells its signal will come in by (before it's routed)     # cell -> extra cost of a step onto it
         self.wire = {}      # cell -> net (segment)
         self.fixed = {}     # base net -> colour (RED clock block, LAMPC lamp)
         self.keep = set()   # cells that must stay empty
@@ -120,6 +123,9 @@ class Tile:
             return False
         if c in self._join:
             return True
+        g = self.guard.get(c)
+        if g is not None and self.b(net) not in g:
+            return False      # a band kept for some nets only
         if c in self.wire:
             return self.wire[c] == net
         if c in self.pin and self.b(self.pin[c]) != self.b(net):
@@ -202,7 +208,9 @@ class Tile:
             # the other net's driver must be on the -v side
             up = self.seg_cells(other, add(c, v, -1), {c})
             down = self.seg_cells(other, add(c, v, 2), {c, add(c, v)})
-            if up & down or not self.touches_driver(other, up) or self.touches_driver(other, down):
+            root = self.roots.get(self.b(other), set())
+            drv = lambda cells: self.touches_driver(other, cells) or bool(cells & root)
+            if up & down or not drv(up) or drv(down):
                 continue
             # the corners of c are empty, the east power cell free
             if not all(self.empty(add(add(c, u, a), v, bb)) for a in (-1, 1) for bb in (-1, 1)):
@@ -250,7 +258,8 @@ class Tile:
         return groups
 
     def route(self, net, cross=True):
-        segs_of = lambda: {c: s for c, s in self.wire.items() if self.b(s) == net}
+        # its own wires (pieces past a crossing, "net~k", are fed there: done)
+        segs_of = lambda: {c: s for c, s in self.wire.items() if s == net}
         multi = False
         tree = segs_of()
         seeds = []
@@ -287,8 +296,18 @@ class Tile:
             if len(comps) > 1:
                 dcells = set().union(*drvgroups) if drvgroups else set()
                 comps.sort(key=lambda cp: not (cp & dcells))
-                tree = {c: tree[c] for c in comps[0]}
-                extra = comps[1:]
+                if dcells and not (comps[0] & dcells):
+                    # none is by a driver yet: start from the driver, so any
+                    # crossing on the way carries the signal the right way
+                    extra = comps
+                    tree = {}
+                    for d in self.drivers(net):
+                        for q, wrap in self.nbw(d):
+                            if not wrap and self.ok(q, net) and q not in seeds:
+                                seeds.append(q)
+                else:
+                    tree = {c: tree[c] for c in comps[0]}
+                    extra = comps[1:]
         todo = [g for g in self.terminals(net) if not (g & set(tree))] + list(extra)
         self._join = set().union(*extra) if extra else set()
         if seeds:
@@ -325,7 +344,7 @@ class Tile:
                     q = add(c, d)
                     if not self.inside(q):
                         continue
-                    nq = dc + 1
+                    nq = dc + 1 + self.extra.get(q, 0)
                     if self.halo_cost and any(n != net for n in self.near.get(q, ())):
                         nq += self.halo_cost
                     if dist.get(q, 1 << 30) <= nq:
@@ -419,6 +438,7 @@ class Tile:
                 seeds = [q for q, wrap in self.nbw(drv[0])
                          if not wrap and q not in tree and self.ok(q, net)]
         self._join = set()
+        self.roots.pop(net, None)       # routed: its driver tells the way now
         if True:                        # note where this net runs, for halo_cost
             for (x, y), sname in self.wire.items():
                 if self.b(sname) != net:
