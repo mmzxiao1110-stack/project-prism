@@ -50,6 +50,7 @@ const KILL := 10
 const SENSOR := 11    # the Blinker: watches its sides, pulses its power block
 const SENSOR_AND := 16  # old: a Blinker toggled to AND. Levels load it as a Blinker (the layout decides now)
 const SWITCH := 17    # holds its power block on while a watched side is occupied
+const SWITCH_PASSES := 256   # most Switch / power passes in one update (update_locks)
 const INDEX := 18     # a T flip-flop: flips its power block on every rising edge
 const SLIME := 19     # green slime: glue like grey, but grey and green never stick together
 const SMALL := 12     # the small block: junction-sized, pushable, sticks to nothing, inert
@@ -266,7 +267,6 @@ static func from_level(level: Dictionary, settle_initial := true) -> LevelState:
 	for c in level.get("goal", []):
 		s.goal.append(int(c))
 	s.update_locks()
-	s._switches_start_off()
 	if settle_initial:
 		s.settle()
 	s.anim_stage.clear()
@@ -364,6 +364,38 @@ func lamp_lit(i: int) -> bool:
 ## Cells of every block that skips the next colour change: each same-colour
 ## blob touching a null block. Grey, black, lamps, holds, pistons and other colours
 ## all stop a blob from spreading.
+## frozen_cells for the current layout, worked out once per layout (E on a
+## big machine keeps the layout, so the next E reuses it), with the pairs
+## (frozen cell, neighbour that changes colour on E) _flip_fast has to check.
+var _frz := {}
+var _frz_gen := -1
+var _frz_edge := PackedInt32Array()
+func _frozen_now() -> Dictionary:
+	_layout_fresh()
+	if _frz_gen == _lay_gen:
+		return _frz
+	_frz = frozen_cells()
+	_frz_gen = _lay_gen
+	_frz_edge = PackedInt32Array()
+	var w := width
+	for f in _frz:
+		var x := int(f) % w
+		var y := int(f) / w
+		for d in 4:
+			var nx := x + DX[d]
+			var ny := y + DY[d]
+			if nx < 0 or ny < 0 or nx >= w or ny >= height:
+				continue
+			var j := ny * w + nx
+			if _frz.has(j):
+				continue
+			var c := color_map[j]
+			if c != EMPTY and next_color(c) != c:
+				_frz_edge.append(f)
+				_frz_edge.append(j)
+	return _frz
+
+
 func frozen_cells() -> Dictionary:
 	var frozen := {}
 	var stack: Array[int] = []
@@ -576,7 +608,7 @@ func interact() -> void:
 	burned_cells.clear()
 	anim_stage.clear()
 	_stage = 0
-	var frozen := frozen_cells()
+	var frozen := _frozen_now()
 	if not _flip_fast(frozen):
 		for i in color_map.size():
 			if color_map[i] != EMPTY and not frozen.has(i):
@@ -592,7 +624,6 @@ func interact() -> void:
 		settle()
 
 
-
 ## E on a big board: every red / blue / yellow block not frozen moves one
 ## colour on. Two neighbours that both move stay equal (or not) as before, so
 ## the blobs only change where a frozen blob touches a block that moves (they
@@ -605,22 +636,13 @@ func _flip_fast(frozen: Dictionary) -> bool:
 	if not flip_fast or color_map.size() < 4096:
 		return false   # small boards: the plain loop is quick
 	_layout_fresh()   # (rebuilt if it wasn't good: good now)
-	var w := width
-	for f in frozen:
-		var fc := color_map[f]
-		var x := int(f) % w
-		var y := int(f) / w
-		for d in 4:
-			var nx := x + DX[d]
-			var ny := y + DY[d]
-			if nx < 0 or ny < 0 or nx >= w or ny >= height:
-				continue
-			var j := ny * w + nx
-			if frozen.has(j):
-				continue
-			var c := color_map[j]
-			if c != EMPTY and next_color(c) != c and next_color(c) == fc:
-				return false
+	if frozen != _frz or _frz_gen != _lay_gen:
+		_frozen_now()
+		if frozen != _frz:
+			return false
+	for t in range(0, _frz_edge.size(), 2):
+		if next_color(color_map[_frz_edge[t + 1]]) == color_map[_frz_edge[t]]:
+			return false
 	var flipped := PackedInt32Array()
 	for b in _blob_start.size() - 1:
 		var a := _blob_start[b]
@@ -1030,6 +1052,13 @@ var _rel_dirty: Array[int] = []      # Relays to look at next time
 var _rel_mark := PackedByteArray()
 var _pw_full := true                 # look at every power block next time
 var _pw_cand: Array[int] = []        # power blocks (indexes) whose drive may have changed
+var _blob_changed: Array[int] = []    # blobs that turned on / off in the last _update_power
+var _sw_out := {}                     # Switch cell -> the power blocks it flips right now
+var _blob_sw := {}                    # blob -> the Switch cells watching it
+var _sw_blob_gen := -1                # the layout _blob_sw was built for
+var _sw_full_gen := -1                # the layout the Switches were last worked out in full for
+var _sw_players: Array[Vector2i] = [] # where the players were then
+var _sw_dirty := {}                   # Switch cells to look at again (a colour flip, W4)
 var _last_pulse: Array = []          # the pulsing ids at the last _update_power
 var _toggle_any := false
 var _switch_any := false
@@ -1235,9 +1264,22 @@ func _update_sensors() -> void:
 	# Index flips them while its bit for them is 1. Several observers can share
 	# one power block: each flips it, so any one of them changing flips it
 	# (like a staircase light switch).
-	for i in _switch_cells:
-		for p in _sensor_triggered(i, switch_sides(i)):
-			_held[p] ^= 1
+	if _sw_full_gen == _sensor_gen and _sensor_gen == _lay_gen and _sw_players == players:
+		# Nothing moved since the Switches were last worked out in full: keep
+		# what each one holds; update_locks rechecks the ones whose wire changed.
+		for i in _sw_out:
+			for p in _sw_out[i]:
+				_held[p] ^= 1
+	else:
+		_sw_out.clear()
+		for i in _switch_cells:
+			var outp := _sensor_triggered(i, switch_sides(i))
+			_sw_out[i] = outp
+			for p in outp:
+				_held[p] ^= 1
+		_sw_full_gen = _sensor_gen
+		_sw_players = players.duplicate()
+		_sw_dirty.clear()
 	if not _index_bits.is_empty():
 		for i in _index_cells:
 			for p in _powers_of(i):
@@ -1358,37 +1400,20 @@ func occupied_sides(i: int) -> Array[int]:
 	return out
 
 
-## The watched sides of Switch i that are "on": occupied, flipped once more
-## for every colour change an ON red / blue block made there (W4). So every
-## change on a side (arriving, leaving, changing colour) flips the Switch.
+## The watched sides of Switch i that are "on": occupied, and flipped once
+## more for every colour change an ON red / blue block made there (W4). An
+## empty side is always off and forgets its flips, so a Switch with nothing
+## in front never holds anything (W5).
 func switch_sides(i: int) -> Array[int]:
 	var out: Array[int] = []
 	for d in sensor_sides(i):
-		var on := cell_occupied(cell(i) + DIRS[d])
-		if _switch_flips.has(Vector2i(id_map[i], d)):
-			on = not on
-		if on:
+		var key := Vector2i(id_map[i], d)
+		if not cell_occupied(cell(i) + DIRS[d]):
+			# an empty side is always off, and keeps no flip behind (W5)
+			_switch_flips.erase(key)
+		elif not _switch_flips.has(key):
 			out.append(d)
 	return out
-
-
-## Every Switch starts OFF, whatever is in front of it (W5): a side that is
-## occupied at the start counts as already flipped, so only a change from
-## here on (arriving, leaving, changing colour) turns it on. A null still
-## inverts it: an inverted Switch starts ON.
-func _switches_start_off() -> void:
-	if not color_map.has(SWITCH):
-		return
-	var any := false
-	for i in color_map.size():
-		if color_map[i] != SWITCH:
-			continue
-		for d in sensor_sides(i):
-			if cell_occupied(cell(i) + DIRS[d]):
-				_switch_flips[Vector2i(id_map[i], d)] = true
-				any = true
-	if any:
-		update_locks()
 
 
 ## Switches: an ON red / blue block on a watched side changing colour since
@@ -1411,6 +1436,7 @@ func _switch_edges() -> bool:
 					_switch_flips.erase(key)
 				else:
 					_switch_flips[key] = true
+				_sw_dirty[i] = true
 				flipped = true
 	return flipped
 
@@ -1588,13 +1614,44 @@ static func _sig_occupied(sig: Array) -> bool:
 
 
 ## Starts an action or a piston round: remembers what every observer sees.
+## The observers _begin_step must remember, for this layout: all of them but
+## the Switches whose watched cells can never change colour (not red / blue,
+## or frozen by a null). Such a Switch only follows what's there (W1), which
+## update_locks works out; its colour flips (W4) can't happen.
+var _wl := PackedInt32Array()
+var _wl_gen := -1
+func _watch_list() -> PackedInt32Array:
+	if _wl_gen == _lay_gen:
+		return _wl
+	_wl_gen = _lay_gen
+	_wl = PackedInt32Array()
+	var frz := {}
+	if not _switch_cells.is_empty() and color_map.has(NULL_BLOCK):
+		frz = _frozen_now()
+	for i in _watch_cells:
+		if color_map[i] == SWITCH:
+			var fixed := true
+			for d in sensor_sides(i):
+				var c := cell(i) + DIRS[d]
+				if not in_bounds(c):
+					continue
+				var j := idx(c)
+				var cj := color_map[j]
+				if cj != EMPTY and next_color(cj) != cj and not frz.has(j):
+					fixed = false
+			if fixed:
+				continue
+		_wl.append(i)
+	return _wl
+
+
 func _begin_step() -> void:
 	_watch.clear()
 	_passed.clear()
 	if not color_map.has(SENSOR) and not color_map.has(SENSOR_AND) and not color_map.has(INDEX) and not color_map.has(SWITCH):
 		return   # no Blinker, Index or Switch: nothing needs watching
 	_layout_fresh()
-	for i in _watch_cells:
+	for i in _watch_list():
 		if i < _sensor_sides.size() and _sensor_sides[i] != 0:
 			var sigs := {}
 			for d in sensor_sides(i):
@@ -2121,7 +2178,7 @@ var _held_count := PackedInt32Array()
 ## Coloured blocks are off unless their blob (joined through the same colour)
 ## touches a power block. Holds only take powered blocks.
 var _powered := PackedByteArray()
-func _update_power() -> void:
+func _update_power(all_observers := true) -> void:
 	var n := color_map.size()
 	_layout_fresh()
 	if _power_gen != _lay_gen or _powered.size() != n:
@@ -2143,9 +2200,10 @@ func _update_power() -> void:
 		cand.assign(range(_power_cells.size()))
 	else:
 		cand = _pw_cand
-		for i in _switch_cells:
-			for p in _powers_of(i):
-				cand.append(_pw_k[p])
+		if all_observers:
+			for i in _switch_cells:
+				for p in _powers_of(i):
+					cand.append(_pw_k[p])
 		for i in _index_cells:
 			for p in _powers_of(i):
 				cand.append(_pw_k[p])
@@ -2187,6 +2245,7 @@ func _update_power() -> void:
 				break
 		if on != _blob_on[b]:
 			_blob_on[b] = on
+			_blob_changed.append(b)
 			for t in range(_blob_start[b], _blob_start[b + 1]):
 				_powered[_blob_cells[t]] = on
 			if not look_all:
@@ -2244,6 +2303,44 @@ func block_powered(i: int) -> bool:
 	return i < _powered.size() and _powered[i] == 1
 
 
+## Which Switches watch each red / blue blob (for update_locks).
+func _switch_blob_map() -> void:
+	if _sw_blob_gen == _sensor_gen and _sensor_gen == _lay_gen:
+		return
+	_sw_blob_gen = _sensor_gen
+	_blob_sw.clear()
+	for i in _switch_cells:
+		for d in sensor_sides(i):
+			var c := cell(i) + DIRS[d]
+			if not in_bounds(c):
+				continue
+			var b := _blob_of[idx(c)]
+			if b == -1:
+				continue
+			if not _blob_sw.has(b):
+				_blob_sw[b] = []
+			_blob_sw[b].append(i)
+
+
+## Works out again what the Switches in `cands` hold on; true if any changed.
+func _switch_pass(cands: Array) -> bool:
+	var changed := false
+	for i in cands:
+		var outp := _sensor_triggered(i, switch_sides(i))
+		var old: Array = _sw_out.get(i, [])
+		if outp == old:
+			continue
+		for p in old:
+			_held[p] ^= 1
+			_pw_cand.append(_pw_k[p])
+		for p in outp:
+			_held[p] ^= 1
+			_pw_cand.append(_pw_k[p])
+		_sw_out[i] = outp
+		changed = true
+	return changed
+
+
 func update_locks() -> void:
 	_update_sensors()
 	_update_power()
@@ -2253,13 +2350,24 @@ func update_locks() -> void:
 	var quiet := _quiet_gen == g
 	if _switch_any:
 		# A Switch only sees ON red / blue blocks, and what it holds on can
-		# power them: settle the two together (a few passes at most).
-		for k in 4:
-			var before := _held.duplicate()
-			_update_sensors()
-			if _held == before:
+		# power them: settle the two together, pass after pass, so a chain of
+		# Switches passes a signal all the way along at once. A loop that
+		# never settles (an odd ring of inverting Switches) stops at the cap.
+		# Only the Switches watching a wire that just turned on or off are
+		# looked at again.
+		_switch_blob_map()
+		for k in SWITCH_PASSES:
+			if _blob_changed.is_empty() and _sw_dirty.is_empty():
 				break
-			_update_power()
+			var cands := _sw_dirty
+			_sw_dirty = {}
+			for b in _blob_changed:
+				for i in _blob_sw.get(b, []):
+					cands[i] = true
+			_blob_changed.clear()
+			if not _switch_pass(cands.keys()):
+				break
+			_update_power(false)
 	if not (quiet and not _belt_any):
 		_update_belts()
 	if not _hold_cells.is_empty() and not look_all:

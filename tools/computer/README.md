@@ -61,3 +61,13 @@ from the `bad-apple-console` npm package's frame data.
 
 `badapple.py` builds it, `ba_export.py` writes the level, `t_badapple.py`
 checks every frame (and the wrap back to frame 0) in the engine.
+
+## Game of Life 10x10 without Relays (levels/machines/life10.json)
+
+Built by `life10_sw.py` from the same routed cell as the Relay version: every
+Relay is a Switch, and every wire a Switch or Index reads has a null touching
+it, so pressing E never swaps its colour (only the clocks' red blocks swap).
+Switches pass a signal along a whole chain in the same round, so each E is one
+full generation in a single round (the Relay build took about 38 rounds),
+and about 0.15 s of computing per E on the test machine (the Relay build: 0.47 s). No
+pistons were needed: nothing in the cell depends on a delay.
