@@ -153,9 +153,9 @@ def build(board):
     return t, g, added, stuck, keep
 
 
-def check(t, g, board, gens, tag="life10sw"):
+def check(t, g, board, gens, tag="life10sw", name="Game of Life 10x10"):
     ny, nx = len(board), len(board[0])
-    lvl, org = level_of(g, "Game of Life 10x10", player=(-2, -2))
+    lvl, org = level_of(g, name, player=(-2, -2))
     cells = [[tx * t.W + t.pq[0], ty * t.H + t.pq[1]] for ty in range(ny) for tx in range(nx)]
     steps = [{"op": "settle", "max": 3000}, {"op": "read", "name": "g0", "cells": cells}]
     for k in range(gens):
@@ -177,15 +177,19 @@ def check(t, g, board, gens, tag="life10sw"):
 
 if __name__ == "__main__":
     gens = int(sys.argv[1]) if len(sys.argv) > 1 else 6
-    board = square.board10()
+    board, name, out = square.board10(), "Game of Life 10x10", "life10.json"
     if "--small" in sys.argv:
         board = [r[:4] for r in board[:4]]
+    if "--5" in sys.argv:   # a blinker in the middle of a 5x5 board
+        board = [[0] * 5 for _ in range(5)]
+        board[2][1:4] = [1, 1, 1]
+        name, out = "Game of Life 5x5", "life5.json"
     t, g, added, stuck, keep = build(board)
     print("nulls added", added, "unfreezable nets", len(stuck), stuck[:8], "clock nets", len(keep))
-    ok, lvl = check(t, g, board, gens)
+    ok, lvl = check(t, g, board, gens, name=name)
     print("ALL OK" if ok else "FAILED")
     if ok and "--write" in sys.argv:
-        path = os.path.join(ROOT, "levels", "machines", "life10.json")
+        path = os.path.join(ROOT, "levels", "machines", out)
         with open(path, "w") as f:
             json.dump(compact(lvl), f, separators=(",", ":"))
         print("wrote", path)
