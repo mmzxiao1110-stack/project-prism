@@ -43,6 +43,12 @@ def freeze(g):
 
     frozen = g.frozen_nets()
     added, stuck = 0, []
+
+    def mark(q):   # the nets a new null at q freezes
+        for dx, dy in DIRS:
+            r = (q[0] + dx, q[1] + dy)
+            if r in g.net:
+                frozen.add(g.net[r])
     for n, cs in sorted(cells_of.items()):
         if n in keep or n in frozen:
             continue
@@ -62,15 +68,15 @@ def freeze(g):
             if pair:
                 for q in pair:
                     g.null(q)
+                    mark(q)
                 added += 2
-                frozen = g.frozen_nets()
                 continue
         if spot is None:
             stuck.append(n)
             continue
         g.null(spot)
+        mark(spot)
         added += 1
-        frozen = g.frozen_nets()
     return added, stuck, keep
 
 
@@ -180,6 +186,9 @@ if __name__ == "__main__":
     board, name, out = square.board10(), "Game of Life 10x10", "life10.json"
     if "--small" in sys.argv:
         board = [r[:4] for r in board[:4]]
+    if "--32" in sys.argv:  # the 32x32 board of life.json, with square cells
+        from lifeexport import board as board32
+        board, name, out = board32(), "Game of Life 32x32", "life32.json"
     if "--5" in sys.argv:   # a blinker in the middle of a 5x5 board
         board = [[0] * 5 for _ in range(5)]
         board[2][1:4] = [1, 1, 1]
