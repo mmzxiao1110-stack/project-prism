@@ -7,7 +7,9 @@ here = os.path.dirname(os.path.abspath(__file__)); cs = []
 for i in range(n):
     w, h = random.randint(4, 8), random.randint(3, 6)
     bag = random.choice(["......kkJgsto>>v<^PPo", "....>>>>vv<<^^PPooJkt", "........oo>v<^PPJkkgsPt", "....>v<^>v<^PoooJJ",
-                     "....rrbbPP1122ffffffog", "...rbP12fffffJo><t", "....rrbbPP12fffffgs>v"])
+                     "....rrbbPP1122ffffffog", "...rbP12fffffJo><t", "....rrbbPP12fffffgs>v",
+                     "....rrbbPPWW12RLDURLDUgkoX", "...rbPWRLDURLDUkkJgsXK", "...rrPPWWRLDUKKKKkgtoXb", "..rbPWRLDUffoK>v<tJX", "....rrPPWWRRLLDDUUbgg", "...rbPPWRLDUKK>v<^ooXWJ", "...rrbPPW12RLDUfffok",
+                     "....BPBPrrbW1RLDUko", "....SPSPrrbW1RLDUkoX", "....IPIPrrbW1RLDUkoX", "...BSIPPPrrb12Wfo><v", "..BSIPPPXrrbWRLDUKtg", "...SSPPrrbbW1RLf", "...BPPo>>v<^IJtr1f"])
     g = [random.choice(bag) for _ in range(w * h)]
     if random.random() < .4:   # a powered ring of belts
         for y in range(3):
@@ -16,7 +18,7 @@ for i in range(n):
     if random.random() < .7: g[b] = "*"
     under = []
     for j, c in enumerate(g):
-        if c in "oJ12*@" and random.random() < .5: under.append((j % w, j // w, random.choice("><v^ff")))
+        if c in "oJ12W*@" and random.random() < .5: under.append((j % w, j // w, random.choice("><v^ff")))
     cs.append({"id": str(i), "name": "x", "rows": ["".join(g[y * w:y * w + w]) for y in range(h)], "under": under,
                "moves": "".join(random.choice("UDLREE") for _ in range(25))})
 txt = "".join("= %s x\n%s\n%s! %s\n" % (c["id"], "\n".join(c["rows"]), "".join("& %d %d %s\n" % u for u in c["under"]), c["moves"]) for c in cs).replace("! ", "!")

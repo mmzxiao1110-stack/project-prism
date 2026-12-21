@@ -1,6 +1,6 @@
 """A level set -> levels/campaign/<map>/<id>.json with solutions, each one
 replayed in the real game.  python3 build.py <godot> <set.txt> <map>
-(levels2.txt dream, levels3.txt forest)"""
+(levels2.txt dream, levels3.txt forest, levels4.txt mono, levels5.txt farewell)"""
 import json, os, re, subprocess, sys, tempfile
 import lv
 here = os.path.dirname(os.path.abspath(__file__)); root = here + "/../../.."
@@ -16,7 +16,7 @@ for (i, l, m), r in zip(cases, runs):
     ls = r.strip().split("\n")
     inside = 0   # Nano standing inside a belt that stood up (a game oddity): never in a solution
     for k in ls:
-        k = k.split()[0]; p = int(k[-4:-2], 16); inside += (int(k[2 * p:2 * p + 2], 16) & 31) in (10, 11, 12, 13, 18)
+        k = k.split()[0]; n = 2 * l["width"] * l["height"]; p = int(k[n:n + 2], 16); inside += (int(k[2 * p:2 * p + 2], 16) // 6) in (10, 11, 12, 13, 18)
     ok = ls[-1].endswith("W") and len(ls) == len(m) + 1 and not inside
     print(i, l["name"], len(m), "steps", "WINS IN GAME" if ok else "FAILED")
     if ok: open(f"{root}/levels/campaign/{sys.argv[3]}/{i}.json", "w").write(json.dumps(l, indent="\t") + "\n")
