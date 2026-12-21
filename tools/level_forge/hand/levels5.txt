@@ -1,0 +1,253 @@
+| The 30 hand-made map 5 levels. | lines say the one idea; see sim.cpp for the letters.
+= q01 Blink
+| the Blinker fires the piston when you walk past it
+..JkkkkkkJ
+..krrrr1kk
+..kPJkkDkk
+..kBkkkokk
+@......o*k
+..JkkkJ.kk
+..JkkkkkkJ
+= q02 Tripwire
+| a tripwire: make sure nothing is listening before you cross it
+..Jrrrr1kJ
+..krJkkDkk
+..kPkkkokk
+..kBkkkokk
+@.......*k
+..JkkkkkkJ
+= q03 Kick Start
+| let the piston shove you: you shove the junction
+@........
+.Jkk.kkkJ
+.kkk.rPkk
+.k1R.W.kk
+.krJBfkkk
+.krrP*kkk
+.JkkkkkkJ
+= q04 Hold the Door
+| a Switch is on while its plate is covered: leave something on it
+..JkkkkkJ
+..k.SPkkk
+@....>.*k
+..kg.kkkk
+..k..kkkk
+..JkkkkkJ
+= q05 Unplug
+| a battery that touches a Switch only works when the Switch says so
+.JkkkkkkkkJ
+.....kkkkkk
+..S..PrWkkk
+@......f.*k
+.JkkkkkkkkJ
+= q06 Shy Door
+| it shuts when you stand in front of it: a second plate cancels the first
+.Jkkkkrrkkk
+.kkk.SPWkkk
+.kkk.JSfkkk
+@......f.*k
+.kk.okkkkkk
+.Jk..kkkkkJ
+= q07 Hand Over
+| take the Switch off one battery and put it on the other
+.Jk.kkkkkJ..
+@..S..PrWkk.
+.JkPJkkkfkk.
+...>....f.*J
+.JkkkkkkkkJ.
+= q08 Click Clack
+| an Index flips every time you step on its plate, and remembers
+..JkkkkkJ
+..kPrrWkk
+..kIJkfkk
+@.....f*k
+..JkkkkkJ
+= q09 Double Doors
+| one plate flips it, the other flips it back
+.JkkkkkkkkkJ
+.kkkrrrrWkkk
+.k.IPI.Jfkkk
+@...>...f.*k
+.JkkkkkkkkkJ
+= q10 Every Other
+| two Index blocks in a row: press twice, in the right places
+.JkkkkkkkkJ
+.kkPIrPIrPk
+.kk>kWkkkkk
+@..>.f.*kkk
+.JkkkkkkkkJ
+= q11 Leave It There
+| walking in and out counts twice: leave a block there and it counts once
+.JkkkkkkJ.
+.k.BPrIPk.
+@......>.*
+.ko.kkkkk.
+.k..kkkkk.
+.JkkkkkkJ.
+= q12 Carry On
+| only the small block can ride the belt: spend the glue first
+@....JkkkkkkJ
+..go.J....kkk
+.J.k>...J>.*k
+.k.SPkk.SPkkk
+.JkkkkkkkkkkJ
+= q13 Echo
+| light the wire, then change its colour: the Blinker sees both
+..JkkkkkkkJ
+..k.rBPr2kk
+..k.JkkkDkk
+..k.kkkkokk
+@.......o*k
+..kP.kkk.kk
+..k..kkkkkk
+..JkkkkkkkJ
+= q14 Long Reach
+| push the row until the Blinker sees the end of it
+.JkkkkkkkJ
+@.oo..BPrWkk
+.JkkkkkkkDkk
+.kkkkkkkkokk
+.........o*k
+.kkkkkkkk.kk
+.JkkkkkkkkkJ
+= q15 Chain Reaction
+| the Blinker watches a piston: it fires again when the piston goes back
+..JkkkkkkkkJ
+..kPr2R..kkk
+..kkkkkBkkkk
+..kkkkkPrr1k
+..kkkkkkkkDk
+..kkkkkkkkok
+@.........o*
+..kkkkkkkk.k
+..JkkkkkkkkJ
+= q16 Both Ends
+| a Blinker between two batteries needs both sides to change at once
+.JkPrkkkkJ.
+.kkPBPrrWkk
+.kk.rkkkDkk
+.kk.Jkkkokk
+@..P....o*k
+.........kk
+.JkkkkkkkkJ
+= q17 Opposite Day
+| a null block turns the Switch upside down
+.JkkkkkkkJ.
+.kkrrrrWkkk
+.kkPSkJfkkk
+@.X....f.*k
+.......kkkk
+.JkkkkkkkkJ
+= q18 Doorbell
+| stand on the plate and press E: the prism rides to you
+.JkkkkkkkJ
+.k*>>>.kkk
+.kkkPJ.kkk
+.kkkSk.kkk
+@........k
+.JkkkkkkkJ
+& 2 1 >
+= q19 On Schedule
+| the small block on the belt opens each door as it goes by
+.JkPkkkkkkkJ
+.ko>>>>>>kkk
+.kkkkSJkSkkk
+.kkkkPkkPkkk
+@....>..>.*k
+.JkkkkkkkkkJ
+& 2 1 >
+= q20 Burn After Reading
+| burn the Switch and the battery is free
+.JkkkkkkJ
+....krPkk
+..S..Wkkk
+@....Kkkk
+.kkkPvkkk
+.kkkk*kkk
+.JkkkkkkJ
+= q21 Say Cheese
+| the piston can pull the Switch off its battery
+.JkkkkkkkkkJ
+.kkkkkk.kPkk
+.kPr1R.Skrkk
+.kkkkkkPk2kk
+@......>.f.*
+.JkkkkkkkkkJ
+= q22 Getaway
+| move the Switch, ride the prism over, meet it at the other end
+.JJ.kkkkJ
+@..S..Prk
+.JkPkkkWk
+.kk*>>.fk
+.kkkkkk.k
+........k
+.JkkkkkkJ
+& 3 3 >
+= q23 Mood Ring
+| a Switch on a lit wire flips when the colour does
+.JkkkkkkkkkJ
+.kPrSPrWkkkk
+.kk2Jkkfkkkk
+@..f...f.*kk
+.JkkkkkkkkkJ
+= q24 Two Wrongs
+| one plate is stuck on: cover the other one too
+..JkkkkkkkJ.
+..kkrrrrWkkk
+..kSPS.Jfkkk
+@.......f.*k
+..kkk.okkkkk
+..Jkk..kkkkJ
+= q25 Tug of War
+| one Switch, two batteries, a piston that moves it between them
+.JkkkkkkkkJ
+.kkkkk.Pvkk
+.kPr2RS.vkk
+.kkkkkP.vkk
+.kkkkk>Jvkk
+@.....>kvkk
+.kkkkk..vkk
+.kkkkkkk*kk
+.JkkkkkkkkJ
+= q26 Cross-Wired
+| two plates, two doors, and one plate moves both
+krrrrrrkkJ
+JWkkkkrkkk
+kfPI.IPI.k
+*f<...@..k
+JkkkkkkkkJ
+= q27 Stage Fright
+| HARD carry a block over the belt to keep the shy door open
+@....Jk.SPrkk
+..go.Jk.JSWkk
+.J.k>.....f.*
+.k.SPk..kkkkk
+.JkkkkkkkkkkJ
+= q28 Exact Change
+| HARD ride exactly three, but press an even number of times
+.JkkkkkkkkJ
+.k*>>>>KWrP
+.kkPk.kkkkk
+.kkSk.kkkkJ
+@....fkkkkk
+.kkkkWkkkkk
+.PrIPrkkkkJ
+& 2 1 >
+= q29 Demolition
+| HARD light the kill block before you walk through the tripwire
+.JkkkkkkkkkkJ.
+.krrrWkkkkkkk.
+.krkkDbbbbbkk.
+.krkkPbkkkWkk.
+.kPkkKJrPkfkk.
+.kBkkWrrIkfkk.
+....@.....f.*J
+.JkkkkkkkkkkJ.
+= q30 Countdown
+| HARD the null blocks make it a real counter: count to five
+.JrrrrrrrrrrrkJ
+.krJXJkXJkkkrkk
+.kPIrPIrPIrPWkk
+.k>kWkkWkkkkfkk
+@.>.f..f....f*k
+.JkkkkkkkkkkkkJ

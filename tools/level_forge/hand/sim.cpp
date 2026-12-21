@@ -320,6 +320,7 @@ string key(const S&s){string k=board(s);if(!s.obs)return k;map<int,int> at;for(i
   for(auto&a:v){k+=(char)a[0];k+=(char)a[1];k+=(char)a[2];}return k;}
 S unkey(const string&k){S s;blank(s);for(int i=0;i<N;i++){int q=(u8)k[i];int fl=q%6;q/=6;s.f[i]=fl==0?NO:fl==5?F_TOG:fl-1;if(q!=30)place(s,i,q);}s.pl=(u8)k[N]|((u8)k[N+1]<<8);s.nid=N;
   for(size_t q=N+2;q+2<k.size();q+=3){int a=(u8)k[q+1],b=(u8)k[q+2];if(k[q]==1)s.bits.insert({a,b});else if(k[q]==2)s.flips.insert({a,b});else s.touch[a]=b;}
+  if(s.flips.size()){auto f=s.flips;for(int k=0;k<8;k++){s.flips=f;observers(s);power(s);}s.flips=f;} // (a Switch forgets a colour flip on a wire that's off: light the wires first)
   upd(s);return s;}
 u64 mix(u64 x){x+=0x9e3779b97f4a7c15ULL;x=(x^(x>>30))*0xbf58476d1ce4e5b9ULL;x=(x^(x>>27))*0x94d049bb133111ebULL;return x^(x>>31);}
 struct Res{int cost=-1;size_t states=0;bool big=false;size_t sets=0;string path;int quirks=0;int alt=-1;vector<string> dbg;};
