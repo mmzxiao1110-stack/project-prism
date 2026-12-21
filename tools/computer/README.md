@@ -43,3 +43,31 @@ A frame takes about 90 rounds to draw (the frame's row has to pass 64 Relays).
 With Rounds on Max that's about half a second a frame (most of it is drawing
 the 320 x 204 board). Edit `APPLE` / `frames()` in `video.py` to change the animation,
 then `export.py`; `t_video.py` checks every frame in the engine.
+
+# Bad Apple!! (levels/machines/badapple.json)
+
+The same video player, grown to a 32 x 24 Lamp screen: every E shows the next
+of 32 frames from the opening of Bad Apple!! (source frame 40 on, every 8th,
+boxed down and cut to black / white: `badapple_frames.txt`). The frames come
+from the `bad-apple-console` npm package's frame data.
+
+- A 5-bit counter per ROM bank picks the frame. The ROM is split into 16 banks
+  of 48 columns (each with its own counter and decoder) so a frame's row only
+  passes 48 Relays: about 90 rounds a frame instead of 420.
+- Banks sit left and right of the screen; the top 12 rows are fed from banks
+  above, the bottom 12 from mirrored banks below. Each screen row has a gutter
+  of 16 wires (one per pixel, a staircase so nothing crosses) that ends in a
+  Relay holding the pixel's power block, which lights a 39 x 23 Lamp.
+
+`badapple.py` builds it, `ba_export.py` writes the level, `t_badapple.py`
+checks every frame (and the wrap back to frame 0) in the engine.
+
+## Game of Life 10x10 without Relays (levels/machines/life10.json)
+
+Built by `life10_sw.py` from the same routed cell as the Relay version: every
+Relay is a Switch, and every wire a Switch or Index reads has a null touching
+it, so pressing E never swaps its colour (only the clocks' red blocks swap).
+Switches pass a signal along a whole chain in the same round, so each E is one
+full generation in a single round (the Relay build took about 38 rounds),
+and about 0.15 s of computing per E on the test machine (the Relay build: 0.47 s). No
+pistons were needed: nothing in the cell depends on a delay.
