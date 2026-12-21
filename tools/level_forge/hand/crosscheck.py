@@ -6,6 +6,7 @@ godot, n = sys.argv[1], int(sys.argv[2]); random.seed(int(sys.argv[3]) if len(sy
 here = os.path.dirname(os.path.abspath(__file__)); cs = []
 for i in range(n):
     w, h = random.randint(4, 8), random.randint(3, 6)
+    nn = random.choice([1, 2, 2, 3, 4])   # Nanos
     bag = random.choice(["......kkJgsto>>v<^PPo", "....>>>>vv<<^^PPooJkt", "........oo>v<^PPJkkgsPt", "....>v<^>v<^PoooJJ",
                      "....rrbbPP1122ffffffog", "...rbP12fffffJo><t", "....rrbbPP12fffffgs>v",
                      "....rrbbPPWW12RLDURLDUgkoX", "...rbPWRLDURLDUkkJgsXK", "...rrPPWWRLDUKKKKkgtoXb", "..rbPWRLDUffoK>v<tJX", "....rrPPWWRRLLDDUUbgg", "...rbPPWRLDUKK>v<^ooXWJ", "...rrbPPW12RLDUfffok",
@@ -16,6 +17,8 @@ for i in range(n):
             for x in range(3): g[y * w + x] = [">>v", "^P" "v", "^<<"][y][x] if y < h else "."
     a, b = random.sample(range(w * h), 2); g[a] = "@"
     if random.random() < .7: g[b] = "*"
+    for j in random.sample(range(w * h), nn - 1):
+        if g[j] not in '@*': g[j] = '@'
     under = []
     for j, c in enumerate(g):
         if c in "oJ12W*@" and random.random() < .5: under.append((j % w, j // w, random.choice("><v^ff")))

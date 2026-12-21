@@ -29,8 +29,11 @@ func key(s: LevelState) -> String:
 		elif s.piston_map[i] >= 0: p = 22 + s.piston_map[i] + (4 if s.is_extended(i) else 0)
 		elif s.head_map[i] >= 0: p = 30
 		o += "%02x" % (p * 6 + mini(s.floor_map[i], 4) + 1)
-	var pl := s.idx(s.players[0]) if not s.players.is_empty() else 65535
-	o += "%02x%02x" % [pl & 255, pl >> 8]
+	var pl := []
+	for c in s.players: pl.append(s.idx(c))
+	pl.sort()
+	o += "%02x" % pl.size()
+	for q in pl: o += "%02x%02x" % [q & 255, q >> 8]
 	for i in s.width * s.height:
 		if s.color_map[i] == 7: o += "%02x" % int(s.power_working(i))
 	return o

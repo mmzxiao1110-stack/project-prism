@@ -1,13 +1,15 @@
-# Hand-made level tools (maps 2 to 5)
+# Hand-made level tools (maps 2 to 7)
 
 `levels2.txt` holds the 15 map 2 side levels (h01-h15), `levels3.txt` the 30 map 3
-levels (r01-r30), `levels4.txt` map 4 (p01-p30) and `levels5.txt` map 5 (q01-q30), each drawn around one idea (the `|` line under its name).
+levels (r01-r30), `levels4.txt` map 4 (p01-p30), `levels5.txt` map 5 (q01-q30), `levels6.txt`
+map 6 (u01-u40) and `levels7.txt` map 7 (v01-v40, several Nanos), each drawn around one idea (the `|` line under its name).
 
-- `sim.cpp`: the rules for maps 1-5 in C++ (every campaign block): shortest solution, how many different
-  push sets solve it, and whether each piece is needed.
+- `sim.cpp`: the rules for maps 1-7 in C++ (every campaign block, any number of Nanos): shortest solution, how many different
+  push sets solve it, and whether each piece (and each Nano) is needed.
   `g++ -O2 -std=c++17 -o sim sim.cpp && ./sim check levels3.txt [id] [--show]`
 - `show1.sh <set.txt>`: checks a whole set, 4 levels at a time.
-- `fixj.py <set.txt>`: after `show1.sh`, locks every loose wall with a black junction.
+- `fixj.py <set.txt>`: locks every loose wall with a black junction (write `#` for a wall that must stay loose).
+- `sum.py <set.txt>`: after `show1.sh`, one line per level.
 - `mapgen.py`: writes a map's nodes and roads, and checks them.
 - `crosscheck.py <godot> <n> [seed]`: random boards through `sim` and the game; must print 0 mismatches.
 - `build.py <godot> <set.txt> <map>`: writes the level files, only if the solution wins in the game.

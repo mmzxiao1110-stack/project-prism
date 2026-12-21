@@ -1,22 +1,33 @@
-"""Puts a black junction in every wall island that can come loose: reads the
-"loose black" lines of ./sim check and rewrites the set.  python3 fixj.py <set.txt>"""
-import re, subprocess, sys
-f = sys.argv[1]; L = open(f).read().split("\n")
-ids = {l.split()[1]: n for n, l in enumerate(L) if l.startswith("= ")}
-for l_id, n in ids.items():
-    try: o = open("/tmp/sim_%s.txt" % l_id).read()
-    except OSError: continue
-    m = re.search(r"changes nothing:(.*)", o)
-    if not m: continue
-    pts = {tuple(map(int, p.split(","))) for p in m[1].split()}
-    r0 = n + 1
-    while L[r0].startswith("|"): r0 += 1
-    while pts:
-        st = [min(pts)]; isl = set()
-        while st:
-            p = st.pop()
-            if p in pts:
-                pts.discard(p); isl.add(p); st += [(p[0]+1,p[1]),(p[0]-1,p[1]),(p[0],p[1]+1),(p[0],p[1]-1)]
-        x, y = min(isl); r = L[r0 + y]
-        if r[x] == "k": L[r0 + y] = r[:x] + "J" + r[x+1:]; print(l_id, "J at", x, y)
+"""Locks every loose wall: each group of black blocks (k) that touches no black
+junction gets one (J) in its best-buried cell.  python3 fixj.py <set.txt>
+Write a wall that must stay loose with # instead of k."""
+import sys
+f = sys.argv[1]; L = open(f).read().split("\n"); r0 = None
+def lock(a, b):
+    g = [list(l) for l in L[a:b]]; seen = set()
+    at = lambda x, y: g[y][x] if 0 <= y < len(g) and 0 <= x < len(g[y]) else ""
+    nb = lambda x, y: [(x+1, y), (x-1, y), (x, y+1), (x, y-1)]
+    for y in range(len(g)):
+        for x in range(len(g[y])):
+            if g[y][x] != "k" or (x, y) in seen: continue
+            st = [(x, y)]; isl = {(x, y)}; ok = False
+            while st:
+                for p in nb(*st.pop()):
+                    c = at(*p)
+                    if c in ("J", "W"): ok = True
+                    if c == "k" and p not in isl: isl.add(p); st.append(p)
+            seen |= isl
+            if not ok:
+                bx, by = max(sorted(isl), key=lambda p: sum(at(*q) in ("k", "") for q in nb(*p)))
+                g[by][bx] = "J"
+    for i, r in enumerate(g): L[a + i] = "".join(r)
+n = 0
+while n < len(L):
+    if L[n].startswith("= "):
+        a = n + 1
+        while a < len(L) and L[a].startswith("|"): a += 1
+        n = a
+        while n < len(L) and L[n] and L[n][0] not in "=&|": n += 1
+        lock(a, n)
+    else: n += 1
 open(f, "w").write("\n".join(L))
