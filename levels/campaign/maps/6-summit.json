@@ -6,48 +6,75 @@
 			"kind": "start",
 			"slot": [
 				0,
-				4
+				7
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s01.json",
-			"id": "s01",
+			"file": "res://levels/campaign/summit/u01.json",
+			"id": "u01",
 			"kind": "main",
 			"slot": [
 				1,
-				4
+				7
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s02.json",
-			"id": "s02",
+			"file": "res://levels/campaign/summit/u02.json",
+			"id": "u02",
 			"kind": "main",
 			"slot": [
 				2,
-				4
+				7
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s03.json",
-			"id": "s03",
+			"file": "res://levels/campaign/summit/u03.json",
+			"id": "u03",
+			"kind": "main",
+			"slot": [
+				2,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u04.json",
+			"id": "u04",
 			"kind": "main",
 			"slot": [
 				3,
-				4
+				6
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s04.json",
-			"id": "s04",
+			"file": "res://levels/campaign/summit/u05.json",
+			"id": "u05",
 			"kind": "main",
 			"slot": [
 				4,
-				4
+				6
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s05.json",
-			"id": "s05",
+			"file": "res://levels/campaign/summit/u06.json",
+			"id": "u06",
+			"kind": "main",
+			"slot": [
+				5,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u07.json",
+			"id": "u07",
+			"kind": "main",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u08.json",
+			"id": "u08",
 			"kind": "main",
 			"slot": [
 				5,
@@ -55,35 +82,35 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s06.json",
-			"id": "s06",
-			"kind": "main",
-			"slot": [
-				5,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/summit/s07.json",
-			"id": "s07",
+			"file": "res://levels/campaign/summit/u09.json",
+			"id": "u09",
 			"kind": "main",
 			"slot": [
 				4,
-				3
+				4
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s08.json",
-			"id": "s08",
+			"file": "res://levels/campaign/summit/u10.json",
+			"id": "u10",
 			"kind": "main",
 			"slot": [
 				3,
-				3
+				4
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s09.json",
-			"id": "s09",
+			"file": "res://levels/campaign/summit/u11.json",
+			"id": "u11",
+			"kind": "main",
+			"slot": [
+				2,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u12.json",
+			"id": "u12",
 			"kind": "main",
 			"slot": [
 				2,
@@ -91,20 +118,38 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s10.json",
-			"id": "s10",
+			"file": "res://levels/campaign/summit/u13.json",
+			"id": "u13",
 			"kind": "main",
 			"slot": [
-				1,
+				3,
 				3
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s11.json",
-			"id": "s11",
+			"file": "res://levels/campaign/summit/u14.json",
+			"id": "u14",
 			"kind": "main",
 			"slot": [
-				1,
+				4,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u15.json",
+			"id": "u15",
+			"kind": "main",
+			"slot": [
+				4,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u16.json",
+			"id": "u16",
+			"kind": "main",
+			"slot": [
+				3,
 				2
 			]
 		},
@@ -112,41 +157,227 @@
 			"id": "end",
 			"kind": "end",
 			"slot": [
+				3,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u17.json",
+			"id": "u17",
+			"kind": "side",
+			"slot": [
+				3,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u18.json",
+			"id": "u18",
+			"kind": "side",
+			"slot": [
+				1,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u19.json",
+			"id": "u19",
+			"kind": "side",
+			"slot": [
+				5,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u20.json",
+			"id": "u20",
+			"kind": "side",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u21.json",
+			"id": "u21",
+			"kind": "side",
+			"slot": [
+				6,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u22.json",
+			"id": "u22",
+			"kind": "side",
+			"slot": [
+				4,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u23.json",
+			"id": "u23",
+			"kind": "side",
+			"slot": [
+				0,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u24.json",
+			"id": "u24",
+			"kind": "side",
+			"slot": [
+				7,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u25.json",
+			"id": "u25",
+			"kind": "side",
+			"slot": [
+				4,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u26.json",
+			"id": "u26",
+			"kind": "side",
+			"slot": [
+				1,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u27.json",
+			"id": "u27",
+			"kind": "side",
+			"slot": [
+				1,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u28.json",
+			"id": "u28",
+			"kind": "side",
+			"slot": [
+				1,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u29.json",
+			"id": "u29",
+			"kind": "side",
+			"slot": [
+				5,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u30.json",
+			"id": "u30",
+			"kind": "side",
+			"slot": [
+				5,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u31.json",
+			"id": "u31",
+			"kind": "side",
+			"slot": [
+				6,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u32.json",
+			"id": "u32",
+			"kind": "side",
+			"slot": [
+				3,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u33.json",
+			"id": "u33",
+			"kind": "side",
+			"slot": [
+				4,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u34.json",
+			"id": "u34",
+			"kind": "side",
+			"slot": [
 				2,
 				2
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s12.json",
-			"id": "s12",
+			"file": "res://levels/campaign/summit/u35.json",
+			"id": "u35",
 			"kind": "side",
 			"slot": [
-				1,
+				0,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u36.json",
+			"id": "u36",
+			"kind": "hard",
+			"slot": [
+				7,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u37.json",
+			"id": "u37",
+			"kind": "hard",
+			"slot": [
+				6,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u38.json",
+			"id": "u38",
+			"kind": "hard",
+			"slot": [
+				2,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/summit/u39.json",
+			"id": "u39",
+			"kind": "hard",
+			"slot": [
+				2,
 				1
 			]
 		},
 		{
-			"file": "res://levels/campaign/summit/s13.json",
-			"id": "s13",
-			"kind": "side",
-			"slot": [
-				1,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/summit/s14.json",
-			"id": "s14",
-			"kind": "side",
-			"slot": [
-				2,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/summit/s15.json",
-			"id": "s15",
-			"kind": "side",
+			"file": "res://levels/campaign/summit/u40.json",
+			"id": "u40",
+			"if": [
+				"u36",
+				"u37",
+				"u38",
+				"u39"
+			],
+			"kind": "hard",
 			"slot": [
 				3,
 				0
@@ -158,82 +389,227 @@
 	"roads": [
 		{
 			"a": "start",
-			"b": "s01",
+			"b": "u01",
 			"style": "solid"
 		},
 		{
-			"a": "s01",
-			"b": "s02",
+			"a": "u01",
+			"b": "u02",
 			"style": "solid"
 		},
 		{
-			"a": "s02",
-			"b": "s03",
+			"a": "u02",
+			"b": "u03",
 			"style": "solid"
 		},
 		{
-			"a": "s03",
-			"b": "s04",
+			"a": "u03",
+			"b": "u04",
 			"style": "solid"
 		},
 		{
-			"a": "s04",
-			"b": "s05",
+			"a": "u04",
+			"b": "u05",
 			"style": "solid"
 		},
 		{
-			"a": "s05",
-			"b": "s06",
+			"a": "u05",
+			"b": "u06",
 			"style": "solid"
 		},
 		{
-			"a": "s06",
-			"b": "s07",
+			"a": "u06",
+			"b": "u07",
 			"style": "solid"
 		},
 		{
-			"a": "s07",
-			"b": "s08",
+			"a": "u07",
+			"b": "u08",
 			"style": "solid"
 		},
 		{
-			"a": "s08",
-			"b": "s09",
+			"a": "u08",
+			"b": "u09",
 			"style": "solid"
 		},
 		{
-			"a": "s09",
-			"b": "s10",
+			"a": "u09",
+			"b": "u10",
 			"style": "solid"
 		},
 		{
-			"a": "s10",
-			"b": "s11",
+			"a": "u10",
+			"b": "u11",
 			"style": "solid"
 		},
 		{
-			"a": "s11",
+			"a": "u11",
+			"b": "u12",
+			"style": "solid"
+		},
+		{
+			"a": "u12",
+			"b": "u13",
+			"style": "solid"
+		},
+		{
+			"a": "u13",
+			"b": "u14",
+			"style": "solid"
+		},
+		{
+			"a": "u14",
+			"b": "u15",
+			"style": "solid"
+		},
+		{
+			"a": "u15",
+			"b": "u16",
+			"style": "solid"
+		},
+		{
+			"a": "u16",
 			"b": "end",
 			"style": "solid"
 		},
 		{
-			"a": "s11",
-			"b": "s12",
+			"a": "u02",
+			"b": "u17",
 			"style": "dotted"
 		},
 		{
-			"a": "s12",
-			"b": "s13",
+			"a": "u17",
+			"b": "u22",
 			"style": "dotted"
 		},
 		{
-			"a": "s13",
-			"b": "s14",
+			"a": "u22",
+			"b": "u19",
 			"style": "dotted"
 		},
 		{
-			"a": "s14",
-			"b": "s15",
+			"a": "u19",
+			"b": "u21",
+			"style": "dotted"
+		},
+		{
+			"a": "u20",
+			"b": "u21",
+			"style": "dotted"
+		},
+		{
+			"a": "u06",
+			"b": "u20",
+			"style": "dotted"
+		},
+		{
+			"a": "u20",
+			"b": "u24",
+			"style": "dotted"
+		},
+		{
+			"a": "u03",
+			"b": "u18",
+			"style": "dotted"
+		},
+		{
+			"a": "u18",
+			"b": "u23",
+			"style": "dotted"
+		},
+		{
+			"a": "u23",
+			"b": "u35",
+			"style": "dotted"
+		},
+		{
+			"a": "u35",
+			"b": "u26",
+			"style": "dotted"
+		},
+		{
+			"a": "u26",
+			"b": "u28",
+			"style": "dotted"
+		},
+		{
+			"a": "u11",
+			"b": "u28",
+			"style": "dotted"
+		},
+		{
+			"a": "u28",
+			"b": "u27",
+			"style": "dotted"
+		},
+		{
+			"a": "u12",
+			"b": "u27",
+			"style": "dotted"
+		},
+		{
+			"a": "u04",
+			"b": "u32",
+			"style": "dotted"
+		},
+		{
+			"a": "u05",
+			"b": "u25",
+			"style": "dotted"
+		},
+		{
+			"a": "u07",
+			"b": "u31",
+			"style": "dotted"
+		},
+		{
+			"a": "u14",
+			"b": "u29",
+			"style": "dotted"
+		},
+		{
+			"a": "u29",
+			"b": "u30",
+			"style": "dotted"
+		},
+		{
+			"a": "u16",
+			"b": "u34",
+			"style": "dotted"
+		},
+		{
+			"a": "u15",
+			"b": "u33",
+			"style": "dotted"
+		},
+		{
+			"a": "u33",
+			"b": "u30",
+			"style": "dotted"
+		},
+		{
+			"a": "u21",
+			"b": "u36",
+			"style": "dotted"
+		},
+		{
+			"a": "u31",
+			"b": "u37",
+			"style": "dotted"
+		},
+		{
+			"a": "u32",
+			"b": "u38",
+			"style": "dotted"
+		},
+		{
+			"a": "u34",
+			"b": "u39",
+			"style": "dotted"
+		},
+		{
+			"a": "u33",
+			"b": "u40",
 			"style": "dotted"
 		}
 	],

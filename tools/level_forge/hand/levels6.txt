@@ -1,0 +1,405 @@
+| The 40 hand-made map 6 levels: nothing new, everything mixed. | lines say the one idea; see sim.cpp for the letters.
+= u01 Tunnel
+| drill the wall first, then send the teleport block through the hole
+JkkPb1kkkkJ
+kkkkkDkkkkk
+kkkkkKkkkkk
+.t...k..kkk
+.kkkkJkSkkk
+.kPr1kkPkkk
+@...K..>*kk
+JkkkkkkkkkJ
+= u02 Short Circuit
+| burn a piece of the wire that lights the fire
+........kk
+.kk.kkkkkk
+.kPrrrWkkk
+.JkKKKKkkk
+.kkkkkKkkk
+@.....K.*k
+JkkkkkkkkJ
+= u03 Loading Dock
+| only the piston can load the belt: put the parcel under it
+JkkkkkkkkJ
+kPb1kkkkkk
+kkkDkkkkkk
+.o..kkkkkk
+.kk>>>.kkk
+.kJkPkSkkk
+.kkkkkPkkk
+@.....>*kk
+JkkkkkkkkJ
+= u04 Kick It In
+| one step on the plate is enough: the piston kicks the wall in
+JkkkkkkkkJ
+kkkPrWkkkk
+kkkSJDkkkk
+kkk.kKkkkk
+@....k.*kk
+JkkkJkkkkJ
+= u05 Lean on It
+| a wall is something on the plate too: push the Switch up against it
+JkkkkkkkkkJ
+.PS...kkkkk
+.kJk>kkkkkk
+.kkk>kkkkkk
+@...>*kkkkk
+JkkkkkkkkkJ
+= u06 Backstop
+| the teleport block flies past the plate: give it something to stop at
+.........kkk
+.kJkkkokkkkk
+.t.......kkk
+.kJkkSkkkkkk
+.kkkkPkkkkkk
+@....>*kkkkk
+JkkkkkkkkkkJ
+= u07 Lights Out
+| a belt block lies down when it has power, and then the plate is empty
+...........
+.P.......kk
+.kkkkk>kkkk
+.kJkkkSkkkk
+.kkkkkPrWkk
+.kkkkkkkfkk
+@.......f*k
+JkkkkkkkkkJ
+= u08 Dangerous Cargo
+| the kill block is just heavy cargo while it's dark
+JkkPr1kkkkkJ
+..o..K...kkk
+.kJkkkkkSkkk
+.kkkkkkkPkkk
+@.......>*kk
+JkkkkkkkkkkJ
+= u09 Spare Fuse
+| two loose wires fit the gap, only one has the right colour
+........kk
+..b..r..kk
+.Jk.kkkkkk
+.Pr.rWkkkk
+.kJkkDkkkk
+.kkkkKkkkk
+@....k.*kk
+JkkkJkkkkJ
+= u10 Royal Tour
+| the prism rides over the plate and opens your door on its way
+JkkPkkkkkJ
+k*>>>>>.kk
+kkkSkJk.kk
+kkkPkkk.kk
+@..>.....k
+JkkkkkkkkJ
+& 1 1 >
+= u11 Fetch
+| step on the plate, then back onto it: the piston grabs the battery
+JkkkkkkkkkJ
+kkkrWR.Pkkk
+kkkPkkkrkkk
+kkkIkkkWkkk
+@......f*kk
+JkkkkkkkkkJ
+= u12 Smoke Detector
+| the Switch is watching the kill block: burn it with the battery
+JkkPrWkkkkkJ
+.P...Kkkkkkk
+.kkkkSkkkkkk
+.kJkkPrWkkkk
+.kkkkkkfkkkk
+@......f*kkk
+JkkkkkkkkkkJ
+= u13 Bumper
+| the piston's head is a buffer: put it out before you shoot
+JkkkkPrkkkkkJ
+kkkkkk2kkkkkk
+kkkkkkDkkkkkk
+.t.........kk
+.kJkkSkkkkkkk
+.kkkkPkkkkkkk
+@....>*kkkkkk
+JkkkkkkkkkkkJ
+= u14 Chameleon
+| the null block keeps one red while the wire changes to match
+...........
+.X.r...bPkk
+.kkkkkSkkkk
+.kJkkkPkkkk
+.kkkkk>kkkk
+@.....>*kkk
+JkkkkkkkkkJ
+= u15 Full Stop
+| stop the belt with the parcel on the plate, then change the colour
+JkPkkkkkJ
+.o>>>>.kk
+XkkSkkkkk
+.JkPkkkkk
+.kkrkkkkk
+.kk2kkkkk
+.kkDkkkkk
+.kkKkkkkk
+@..k.*kkk
+JkkJkkkkJ
+& 1 1 >
+= u16 Loose Brick
+| the lock rides away on the belt, and the wall is a loose brick
+JkkkkkPkkkJ
+.....J>>.kk
+.....#...kk
+........Skk
+.kJkkkkkPkk
+@.......>*k
+JkkkkkkkkkJ
+& 5 1 >
+= u17 Burn the Evidence
+| the null block turns the Switch upside down: burn it
+JkkkkkkkkkkJ
+kkkkkkk2rPkk
+......XKkkkk
+.kJkkkSPkkkk
+.kkkkkk>kkkk
+@......>*kkk
+JkkkkkkkkkkJ
+= u18 Stand Up
+| take the battery away and the belt block stands up on the plate
+............
+.....P......
+.kkkk>kk>kkk
+.kJkkSJk>kkk
+.kkkkPkk>kkk
+.kkkk>kk>kkk
+@....>..>*kk
+JkkkkkkkkkkJ
+= u19 Spacer
+| two things have to land at once: put something between them
+........kkk
+.Jkokkkkkkk
+.P..o...kkk
+.kkkk>kSkkk
+.kJkk>JPkkk
+.kkkk>k>kkk
+@....>.>*kk
+JkkkkkkkkkJ
+= u20 Clear the Line
+| the battery and the fire put each other out: then the road is free
+JkkkPrWkkkkkJ
+.t..P.K....kk
+.kJkkkkkkkSkk
+.kkkkkkkkkPkk
+@.........>*k
+JkkkkkkkkkkkJ
+= u21 Flyby
+| one shot: past the Blinker, onto the plate
+JkkkkkkkkkkkJ
+.t.........kk
+.kkkBkkkkkSkk
+.kJkPrWkkkPkk
+.kkkkkDkkk>kk
+.kkkkkokkk>kk
+@.....o...>*k
+kkkkkk.kkkkkk
+JkkkkkkkkkkkJ
+= u22 Smoke Signals
+| fire the teleport block over the dark kill block, then make yours dark
+JkkkPrkkkkkJ
+kkkkk1kkkkkk
+.t...K...kkk
+.kkkkJkkSkkk
+.kPr2kkkPkkk
+@...K...>*kk
+JkkkkkkkkkkJ
+= u23 Splice
+| one push cuts a wire and mends the other
+...........
+.kJk.kkkkkk
+.PrrrrrWKkk
+.kkk.kkkKkk
+.kPr.rWkKkk
+.JkkkkDkKkk
+.kkkkkKkKkk
+@.....k.K*k
+JkkkkkJkkkJ
+= u24 Plumbing
+| along the pipe and down it, when the fire in it is out
+...........
+.t.......kk
+.kkkkkkk.kk
+.kJkkPr1Kkk
+.kkkkkkk.kk
+.kkkkkkkSkk
+.kkkkkkkPkk
+@.......>*k
+JkkkkkkkkkJ
+= u25 Set the Table
+| bring the kill block under its light, then burn the battery on it
+JkkkkkkkkkJ
+.kkkPrWkkkk
+@...P...*kk
+.kkkkk.kkkk
+.kJkkkKkkkk
+.kkkkkokkkk
+.......kkkk
+JkkkkkkkkkJ
+= u26 Tow Truck
+| the piston holds on to the kill block: let it pull it off the wire
+JkkPr1kkkJ
+.D....kkkk
+.kJkk.kkkk
+@....K.*kk
+.kkkkWrPkk
+JkkkkkkkkJ
+= u27 Extraction
+| glue pulls the Switch off its battery
+.............
+.............
+....gg.......
+.....g.......
+.Jkkkg.kkkkJ.
+.kkkkgSkkkkk.
+.kkkkkPkkkkk.
+@.....>*kkkk.
+.JkkkkkkkkkJ.
+= u28 Unstick
+| the null block has stopped the belt: lift it off with glue
+...........
+....gg.....
+.....g.....
+.JkkkgkkkkJ
+.kkkkXkkkkk
+.ko>>>.kkkk
+.kkkPkSkkkk
+.kkkkkPkkkk
+@.....>*kkk
+JkkkkkkkkkJ
+& 2 5 >
+= u29 Trim to Size
+| too tall to get in: burn the bump off
+JkPrWkkkkkJ
+kkkkKkkkkkk
+.........kk
+....g.kkSkk
+...gg.JkPkk
+......kk>kk
+@.......>*k
+JkkkkkkkkkJ
+= u30 Long Arm
+| a row of small blocks reaches across the belt
+JkkkPPkkkkJ
+.o.oo<<.kkk
+.kkkkJkSkkk
+.kPr1kkPkkk
+@...K..>*kk
+JkkkkkkkkkJ
+= u31 Close Ranks
+| with a gap they count twice: close the gap
+JkkPkkkkkJ
+.o>>o>>.kk
+.kJkkkIkkk
+.kkkkkPkkk
+@.....>*kk
+JkkkkkkkkJ
+& 4 1 >
+= u32 Dry Run
+| walking past the Blinker only helps once something is under the piston
+@.kkkkkkkk
+.BPrr1kkkk
+.kJkkDkkkk
+.kkkkokkkk
+..o...kkkk
+.kkkk.kkkk
+.kJkkSkkkk
+.kkkkPkkkk
+.....>*kkk
+JkkkkkkkkJ
+= u33 Catch the Train
+| the piston passes the parcel from belt to belt: be on time
+JkkPr1kkkkkkJ
+kkkkkDkkkkkkk
+.o>>>.kkkkkkk
+.kkPk>>>.kkkk
+.kJkkkPkSkkkk
+.kkkkkkkPkkkk
+@.......>*kkk
+JkkkkkkkkkkkJ
+= u34 Supply Chain
+| the stolen battery runs the next belt
+JkkkkkkkkkkkkJ
+kkkkkk>o>>.kkk
+kkkkkk>kkkSkkk
+kkkrWR.PkkPkkk
+kkkPkkkrkk>kkk
+kkkIkkkWkk>kkk
+@......f..>*kk
+JkkkkkkkkkkkkJ
+& 7 1 >
+= u35 Cut the Tripwire
+| cut the tripwire before you walk through it
+.......kkk
+.Jkk.kkkkk
+.krrrrWkkk
+.krk.kDkkk
+.kPJ.kokkk
+.kBkkkokkk
+@.......*k
+JkkkkkkkkJ
+= u36 Full Broadcast
+| HARD one shot over the fire, past the Blinker and onto the plate
+JkkkPrkkkkkkkkJ
+kkkkk1kkkkkkkkk
+.t...K......kkk
+.kkkkkkBkkkSkkk
+.kPr2kkPrWkPkkk
+.kkkKkJkkDk>kkk
+.kkkKkkkkok>kkk
+@...K....o.>*kk
+kkkkkkkkk.kkkkk
+JkkkkkkkkkkkkkJ
+= u37 Cut Here
+| HARD one of these two walls must not burn: choose the colour before you go past
+.JkrrrrPkkk
+.kk1Jk2kkkk
+.D.....kkkk
+.kkKkkKkkkk
+.JkPkkrPkkk
+.kk>kkrkkkk
+.kk>kkWkkkk
+@..>..f*kkk
+JkkkkkkkkkJ
+= u38 Hold Still
+| HARD the door wants two things that never happen together: stop the clock for one of them
+JkPkkkkkJ
+.o>>>>.kk
+XkkSkkkkk
+.JkPkkkkk
+.kk>kkkkk
+.kk>>>kkk
+.Prr1>kkk
+@...K>*kk
+JkkkkkkkJ
+& 1 1 >
+= u39 Domino Day
+| HARD one push cuts, mends and clears the way for the shot
+......t.K...kk
+.kJk.kJkKkkSkk
+.PrrrrrrWkkPkk
+.kkk.kkkKkk>kk
+.kPr.rWkKkk>kk
+.JkkkkDkKkk>kk
+.kkkkkKkKkk>kk
+@.....k.K..>*k
+JkkkkkJkkkkkkJ
+= u40 Summit
+| HARD everything: shoot, load, ride, stop, wait
+..JkPr1kkkkkkkJ
+..t...K.....kkk
+..kkkkkBkkkSkkk
+..kJkkkPrWkPkkk
+..kkkkkkkDk>kkk
+..kkkkkkkok>kkk
+..kkkkkkkok>kkk
+..<<<<<<<<k>kkk
+..kPkkSkkkk>kkk
+.XkkJkPkkkk>kkk
+..kkkk>>kkk>kkk
+..Prrr1>kkk>kkk
+@.....K>kkk>kkk
+Jkkkkkk....>*kJ
