@@ -469,13 +469,13 @@ kkkkkkkkkkkkkkk
 ~ 3 5
 
 = w32 The Vault
-| two plates round one vault
+| three teleports, one plate, and it only works from one side
 ...............
 ....t........t.
 ...t...J.......
 ...kJkkkkkJk...
-...XkkkkkkkX...
-...SPrrrkrPS...
+...Xkkkkkkkk...
+...SPrrrkkkk...
 ...kkkrkJkkk.J.
 .J.kkkr*kkkk...
 ...kkkWKkkkk...
@@ -530,7 +530,7 @@ kkbbPkkkkkkkkkJ
 = w36 One Room Too Far
 | the battery is one room too far away
 Jkkkkkkkkkkkk.kkk
-k@.gk...k.......k
+k@..k...k.......k
 k.g.....k.......k
 k.......k...J...k
 k....g..........k
@@ -638,7 +638,7 @@ JkkkkkkkkkPrrrr
 | three crates through three walls
 JkPrrrrrrrrrrrkkk
 kXSkkkkkkkkkkWkkk
-@..o...o.....f..k
+@..o.........f..k
 Jkkk.J..kkkkkk..k
 ...o.........kKKW
 .J.....J.....k..r
