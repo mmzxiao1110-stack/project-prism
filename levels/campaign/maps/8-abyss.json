@@ -1,0 +1,732 @@
+{
+	"id": "abyss",
+	"nodes": [
+		{
+			"id": "start",
+			"kind": "start",
+			"slot": [
+				3,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w01.json",
+			"id": "w01",
+			"kind": "main",
+			"slot": [
+				3,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w02.json",
+			"id": "w02",
+			"kind": "main",
+			"slot": [
+				3,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w03.json",
+			"id": "w03",
+			"kind": "main",
+			"slot": [
+				2,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w04.json",
+			"id": "w04",
+			"kind": "main",
+			"slot": [
+				1,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w05.json",
+			"id": "w05",
+			"kind": "main",
+			"slot": [
+				0,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w06.json",
+			"id": "w06",
+			"kind": "main",
+			"slot": [
+				0,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w07.json",
+			"id": "w07",
+			"kind": "main",
+			"slot": [
+				0,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w08.json",
+			"id": "w08",
+			"kind": "main",
+			"slot": [
+				0,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w09.json",
+			"id": "w09",
+			"kind": "main",
+			"slot": [
+				0,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w10.json",
+			"id": "w10",
+			"kind": "main",
+			"slot": [
+				0,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w11.json",
+			"id": "w11",
+			"kind": "main",
+			"slot": [
+				0,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w12.json",
+			"id": "w12",
+			"kind": "main",
+			"slot": [
+				1,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w13.json",
+			"id": "w13",
+			"kind": "main",
+			"slot": [
+				2,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w14.json",
+			"id": "w14",
+			"kind": "main",
+			"slot": [
+				3,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w15.json",
+			"id": "w15",
+			"kind": "main",
+			"slot": [
+				4,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w16.json",
+			"id": "w16",
+			"kind": "main",
+			"slot": [
+				5,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w17.json",
+			"id": "w17",
+			"kind": "main",
+			"slot": [
+				6,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w18.json",
+			"id": "w18",
+			"kind": "main",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w19.json",
+			"id": "w19",
+			"kind": "main",
+			"slot": [
+				5,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w20.json",
+			"id": "w20",
+			"kind": "main",
+			"slot": [
+				4,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w21.json",
+			"id": "w21",
+			"kind": "main",
+			"slot": [
+				4,
+				5
+			]
+		},
+		{
+			"id": "end",
+			"kind": "end",
+			"slot": [
+				4,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w22.json",
+			"id": "w22",
+			"kind": "side",
+			"slot": [
+				4,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w23.json",
+			"id": "w23",
+			"kind": "side",
+			"slot": [
+				5,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w24.json",
+			"id": "w24",
+			"kind": "side",
+			"slot": [
+				6,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w25.json",
+			"id": "w25",
+			"kind": "side",
+			"slot": [
+				7,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w26.json",
+			"id": "w26",
+			"kind": "side",
+			"slot": [
+				7,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w27.json",
+			"id": "w27",
+			"kind": "side",
+			"slot": [
+				7,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w28.json",
+			"id": "w28",
+			"kind": "side",
+			"slot": [
+				7,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w30.json",
+			"id": "w30",
+			"kind": "side",
+			"slot": [
+				1,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w31.json",
+			"id": "w31",
+			"kind": "side",
+			"slot": [
+				2,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w32.json",
+			"id": "w32",
+			"kind": "side",
+			"slot": [
+				3,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w33.json",
+			"id": "w33",
+			"kind": "side",
+			"slot": [
+				4,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w35.json",
+			"id": "w35",
+			"kind": "side",
+			"slot": [
+				1,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w36.json",
+			"id": "w36",
+			"kind": "side",
+			"slot": [
+				2,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w37.json",
+			"id": "w37",
+			"kind": "side",
+			"slot": [
+				2,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w39.json",
+			"id": "w39",
+			"kind": "side",
+			"slot": [
+				1,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w40.json",
+			"id": "w40",
+			"kind": "side",
+			"slot": [
+				2,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w42.json",
+			"id": "w42",
+			"kind": "side",
+			"slot": [
+				7,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w44.json",
+			"id": "w44",
+			"kind": "side",
+			"slot": [
+				6,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w45.json",
+			"id": "w45",
+			"kind": "side",
+			"slot": [
+				5,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w47.json",
+			"id": "w47",
+			"kind": "side",
+			"slot": [
+				6,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w48.json",
+			"id": "w48",
+			"kind": "side",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w29.json",
+			"id": "w29",
+			"kind": "hard",
+			"slot": [
+				7,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w34.json",
+			"id": "w34",
+			"kind": "hard",
+			"slot": [
+				5,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w38.json",
+			"id": "w38",
+			"kind": "hard",
+			"slot": [
+				3,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w41.json",
+			"id": "w41",
+			"kind": "hard",
+			"slot": [
+				2,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w43.json",
+			"id": "w43",
+			"kind": "hard",
+			"slot": [
+				7,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w46.json",
+			"id": "w46",
+			"kind": "hard",
+			"slot": [
+				5,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w49.json",
+			"id": "w49",
+			"kind": "hard",
+			"slot": [
+				5,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/abyss/w50.json",
+			"id": "w50",
+			"kind": "hard",
+			"slot": [
+				1,
+				6
+			]
+		}
+	],
+	"order": 8,
+	"panels": [],
+	"roads": [
+		{
+			"a": "start",
+			"b": "w01",
+			"style": "solid"
+		},
+		{
+			"a": "w01",
+			"b": "w02",
+			"style": "solid"
+		},
+		{
+			"a": "w02",
+			"b": "w03",
+			"style": "solid"
+		},
+		{
+			"a": "w03",
+			"b": "w04",
+			"style": "solid"
+		},
+		{
+			"a": "w04",
+			"b": "w05",
+			"style": "solid"
+		},
+		{
+			"a": "w05",
+			"b": "w06",
+			"style": "solid"
+		},
+		{
+			"a": "w06",
+			"b": "w07",
+			"style": "solid"
+		},
+		{
+			"a": "w07",
+			"b": "w08",
+			"style": "solid"
+		},
+		{
+			"a": "w08",
+			"b": "w09",
+			"style": "solid"
+		},
+		{
+			"a": "w09",
+			"b": "w10",
+			"style": "solid"
+		},
+		{
+			"a": "w10",
+			"b": "w11",
+			"style": "solid"
+		},
+		{
+			"a": "w11",
+			"b": "w12",
+			"style": "solid"
+		},
+		{
+			"a": "w12",
+			"b": "w13",
+			"style": "solid"
+		},
+		{
+			"a": "w13",
+			"b": "w14",
+			"style": "solid"
+		},
+		{
+			"a": "w14",
+			"b": "w15",
+			"style": "solid"
+		},
+		{
+			"a": "w15",
+			"b": "w16",
+			"style": "solid"
+		},
+		{
+			"a": "w16",
+			"b": "w17",
+			"style": "solid"
+		},
+		{
+			"a": "w17",
+			"b": "w18",
+			"style": "solid"
+		},
+		{
+			"a": "w18",
+			"b": "w19",
+			"style": "solid"
+		},
+		{
+			"a": "w19",
+			"b": "w20",
+			"style": "solid"
+		},
+		{
+			"a": "w20",
+			"b": "w21",
+			"style": "solid"
+		},
+		{
+			"a": "w21",
+			"b": "end",
+			"style": "solid"
+		},
+		{
+			"a": "w02",
+			"b": "w22",
+			"style": "dotted"
+		},
+		{
+			"a": "w22",
+			"b": "w23",
+			"style": "dotted"
+		},
+		{
+			"a": "w23",
+			"b": "w24",
+			"style": "dotted"
+		},
+		{
+			"a": "w24",
+			"b": "w25",
+			"style": "dotted"
+		},
+		{
+			"a": "w25",
+			"b": "w26",
+			"style": "dotted"
+		},
+		{
+			"a": "w26",
+			"b": "w27",
+			"style": "dotted"
+		},
+		{
+			"a": "w27",
+			"b": "w28",
+			"style": "dotted"
+		},
+		{
+			"a": "w28",
+			"b": "w29",
+			"style": "dotted"
+		},
+		{
+			"a": "w04",
+			"b": "w30",
+			"style": "dotted"
+		},
+		{
+			"a": "w30",
+			"b": "w31",
+			"style": "dotted"
+		},
+		{
+			"a": "w31",
+			"b": "w32",
+			"style": "dotted"
+		},
+		{
+			"a": "w32",
+			"b": "w33",
+			"style": "dotted"
+		},
+		{
+			"a": "w33",
+			"b": "w34",
+			"style": "dotted"
+		},
+		{
+			"a": "w07",
+			"b": "w35",
+			"style": "dotted"
+		},
+		{
+			"a": "w35",
+			"b": "w36",
+			"style": "dotted"
+		},
+		{
+			"a": "w36",
+			"b": "w37",
+			"style": "dotted"
+		},
+		{
+			"a": "w37",
+			"b": "w38",
+			"style": "dotted"
+		},
+		{
+			"a": "w09",
+			"b": "w39",
+			"style": "dotted"
+		},
+		{
+			"a": "w39",
+			"b": "w40",
+			"style": "dotted"
+		},
+		{
+			"a": "w40",
+			"b": "w41",
+			"style": "dotted"
+		},
+		{
+			"a": "w18",
+			"b": "w42",
+			"style": "dotted"
+		},
+		{
+			"a": "w42",
+			"b": "w43",
+			"style": "dotted"
+		},
+		{
+			"a": "w27",
+			"b": "w44",
+			"style": "dotted"
+		},
+		{
+			"a": "w44",
+			"b": "w45",
+			"style": "dotted"
+		},
+		{
+			"a": "w45",
+			"b": "w46",
+			"style": "dotted"
+		},
+		{
+			"a": "w29",
+			"b": "w47",
+			"style": "dotted"
+		},
+		{
+			"a": "w47",
+			"b": "w48",
+			"style": "dotted"
+		},
+		{
+			"a": "w48",
+			"b": "w49",
+			"style": "dotted"
+		},
+		{
+			"a": "w10",
+			"b": "w50",
+			"style": "dotted"
+		}
+	],
+	"theme": "abyss",
+	"title": "Abyss"
+}

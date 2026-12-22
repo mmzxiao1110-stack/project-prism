@@ -1,0 +1,756 @@
+= w01 Inner Circle
+| two rings of fire, joined in one spot
+.....JPJ.....
+.....kbk.....
+..KKKKWKKKKt.
+..K...K...K..
+..K.KKKKK.K..
+..KtK...K.K..
+..K.K.*.KtK..
+..K.K...K.K..
+..K.KKKKK.K..
+..K......@K..
+..KKKKKKKKK..
+.............
+
+= w02 Turnabout
+| nothing to push: only two cats taking turns
+@........Jk.......
+.........k........
+...J.....k...J....
+.........k...k....
+.....k...f.......k
+kIXkkkkkkWkSXkkkkk
+kPbbbkPrrrkPrrrkkk
+kkkkWkSXkkkkkkWkkk
+....f....k.k..f..k
+.......kJ..k..k...
+....J......k..J..*
+....k........@kk..
+
+= w03 Bomb Shelter
+| batteries and nulls are bombs: four of them, two rings
+.......J.X.....
+.............P.
+...KKKKKKKKK...
+.X.K.......K...
+...K.KKKKK.K...
+...K.K.*.K.K...
+.J.K.KKKKK.K.J.
+...K.......K...
+...KKKKWKKKK...
+.....kkbkk.....
+.....kkPkk.....
+.....kkkkk....P
+.......J@......
+~ 9 0 13 1 1 3 14 11
+
+= w04 Power Delivery
+| the battery needs an open door, and the door needs a crate
+JkPrrrrrrkkkkkk
+kXSkkkkkWkkkkkk
+..@...o.f......
+......P.k......
+.......kk......
+........k......
+.....J..k..J...
+........k......
+kkkkkkkkkkkkk.k
+Jkkkkkkkkkkkk*J
+~ 6 3
+
+= w05 Archipelago
+| safe ground between the islands
+KKKKKKKKKKKKKKK
+K...KKK...KKK.K
+K...KKK...KKK.K
+K...KKK...KKK.K
+K....t..t.....K
+K.KKK...KKK...K
+K.KKK.J.KKK.J.K
+K.KKK...KKK..@K
+K.o...........K
+KKKKKKKWKKKKKKK
+k.....krk.....k
+J.....JPk...*.J
+k.....kkk.....k
+k.............k
+
+= w06 Upstairs Downstairs
+| each floor opens the other one
+.......kJ*...
+......o.k...J
+........kkk..
+........k...J
+@.......f..kk
+kXSkkkkk1kkkk
+kkPrrkkkrrPkk
+kkkkWkkkkXSk.
+..@of........
+....k........
+....J........
+
+= w07 Conveyor Crane
+| the long belt starts anywhere, but only from the side
+JkkkkkkPkJkkkkk
+........k......
+....gg.........
+.........J...@.
+.g.............
+...J........kkk
+>>>>>>>>>>v.kkk
+kkkkkkkkkkvkkkk
+Jkkkkkkkkk>>.*k
+kkkkkkkkkkkkkkk
+~ 7 0
+
+= w08 Double Agent
+| two cats, three plates, two crates
+kkkkkkJkkkkkk
+kk...*kkkkkkk
+bWfkkkkkkkkkk
+bk....k.k..kk
+bX....k.J..kk
+PS.........kk
+kk....k...okk
+bWfkkkkkk.kkk
+bk....k.o..kk
+bk....k....kk
+bk@..kk....kk
+PS..@.k....kk
+kX....k.J..kk
+Jk....J....kJ
+
+= w09 Pass It Along
+| hand the crate from room to room
+kkkkrrPkkrrrPkJ
+k.kkWkSXkWkkSXk
+k...f....f..@..
+J...k....k.....
+*..kk.o.kkk....
+Jk.kkkk..k...o.
+k..kk....k..kk.
+..kk....kk..kkk
+.kkkkkkkkkkkkkk
+kkkkkkkkkkkkkkJ
+
+= w10 Twins
+| both cats in one room, and two doors to hold
+kkkrrrrrPkkrrrrrPkJ
+kkkWkkkkSXkWkkkkSXk
+k..fo..k...f.@.....
+k..k....J..k....J..
+kk.k.......k.......
+k*.k..J...ok..J....
+k..k.......k..@....
+kkkkkkkkkkkkkkkkkkk
+
+= w11 Three Plates
+| four crates, three plates, two walls
+kkkrrrrPkrrrrPkJ
+kkkWkkXSkWkkkSXk
+k..f.....f......
+k..k..J..k.J..J.
+k..k.....k...o..
+WKKk.....k....o.
+r..k.....k......
+r..k..J.ok.J..J.
+r*.k.....k......
+r..k.....k..@...
+rkkJkkkkkkXSkkkk
+rrrrrrrrrrrPkkkJ
+
+= w12 Generator Room
+| a belt and a fire, both from one battery
+Jkkkkkkkkkkkkkk
+kkkkkkkkkkkkkkk
+.............kk
+...........P.kk
+......k......kk
+......k......kk
+...J..k......kk
+......k..o...kk
+.@....k..kkkkkk
+kSXkJkk>>>.K.*k
+JPrrrrrrrrrWkkk
+~ 11 3
+
+= w13 Honeycomb
+| cells, narrow gaps and three crates
+JkkkkkPrrrrrrrr
+k..@kkSXkkkJkkr
+....kk.....kkkr
+...kkk...k..kJr
+...Jk....J.oJ*r
+.kkkkkkk....KKW
+.....k...k...kk
+.....J...J.J..k
+.kkJ.....f....k
+kkkXSkkkkWk.kkk
+JkkkPrrrrrkkkkk
+
+= w14 Bucket Brigade
+| two cats pass the crates down the line
+JPrrrrkPrrrrkPrrrkk
+kSXkkWkSXkkWkSXkWkk
+..@.of.....f....f.k
+..J..k..J..kk.J.k.k
+.....k.....k....k.k
+...J.ko..J.k.J..k*k
+...@.k.....k....k.k
+kkkkkkkkkkkkkkkkkkk
+
+= w15 Glue Crane
+| glue can pull what you can not
+Jkkkkkkkkkkkkkk
+kkkkkkkPkkkkkkk
+......k........
+...g..........g
+...............
+....J...@.J....
+......g........
+.........kkkkkk
+kkkk>>>>>.*kkkk
+Jkkkkkkkkkkkkkk
+~ 7 1
+
+= w16 The Mill
+| two batteries feed the mill; one is too many
+kkkkrrrrrrrrrPkJ
+kkkkWkkkkkkkkSXk
+k...f.....kP....
+k...k..J.v<<<<<.
+WKkkJ....vkJkk^@
+r...k....vkkkk^.
+r...k....vkkkk^.
+r*..k..J.>>>>>^.
+r...kko.........
+r...k.......o...
+rkkkkkkXSkkkkkkk
+rrrrrrrrPkkkkkkJ
+
+= w17 Comb
+| three crates between the teeth
+kkkkkWrrrrrr
+kk...K..*.kr
+kk...K....kr
+rWfkkkkkkkJr
+rk.....o..kr
+rk......o.kr
+rk.kJk.J.kkr
+rk........kr
+rk.kJk.Jk.Xr
+rk@..k....SP
+rk.kJk.Jk.kk
+PS........kk
+kX.kJkoJk.kk
+Jk........kJ
+
+= w18 Underground
+| one battery, one belt, five small rooms
+kkkkkkkkkkkkkkkJ
+k@.k...k....k..k
+k..k...k..J.k..k
+k......k.......k
+k...J......J..kk
+k.....kk.P.....k
+kkk..kkkkkkkk..k
+k..<<<kkkk.....k
+k.kkkkkkkkkkkkkk
+k.kkkkkkkkkkkkkk
+k.kkkkkkkJkkkkkk
+k.kkkkkkkkkkkkkk
+k.*.kkkkkkkkkkkk
+kkkkkkkkkkkkkkkk
+~ 9 5
+
+= w19 Trap Door
+| small rooms, one crate too many
+Jk.J....J...kJ
+PS.k....k...kk
+bX.kko..k.J.kk
+bk.k....k...kk
+bkokkkk....@SP
+bk..........Xb
+bk.J.kkkk...kb
+bk.k....k.J.kb
+bk.k...kJ...kb
+bk.k....k...kb
+bWfkkk.kkkkkkb
+kk.....K....kb
+kk.....K..*.kb
+kkkkkkkWbbbbbb
+
+= w20 Crosswalk
+| one crossing for two teleports
+Jkkkk..kkJkkk
+kkkkk.J.kkkkk
+kkkkk...kkkkk
+kk......k..kk
+kk....t....kk
+kk.......k.SP
+kkk......J@Xr
+kkk...kkkkkkr
+kk..tkk.kkkkr
+kk......kkkkr
+kk.....kkkkkr
+kkkkkkK...kkr
+kkkkkkK..*kkr
+kkkkkkWrrrrrr
+
+= w21 Subway Map
+| a crate on every line
+JkkkkPbbbbbbbbb
+kkkkkSXkkkkJkkb
+....@......k..b
+.kkkk.kJkk.k..b
+.J.......k.k.*b
+.koJk.Jk.k.k..b
+...........k..b
+.koJk.Jk.k.kKKW
+.k.......k.k..k
+.Jkkk.kJkk.k..k
+...........f..k
+kXSkkkkkkkkWkkk
+JkPbbbbbbbbbkkk
+
+= w22 Ring of Fire
+| four teleports to spend on two rings
+...............
+...KKKKKKKKK...
+...K.......K...
+...K.KKKKKtK.t.
+...K.K.*.K.K...
+...K.KKKKK.K...
+...K.......K...
+...KKKKWKKKK...
+.....kkbkk.....
+.t..kkkPkk.....
+.....kkkkk.....
+.......J.@.....
+
+= w23 Rescue Kick
+| the piston in the wall kicks the battery free
+kPrrrrrrrkkkkkk
+Jk1kJkkkkJkkkkk
+kkDkkkkkkkkkkkk
+...............
+..P..........@.
+...............
+..o..J....J....
+...............
+kkk>>>>vkJkSXkk
+Jkkkkkkv.kkPrkk
+kkkkkkkk.kkkrkk
+kkkkkkkk....Wkk
+kkkkkkkkkkk.K*k
+~ 2 4
+
+= w24 Pallet Jack
+| two crates, one warehouse, no room to turn round
+kkkbbbbbbbbPkJ
+kkkWkkkkkkkSXk
+k..f.....o....
+k..k..J.J.J.J.
+k..k.........@
+WKKk..J.J.J.J.
+b..k..........
+b..k..J.J.JoJ.
+b*.k........k.
+bkkJkkkkXSkk.k
+bbbbbbbbbPkkkJ
+
+= w25 Bridge Club
+| two teleports and one small gap
+kkkbbbbbbbbPkJ
+kkkWkkkkkkkSXk
+k@.f...k......
+k....t.k......
+kk.k........k.
+WKKJkkkk....kJ
+b..k..........
+b..k...J..J.t.
+b*.k..........
+b..k......k...
+bkkkkkkkXSkkkk
+bbbbbbbbbPkkkJ
+
+= w26 Ballast
+| glue holds the door while the battery goes by
+JPrrrrrrrrrkkkkk
+kSXkkkkkkkWkkkkk
+....k.ggo.f....k
+......g...k....k
+.....JP...k..J.k
+..........k....k
+....J.....k....k
+........@.k....k
+..........k....k
+kkkkkkkkkkkk..kk
+Jkkkkkkkkkkk..kk
+kkkkkkkkkkkkk*kk
+~ 6 4
+
+= w27 Hourglass
+| everything goes through the neck
+kkrrrrrrrrrrPJ
+kkWkkkkkkkkXSk
+k.f...........
+k.k.o.........
+k.kkk.......kk
+k.kkkkk...kkkJ
+k.kkkkJk.kkkkk
+WKkkkkk...kkkk
+r.kkk.......kk
+r.k.........o.
+r*k.....@.....
+rkkXSkkkkkkkkk
+rrrrPkkkkkkkkJ
+
+= w28 Corner Pocket
+| two teleports into two corners
+rrrrrrrrrrrPkJ
+rkkJkkkkkkXSkk
+r..k..k.......
+r*.k.....J....
+r..kk.........
+r..k..J...t...
+WKKk......J...
+k..k...J......
+kk.........Jt.
+k..f.k.@......
+kkkWkkkSXkkkkk
+kkkrrrrPkkkkkJ
+
+= w29 Safe Crackers
+| crates and teleports on the plates of one safe
+...............
+.t.....J.......
+...............
+...kJkkSXkJk...
+...XkkkPkkkk...
+...SPbbbkkkk...
+...kkkbkJkkk...
+.J.kkkb*kkkk.J.
+...kkkWKkkkk...
+...............
+.o.............
+.......J...@...
+
+= w30 Belt Sander
+| the ring belt turns with every E
+kkkbbbbbbbbbPkJ
+kkkWkkkkkkkkSXk
+k..f...k.......
+k..k...k.......
+WKKk...o.......
+b..k.v<<<<<<<<.
+b*.k.vkJkPkJk^.
+b..k.vkkkPkkk^.
+b..k.>>>>>>>>^.
+b..kk.....@....
+b..k.........o.
+bkkJkkkkXSkkkkk
+bbbbbbbbbPkkkkJ
+
+= w31 Jumper Cable
+| get the battery round to the head of the belt
+kkkkkkkkkkkkkkJ
+kk............k
+k.............k
+k....k........k
+k....J...J....k
+kk.P.k........k
+kkkk.........@k
+*.kkkkkkv<<<<kk
+k.kkkkkkvkkkkkk
+k<<<<<<<<kkkkkk
+kkkkkkkkkkkkkkk
+~ 3 5
+
+= w32 The Vault
+| two plates round one vault
+...............
+....t........t.
+...t...J.......
+...kJkkkkkJk...
+...XkkkkkkkX...
+...SPrrrkrPS...
+...kkkrkJkkk.J.
+.J.kkkr*kkkk...
+...kkkWKkkkk...
+...............
+...J..@...J....
+...............
+
+= w33 Eye of the Storm
+| pillars, fire and four teleports
+...............
+..KKKKKKKKKKK..
+..K.........K..
+..K..J...J..K..
+..K.........K..
+..K....*....K..
+.tK.........K..
+..K..J...J..K..
+..K.........K..
+..KKKKWKKKKKK..
+..t.kkrkk...@..
+....kkPkk......
+..t.kkkJk......
+
+= w34 Blocked Tunnel
+| clear the glue and the battery out of the tunnel
+kkkkkkkkkkkkkkJ
+k.P......k....k
+k.............k
+kkg.....J.....k
+kkk...k.......k
+k....kkkkk..g.k
+k@...k*...g...k
+kkkkkkkk.kkkkkk
+kkkkkkkk.kkkkkk
+kkkkkkkkkkkkkkk
+~ 2 1
+
+= w35 Shunting Yard
+| side tracks: park one crate to let the other one pass
+kkkkkkkkkkkkkkJ
+kkkkkkkkkkkkkkk
+kk............@
+k....kkJ.kkkk.J
+kkk.........kkk
+kkkk...Jkk...kJ
+kkk........kkkk
+kkk....J.o....J
+k*K....kkk....k
+kkWkSXkkkk..kkk
+kkbbPkkkkkkkkkJ
+
+= w36 One Room Too Far
+| the battery is one room too far away
+Jkkkkkkkkkkkk.kkk
+k@.gk...k.......k
+k.g.....k.......k
+k.......k...J...k
+k....g..........k
+k....J..k.......k
+k.......k..J....k
+k.......k....P.kk
+k....kkkkkkkkk..k
+k>>>>>.*kkkkkkkkk
+kkkkkkkkkkkkkkkkk
+~ 13 7
+
+= w37 Counterweight
+| one crate has to stay behind as the weight
+JkkkkkPrrrrkkk
+kkkkkkSXkkWk*k
+..........K..k
+Jkkkkkkk..kkkk
+.............k
+.J.J.J.J.J.J.k
+...k.k.......k
+Jkkko.kJkkk..k
+........o@f..k
+kSXkkkkkkkWkkk
+JPrrrrrrrrrkkk
+
+= w38 Harbor Crane
+| pull the battery out with glue, then get it through the gap
+kkkkkkkkkJkPkkJ
+.....@.......k.
+............gg.
+......J........
+...............
+...............
+kkkJk...kkkkkkJ
+kkkkk...kkkkkkk
+...............
+...........J.g.
+kkkkkk.........
+kkJk*.<<<<<<<kJ
+~ 11 0
+
+= w39 Slime Key
+| the slime is the wrong shape for the door
+kkkkkkkkkkkkkkJ
+kk.....k...s.kk
+kkP........s.kk
+kk...........kk
+kk.....k...s.kk
+kk.....k.....kk
+kkk.kkkJkkk.kkk
+kk.....k.....kk
+kk..J..k.....kk
+kk...........kk
+kk....kkk.@..kk
+kkkkkkk*.<<<kkk
+kkkkkkkkkkkkkkk
+~ 2 2
+
+= w40 Relay Battery
+| one battery, two belts, and no way back
+Jkkkkkkkkkkkkkkk
+k......kk.kk...k
+k..............k
+k......k.....kkk
+kk.J...k...J..@k
+k....P.k.......k
+k..kkkkk....kkkk
+k>>>>..kk>>>..kk
+kkkkkk.kJkkkk.kk
+kkkkkk.k.kkk.*kk
+kkkkkk......kkkk
+kkkkkkkkkkkkkkkk
+kkkkkkkkkkkkkkkk
+~ 5 5
+
+= w41 Grid Lock
+| two crates in a block of streets
+rrrrrrrrrPkkkkJ
+rkkJkkkkXSkkkkk
+r..k........k..
+r*.k..JkkkJ.kJ.
+r..k..k......k.
+WKKk.....J.Joo.
+k..k..k........
+k..k@.J.kkJ.kJ.
+k..f...........
+kkkWkkkkkkkkSXk
+kkkrrrrrrrrrPkJ
+
+= w42 Billiards
+| bank two teleports onto two plates
+JkPrrrrrrrrrkkk
+kXSkkkkkkkkWkkk
+.....k.....f..k
+...J.......k..k
+.......J.t.JKKW
+.t........kk..r
+....J......k.*r
+.k....kkkJkk..r
+.kk.......@k..r
+kkkkkkkkkXSkkkr
+JkkkkkkkkkPrrrr
+
+= w43 Long Division
+| three crates through three walls
+JkPrrrrrrrrrrrkkk
+kXSkkkkkkkkkkWkkk
+@..o...o.....f..k
+Jkkk.J..kkkkkk..k
+...o.........kKKW
+.J.....J.....k..r
+kkk.kJk.kJk..k..r
+.............k.*r
+...k.........k..r
+kkkkkkSXkkkkkJkkr
+JkkkkkPrrrrrrrrrr
+
+= w44 Breakdown Service
+| tow the battery out of its garage
+kkkkkkk.kkkkkkkJ
+kk.@....k.....kk
+kk.....gk......k
+kk............Pk
+kk......k......k
+kk..J...J...J..k
+kk......k......k
+kk..........ggkk
+kkkk....k......k
+kk*.<<<<kkkkkkkk
+kkkkkkkkkkkkkkkk
+~ 14 3
+
+= w45 Rolling Stock
+| load the belt so both crates get off at the right stop
+kkkrrrrrrrrPkkJ
+kkkWkkkkkkkSXkk
+k..f...........
+k..k.<<<<<<<<<.
+k..k.vkkkkkPk^.
+WKKk.vkkkkJkk^.
+r..k.vkPkkkkk^.
+r..k.>>>>>>>>>.
+r*.k...........
+r..k.o.........
+r..k.o...@.....
+rkkJkkkkXSkkkkk
+rrrrrrrrrPkkkkJ
+
+= w46 Two Burrows
+| each burrow hides what the other one needs
+kkJkkkk..kkkkJk
+kkk......k...kk
+kkk...k..k.J.kk
+kk....k......kk
+kkk.J.k..k...SP
+kkk.@.k..k...Xb
+kkkkkkk..kkkkkb
+kk.........o.kb
+kk...k..k....kb
+kk.kkkkkkkkkkkb
+kk.kkkkkkJkkkkb
+kk.o.K..*kkkkkb
+kkkkkWbbbbbbbbb
+
+= w47 Clock Tower
+| two crates up a tower of pillars
+JkkkPbbbbkkk
+kkkXSkkkWkkk
+kkk.....f.kk
+kkkoJ.J.k.kk
+kkk.....k.kk
+kkk.J.J.k.kk
+kkk.....kKKW
+kk..J.J.k..b
+kk......k.*b
+kkkoJ.J.kkkb
+.......@kJkb
+kkkkSXkkkkkb
+JkkkPbbbbbbb
+
+= w48 Convoy
+| ride with the freight
+JkkkkkPbbbbbbb
+kkkkkkSXkkkkkb
+.k.@.k....kJkb
+v<<<<<<<<.kkkb
+vkJkPkJk^.k.*b
+>>>>>>>>^.k..b
+o........kkkKW
+.o........k..k
+..........f..k
+kkkXSkkkkkWkkk
+JkkkPbbbbbbkkk
+
+= w49 Center Court
+| the plates face out: the crates start on the wrong side
+...............
+.......J.......
+...k..o........
+...kkkWKkkkk...
+...kkkr*kkkk...
+...kkkrkJkkk...
+...SPrrrkkkk...
+...XkkkPkkkk...
+.t.kJkkSXkJk...
+.@.............
+.......J.......
+...............
+
+= w50 Two Sizes
+| a crate and a teleport need different plates
+kkkbbbbbbbbbPkJ
+kkkWkkkkkkkkSXk
+k..f.....k.....
+k..k.........o.
+k..k.....k.....
+WKKk.....k.....
+b..k.J...k..kJ.
+b*.k.....J...t.
+b..k..@..k.....
+bkkJkXSkkkkkkkk
+bbbbbbPkkkkkkkJ
+
