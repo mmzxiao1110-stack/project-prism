@@ -2242,6 +2242,7 @@ var stats_glow := false      # setting: let the edge blur glow over the stats
 ## The preview hidden while its level's board zooms in or out over it (two
 ## boards on top of each other would double up their see-through tiles).
 var _pv_zooming: Node = null
+var _pv_fresh_key := false   # back from a level: a key still held from it does nothing until pressed again
 ## The board scale the stats under a preview are drawn at, whatever the
 ## level's own (a 7 x 5 level's): they're the same size on every level.
 const STATS_AT := 0.75
@@ -2860,6 +2861,14 @@ func _preview_text() -> void:
 
 
 func _preview_key(k: InputEventKey) -> void:
+	# A level still zooming back out finishes first: a step now would cut the
+	# zoom off halfway and leave its board stuck on screen.
+	if is_instance_valid(_pv_zooming):
+		return
+	if not k.echo:
+		_pv_fresh_key = false
+	elif _pv_fresh_key:
+		return
 	if k.keycode == KEY_F and not k.echo:
 		if map_editing:
 			_preview_close()   # to the map's layout (only to edit it)
@@ -3031,6 +3040,7 @@ func _zoom_into_level(node: Dictionary) -> void:
 ## Back from a won level to its preview: the board shrinks back into the
 ## matrix (and fades into the preview's board), the blur fading in.
 func _zoom_out_of_level() -> void:
+	_pv_fresh_key = true
 	var old := board
 	var from_pos := old.position
 	var from_sc := old.scale.x
@@ -3089,6 +3099,10 @@ func _pop_reset(old: Board, pvb: Board) -> void:
 			old.queue_free()
 		_board_tiles_alpha(pvb, 1.0)
 		return
+	# part of the map while it pops, so it moves along if you walk on
+	old.reparent(pvb.get_parent(), false)
+	old.position = pvb.position
+	old.scale = pvb.scale
 	var delay := {}
 	for i in moved:
 		delay[i] = randf() * POP_SPREAD
