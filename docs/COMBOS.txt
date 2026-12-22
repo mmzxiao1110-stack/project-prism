@@ -1,0 +1,346 @@
+TESERRA - THREE OR MORE BLOCKS TOGETHER
+=======================================
+
+BLOCK_INTERACTIONS.txt lists every pair. This one lists what only
+happens when three or more pieces work together. Each entry was played
+in the solver and in the game itself, with the same result.
+
+How it was found: tools/level_forge/research/combos.cpp dropped 2 to 4 units
+(a piece, a live wire, a plate, a belt...) on about 7.7 million small boards,
+played random keys, and kept every effect that goes away when any one of the
+units is taken out: about 9,000 of them. The best ones for puzzles are below.
+
+Letters: @ Nano, * prism, k wall, o small, t teleport, g grey, s slime,
+P power, X null, r b red blue, 1 2 W red / blue / wild junction, f open door,
+# closed door, K kill block, S Switch, I Index, > < ^ v belts (standing or
+running), R L D U pistons, - | an arm. Left: before. Right: after the keys.
+
+
+========================================================================
+DOORS AND WIRES
+========================================================================
+
+1. Nano is the plug   [R R E]
+   Stand on an open door and press E: the tile under you stays down and
+   the wire stops there. The tiles past you stay open too.
+      .......      .......
+      @.ffff.      ..@###.
+      ...2...      ...2...
+      ...rP..      ...bP..
+
+2. The crate doorstop   [R E]
+   A small block on an open door does the same job without you: it keeps
+   its own tile down and the ones behind it.
+      ........      ........
+      @o.fff2r      .@o###2b
+      .......P      .......P
+
+3. Doors in a row   [D E]
+   Doors that touch are one wire. Whoever stands on the first one,
+   nearest the junction, keeps all the others down.
+      .@.....      .......
+      2ffff.*      2@fff.*
+      rP.....      bP.....
+
+4. Shared wire   [R L]
+   Two plates on one wire: with nulls on both, the door opens only when
+   both are weighed down.
+      kkPrrWrrPkk      kkPrrWrrPkk
+      kXSkkfkkSXk      kXSkkfkkSXk
+      @o.......o@      @.o.....o@.
+
+5. Colour lock   [E]
+   A null touching red keeps it red when you press E. Everything else
+   swaps, so only one of the two doors moves.
+      Pr1f..      Pr1#..
+      .X....      .X....
+      kkkkkk      kkkkkk
+      Pr2f.@      Pb2#.@
+
+6. The arm carries a wire   [E]
+   Red on a piston face goes along. When it lands next to a junction
+   with a battery behind it, that junction wakes up.
+      Pr2Rr.2f      Pb2R-b2#
+      .....P..      .....P..
+      @.......      @.......
+
+7. The arm makes room   [E]
+   A piston can push a whole door along. The tiles move with the arm,
+   and the gap is somewhere else.
+      Pr2Rf...      Pb2R-f..
+      ....f...      .....f..
+      @.......      @.......
+
+========================================================================
+FIRE
+========================================================================
+
+8. Two for one   [R]
+   A power block pushed into a lit kill block burns, and takes that kill
+   block with it. A null, a Switch, a piston or the prism does the same.
+   Everything else (small, teleport, black, red, grey) burns for
+   nothing.
+      @PKWrP      .@.WrP
+      ......      ......
+
+9. Weak link   [R]
+   A lit kill chain gets its light from one junction. Burn the kill
+   block nearest the junction and every one behind it goes out.
+      @PK1rP      .@.1rP
+      ..K...      ..K...
+      ..K...      ..K...
+      ..K...      ..K...
+
+10. Bomb from the other side   [R E]
+   A small block pushed into a lit kill block by hand burns for nothing.
+   Carried into it by a belt it takes the kill block with it.
+      @o>KWrP      .@>.WbP
+      ..P....      ..P....
+
+11. The brave one   [R]
+   With two Nanos one can be the bomb: it pops, takes one kill block
+   with it, and the rest of the chain goes dark for the other.
+      @KWrP.      ..WrP.
+      .K....      .K....
+      .K....      .K....
+      @K....      ......
+
+12. The hole in the fence   [R R R]
+   After a bomb the fence has a hole one cell wide. You can walk through
+   it, and now so can crates.
+      .o.K..      .o.K..
+      @.PK..      ...@..
+      ...K..      ...K..
+      ...W..      ...W..
+      ...rP.      ...rP.
+
+13. Weigh it down   [R]
+   Switch + null: the light is on while the plate is empty. Put anything
+   on the plate and the fire goes out for good.
+      .rPrWK.      .rPrWK.
+      .XS.kk.      .XS.kk.
+      @o.....      .@o....
+
+14. Fire sorts too   [R R R]
+   Kill blocks that are off let only Nano through: a wall for every
+   block.
+      ......      ......
+      @o.K..      ...@oK
+      ......      ......
+
+========================================================================
+BELTS AND BATTERIES
+========================================================================
+
+15. Belt door   [R]
+   Switch without a null + a standing belt: weigh the plate and the belt
+   lies down. It's a door you can only take one way.
+      @o.SPkk      .@oSPkk
+      ....>.*      ....>.*
+
+16. The belt takes it back   [R E]
+   The plate is a belt cell. The crate rides off again after a few
+   presses of E, so the door is open only for a while.
+      .kPrW.      .kPbW.
+      .kSkf.      .kSkf.
+      @o>>>.      .@>o>.
+      ...P..      ...P..
+
+17. Parked belt   [R R E L]
+   A null touching a running belt parks it: still flat, still lit, but
+   it carries nothing and you may walk against it.
+      ...X...      ...X...
+      @.<<<<.      .@<<<<.
+      ...P...      ...P...
+
+18. Battery on the belt line   [R R R R]
+   A power block runs a belt from the side. Push it along the belt and
+   the belt stays on; push it past the end and it stands up.
+      ..>>>..      ..>>>..
+      @P.....      ....@P.
+
+========================================================================
+GLUE
+========================================================================
+
+19. Glue crane   [D]
+   Nano can't pull. Glue can: push the glue away and the battery that
+   touches it comes out of its hole.
+      .....P..      ........
+      ..@..g..      .....P..
+      ..gggg..      ..@..g..
+      ........      ..gggg..
+
+20. Two glues, one battery   [R]
+   Grey and slime ignore each other but both hold the battery. Push
+   either one and all three move.
+      .gP....      ..gP...
+      @gs....      .@gs...
+
+21. Glue won't take black   [R R]
+   Grey and slime slide past black walls, kill blocks, doors and small
+   blocks. In a black room only the machines catch them.
+      kkkk..      kkkk..
+      @gg...      ..@gg.
+      kkkk..      kkkk..
+
+22. The long arm   [E]
+   Glue on a piston face makes the arm wider: the whole shape goes out
+   and comes back with everything stuck to it.
+      Pr2Rg....      Pb2R-g...
+      ....gg...      .....gg..
+      .....P..@      ......P.@
+
+23. Slime on a leash   [E]
+   A piston pulls back what sticks to its face. With slime on it the arm
+   drags a crate-sized gap open and shut: press E when the way is clear.
+      Pr2RsP.      Pb2R-sP
+      .......      .......
+      @......      @......
+
+24. Hand to hand   [E E]
+   Two pistons with opposite colours: one lets go as the other grabs, so
+   the battery changes hands on every E.
+      Pr1RgP..      Pr1R-gP.
+      ......U.      ......U.
+      .....r2.      .....r2.
+      @.....P.      @.....P.
+
+========================================================================
+PISTONS
+========================================================================
+
+25. Kick it off the wall   [E]
+   A crate against a wall is lost for Nano. A piston in that wall gives
+   it back.
+      kkPr2kk      kkPb2kk
+      kkkkDkk      kkkkDkk
+      ....o..      ....|..
+      @......      @...o..
+
+========================================================================
+PLATES AND COUNTERS
+========================================================================
+
+26. A wall counts too   [R]
+   A Switch sees a wall. A loose Switch with a battery behind it, pushed
+   up against a wall, is a battery that never goes off.
+      .......      .......
+      @PS.k..      .@PSk..
+      ..>>...      ..>>...
+
+27. Count the visits   [R R L R]
+   An Index changes its light on every arrival. Once is on, twice is
+   off: a door you may pass under only an odd number of times.
+      .kPrW.      .kPrW.
+      .kIkf.      .kIkf.
+      @.....      ..@...
+
+28. Index and crate   [R R]
+   A crate parked on the Index plate stops the counting: nobody else can
+   arrive there.
+      .kPrW.      .kPrW.
+      .kIkf.      .kIk#.
+      @o....      ..@o..
+
+29. One counter, two counts   [R R R]
+   Two Nanos walking over the same plate one after the other flip it
+   twice. Side by side it's one long visit.
+      ..kPrW.      ..kPrW.
+      ..kIkf.      ..kIkf.
+      @.@....      ...@.@.
+
+========================================================================
+TELEPORTS AND FILTERS
+========================================================================
+
+30. The other cat is a stop   [R]
+   A teleport flies until something is in the way. A second Nano is
+   something in the way, and you choose where it stands.
+      @t.....@      .@....t@
+      ........      ........
+
+31. The gate is a stop   [R]
+   A closed door stops a teleport, an open one stops it too (it can't
+   fly over doors). So a door marks the spot where it lands.
+      @t...f1r      .@..t#1r
+      .......P      .......P
+
+32. Sort by size   [R R R]
+   An open door lets Nano and small blocks through and nothing else. A
+   running belt too. Use one to strip a pile of blocks.
+      ......      ......
+      @go.f.      ..@go.
+      ......      ......
+
+========================================================================
+ONE PIECE, MANY JOBS
+========================================================================
+
+33. The null does three jobs   [R R]
+   One loose null can freeze a colour, park a belt, or turn a plate the
+   other way round. Where it stands decides which.
+      @X.....      ..@X...
+      ..>>>..      ..>>>..
+      ...P...      ...P...
+
+34. Out of step   [R R]
+   Two Nanos take every step together, but a step into a wall moves only
+   the other one. That is how you change the distance between them.
+      ..@kJ.      ..@kJ.
+      @o....      ..@o..
+
+
+========================================================================
+HOW MANY WAYS
+========================================================================
+
+Effects from the search, with how many different sets of 3 or 4 units give
+them and the set that did it most often.
+
+   2736  power turns on             Nano2 + power + switch
+   2380  power turns off            Nano2 + power + switch
+   1356  belt starts                Nano2 + belt + plate
+   1161  belt stops                 Nano2 + belt + plate
+    453  teleport flies             Nano2 + plate belt + teleport
+    452  piston fires on a step     Nano2 + arm + plate
+    425  Nano carried on E          Nano2 + belt + power
+    370  kill goes out              kills + live wire + red junction
+    304  burns K                    Nano2 + kills + signal
+    261  toggle drops               live wire + red junction + toggle
+    228  P moves on a step          Nano2 + arm + counter
+    213  kill lights                kill + live wire + red junction
+    212  wins                       Nano2 + prism + wall
+    179  colour stays on E          Nano2 + live wire + null
+    177  toggle rises               live wire + red junction + toggle
+    170  Nano pops                  Nano2 + kills + signal
+    154  P moves on E               grey2 + power + red arm
+    152  r moves on a step          Nano2 + red arm + wire
+    140  piston fires on E          piston + red junction + signal
+    103  burns P                    arm + kills + power
+     96  g moves on a step          Nano2 + arm + grey2
+     95  r moves on E               grey2 + red arm + wire
+     89  g moves on E               arm + grey2 + red arm
+     88  burns r                    junction + kills + live wire
+
+
+========================================================================
+WHAT THIS MEANS FOR BUILDING LEVELS
+========================================================================
+
+  - Power shuts doors and lights fire, so "do this to open it" needs a
+    turn-around: a null on the Switch, or a belt that lies down when it
+    gets power.
+  - A machine must be out of reach. Put the battery and the wire in the
+    outer row, the Switch in the row below it, and walls beside both;
+    otherwise Nano pushes the machine apart.
+  - Bombs that open fences are P, X, S, B, I, pistons and the prism.
+    Crates and teleports only burn, unless a belt or a piston carries
+    them in.
+  - A battery in a hole needs glue. The glue needs a cell Nano can push
+    from, so its shape is the puzzle.
+  - Standing belts can be pushed too: end every belt line at a wall, and
+    leave it sideways.
+  - Two plates that must both be weighed down, plus only just enough
+    things to weigh them with, is the most reliable way to a long
+    solution.

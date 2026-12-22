@@ -27,7 +27,7 @@ while n < len(L):
         a = n + 1
         while a < len(L) and L[a].startswith("|"): a += 1
         n = a
-        while n < len(L) and L[n] and L[n][0] not in "=&|": n += 1
+        while n < len(L) and L[n] and L[n][0] not in "=&|;~": n += 1
         lock(a, n)
     else: n += 1
 open(f, "w").write("\n".join(L))

@@ -1,0 +1,206 @@
+= c01 Nano is the plug
+| Stand on an open door and press E: the tile under you stays down and the wire stops there. The tiles past you stay open too.
+/ RRE
+.......
+@.ffff.
+...2...
+...rP..
+= c02 The crate doorstop
+| A small block on an open door does the same job without you: it keeps its own tile down and the ones behind it.
+/ RE
+........
+@o.fff2r
+.......P
+= c03 Weak link
+| A lit kill chain gets its light from one junction. Burn the kill block nearest the junction and every one behind it goes out.
+/ R
+@PK1rP
+..K...
+..K...
+..K...
+= c04 The brave one
+| With two Nanos one can be the bomb: it pops, takes one kill block with it, and the rest of the chain goes dark for the other.
+/ R
+@KWrP.
+.K....
+.K....
+@K....
+= c05 Two for one
+| A power block pushed into a lit kill block burns, and takes that kill block with it. A null, a Switch, a piston or the prism does the same. Everything else (small, teleport, black, red, grey) burns for nothing.
+/ R
+@PKWrP
+......
+= c06 The other cat is a stop
+| A teleport flies until something is in the way. A second Nano is something in the way, and you choose where it stands.
+/ R
+@t.....@
+........
+= c07 The gate is a stop
+| A closed door stops a teleport, an open one stops it too (it can't fly over doors). So a door marks the spot where it lands.
+/ R
+@t...f1r
+.......P
+= c08 Weigh it down
+| Switch + null: the light is on while the plate is empty. Put anything on the plate and the fire goes out for good.
+/ R
+.rPrWK.
+.XS.kk.
+@o.....
+= c09 Belt door
+| Switch without a null + a standing belt: weigh the plate and the belt lies down. It's a door you can only take one way.
+/ R
+@o.SPkk
+....>.*
+= c10 The belt takes it back
+| The plate is a belt cell. The crate rides off again after a few presses of E, so the door is open only for a while.
+/ RE
+.kPrW.
+.kSkf.
+@o>>>.
+...P..
+= c11 Parked belt
+| A null touching a running belt parks it: still flat, still lit, but it carries nothing and you may walk against it.
+/ RREL
+...X...
+@.<<<<.
+...P...
+= c12 Battery on the belt line
+| A power block runs a belt from the side. Push it along the belt and the belt stays on; push it past the end and it stands up.
+/ RRRR
+..>>>..
+@P.....
+= c13 Glue crane
+| Nano can't pull. Glue can: push the glue away and the battery that touches it comes out of its hole.
+/ D
+.....P..
+..@..g..
+..gggg..
+........
+= c14 Glue won't take black
+| Grey and slime slide past black walls, kill blocks, doors and small blocks. In a black room only the machines catch them.
+/ RR
+kkkk..
+@gg...
+kkkk..
+= c15 Two glues, one battery
+| Grey and slime ignore each other but both hold the battery. Push either one and all three move.
+/ R
+.gP....
+@gs....
+= c16 Colour lock
+| A null touching red keeps it red when you press E. Everything else swaps, so only one of the two doors moves.
+/ E
+Pr1f..
+.X....
+kkkkkk
+Pr2f.@
+= c17 Kick it off the wall
+| A crate against a wall is lost for Nano. A piston in that wall gives it back.
+/ E
+kkPr2kk
+kkkkDkk
+....o..
+@......
+= c18 The long arm
+| Glue on a piston face makes the arm wider: the whole shape goes out and comes back with everything stuck to it.
+/ E
+Pr2Rg....
+....gg...
+.....P..@
+= c19 Hand to hand
+| Two pistons with opposite colours: one lets go as the other grabs, so the battery changes hands on every E.
+/ EE
+Pr1RgP..
+......U.
+.....r2.
+@.....P.
+= c20 The arm carries a wire
+| Red on a piston face goes along. When it lands next to a junction with a battery behind it, that junction wakes up.
+/ E
+Pr2Rr.2f
+.....P..
+@.......
+= c21 A wall counts too
+| A Switch sees a wall. A loose Switch with a battery behind it, pushed up against a wall, is a battery that never goes off.
+/ R
+.......
+@PS.k..
+..>>...
+= c22 Count the visits
+| An Index changes its light on every arrival. Once is on, twice is off: a door you may pass under only an odd number of times.
+/ RRLR
+.kPrW.
+.kIkf.
+@.....
+= c23 Index and crate
+| A crate parked on the Index plate stops the counting: nobody else can arrive there.
+/ RR
+.kPrW.
+.kIkf.
+@o....
+= c24 One counter, two counts
+| Two Nanos walking over the same plate one after the other flip it twice. Side by side it's one long visit.
+/ RRR
+..kPrW.
+..kIkf.
+@.@....
+= c25 The arm makes room
+| A piston can push a whole door along. The tiles move with the arm, and the gap is somewhere else.
+/ E
+Pr2Rf...
+....f...
+@.......
+= c26 Sort by size
+| An open door lets Nano and small blocks through and nothing else. A running belt too. Use one to strip a pile of blocks.
+/ RRR
+......
+@go.f.
+......
+= c27 Fire sorts too
+| Kill blocks that are off let only Nano through: a wall for every block.
+/ RRR
+......
+@o.K..
+......
+= c28 The hole in the fence
+| After a bomb the fence has a hole one cell wide. You can walk through it, and now so can crates.
+/ RRR
+.o.K..
+@.PK..
+...K..
+...W..
+...rP.
+= c29 Shared wire
+| Two plates on one wire: with nulls on both, the door opens only when both are weighed down.
+/ RL
+kkPrrWrrPkk
+kXSkkfkkSXk
+@o.......o@
+= c30 Doors in a row
+| Doors that touch are one wire. Whoever stands on the first one, nearest the junction, keeps all the others down.
+/ DE
+.@.....
+2ffff.*
+rP.....
+= c31 Slime on a leash
+| A piston pulls back what sticks to its face. With slime on it the arm drags a crate-sized gap open and shut: press E when the way is clear.
+/ E
+Pr2RsP.
+.......
+@......
+= c32 The null does three jobs
+| One loose null can freeze a colour, park a belt, or turn a plate the other way round. Where it stands decides which.
+/ RR
+@X.....
+..>>>..
+...P...
+= c33 Out of step
+| Two Nanos take every step together, but a step into a wall moves only the other one. That is how you change the distance between them.
+/ RR
+..@kJ.
+@o....
+= c34 Bomb from the other side
+| A small block pushed into a lit kill block by hand burns for nothing. Carried into it by a belt it takes the kill block with it.
+/ RE
+@o>KWrP
+..P....

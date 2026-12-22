@@ -20,15 +20,20 @@ inline int pt(int k){return -2-k;} inline bool isp_(int a){return a<=-2;}
 const int DX[4]={1,-1,0,0},DY[4]={0,0,1,-1};
 const string PCH=".kJgstPo*n><v^rb12FXKWRLDU]}{~+BSI"; // display + key code of each piece
 int W,H,N;
-struct S{ vector<i8> c,h,p,hd,f; vector<int> pls,pid; int cur=0,curat=-1; bool dead=false,quirk=false; int facing=-1;
-  vector<u8> on,frz,bed,pw,net,kon; vector<int> id; int nid=0;
+// One value per cell, no memory allocation: copying a board has to be cheap
+template<class T> struct Arr{ T v[336]; int n=0; Arr(){} Arr(const Arr&o){n=o.n;memcpy(v,o.v,n*sizeof(T));} Arr&operator=(const Arr&o){n=o.n;memcpy(v,o.v,n*sizeof(T));return *this;}
+  void assign(int k,T x){n=k;for(int i=0;i<k;i++)v[i]=x;} T&operator[](int i){return v[i];} const T&operator[](int i)const{return v[i];} size_t size()const{return n;} void clear(){n=0;} bool operator==(const Arr&o)const{return n==o.n&&!memcmp(v,o.v,n*sizeof(T));} };
+struct S{ Arr<i8> c,h,p,hd,f; vector<int> pls,pid; int cur=0,curat=-1; bool dead=false,quirk=false; int facing=-1;
+  Arr<u8> on,frz,bed,pw,net,kon; Arr<short> id; int nid=0;
   // observers: watched sides, which power blocks they own / invert / hold on
-  bool obs=false,carry=false; vector<u8> sides,linked,inv,held;
+  bool obs=false,carry=false; Arr<u8> sides,linked,inv,held;
   typedef array<int,8> Sig; struct Wt{int at,sides;Sig g[4];};
   set<pair<int,int>> bits,flips; map<int,int> touch; set<int> pulse; map<int,Wt> watch; set<int> passed; };
 int pch(const S&s,int i){for(size_t k=0;k<s.pls.size();k++)if(s.pls[k]==i)return k;return -1;}
 bool at(const S&s,int i){return pch(s,i)>=0;}
-int step(int i,int d){int x=i%W+DX[d],y=i/W+DY[d];return (x<0||y<0||x>=W||y>=H)?-1:y*W+x;}
+short NB[336][4]; // neighbour of each cell, -1 off the board (set by load0)
+inline int step(int i,int d){return NB[i][d];}
+void grid(){for(int i=0;i<N;i++)for(int d=0;d<4;d++){int x=i%W+DX[d],y=i/W+DY[d];NB[i][d]=(x<0||y<0||x>=W||y>=H)?-1:y*W+x;}}
 bool glue(int c){return c==OFF||c==SLM;}
 bool beltblk(int c){return c>=BLT&&c<BLT+4;}
 bool colr(int c){return c==RED||c==BLU;}
@@ -52,22 +57,22 @@ void burn(S&s,int a){if(s.p[a]!=NO&&ext(s,a))s.hd[step(a,s.p[a])]=NO;wipe(s,a);}
 void upd(S&s);
 bool works(const S&s,int i){return s.c[i]==POW&&(!s.obs||!s.linked[i]||((s.inv[i]!=s.held[i])!=(s.pulse.count(s.id[i])>0)));}
 void pops(S&s){ bool any=false;for(int k=(int)s.pls.size()-1;k>=0;k--){int q=s.pls[k];if(live(s,q)){s.pls.erase(s.pls.begin()+k);s.pid.erase(s.pid.begin()+k);burn(s,q);any=true;}} if(any)upd(s); if(s.pls.empty())s.dead=true; }
-static vector<int> st;
+static thread_local vector<int> st;
 void belts(S&s){
-  s.on.assign(N,0);s.frz.assign(N,0); static vector<int> dir;dir.assign(N,-1);bool any=false;
+  s.on.assign(N,0);s.frz.assign(N,0); static thread_local vector<int> dir;dir.assign(N,-1);bool any=false;
   for(int i=0;i<N;i++){if(isbelt(s,i)){dir[i]=s.f[i];any=true;}else if(beltblk(s.c[i])){dir[i]=s.c[i]-BLT;any=true;}}
   if(!any)return; st.clear();
   for(int i=0;i<N;i++)if(dir[i]>=0)for(int d=0;d<4;d++){if((d>>1)==(dir[i]>>1))continue;int n=step(i,d);if(n>=0&&works(s,n)){s.on[i]=1;st.push_back(i);break;}}
   while(st.size()){int j=st.back();st.pop_back();for(int d=0;d<4;d++){int n=step(j,d);if(n>=0&&dir[n]>=0&&!s.on[n]){s.on[n]=1;st.push_back(n);}}}
   for(int i=0;i<N;i++)if(dir[i]>=0){ if(s.on[i]&&beltblk(s.c[i])){s.f[i]=dir[i];s.c[i]=NO;s.id[i]=NO;} else if(!s.on[i]&&isbelt(s,i)&&!occ(s,i)&&!at(s,i)){s.c[i]=BLT+dir[i];s.id[i]=s.nid++;s.f[i]=NO;} }
-  static vector<char> seen;seen.assign(N,0);
+  static thread_local vector<char> seen;seen.assign(N,0);
   for(int i=0;i<N;i++){if(!s.on[i]||seen[i]||!isbelt(s,i))continue; vector<int> ch{i};seen[i]=1;bool nul=false;
     for(size_t k=0;k<ch.size();k++)for(int d=0;d<4;d++){int n=step(ch[k],d);if(n<0)continue;if(s.c[n]==NUL)nul=true;if(s.on[n]&&!seen[n]&&isbelt(s,n)){seen[n]=1;ch.push_back(n);}}
     if(nul)for(int j:ch)s.frz[j]=1;}
 }
 void toggles(S&s){
   bool any=false;for(int i=0;i<N;i++)if(s.c[i]==TOG||offt(s,i)){any=true;break;} if(!any)return;
-  static vector<char> tp;tp.assign(N,0);st.clear();
+  static thread_local vector<char> tp;tp.assign(N,0);st.clear();
   auto car=[&](int i){return s.c[i]==TOG||offree(s,i);};
   for(int i=0;i<N;i++)if(s.net[i])for(int d=0;d<4;d++){int n=step(i,d);if(n>=0&&!tp[n]&&car(n)){tp[n]=1;st.push_back(n);}}
   while(st.size()){int j=st.back();st.pop_back();for(int d=0;d<4;d++){int n=step(j,d);if(n>=0&&!tp[n]&&car(n)){tp[n]=1;st.push_back(n);}}}
@@ -96,7 +101,7 @@ void observers(S&s){
   for(int i=0;i<N;i++)if(sens(s.c[i])){int m=pows(s,i);bool nul=false;for(int d=0;d<4;d++){int n=step(i,d);if(n>=0&&s.c[n]==NUL)nul=true;if(m>>d&1)s.linked[n]=1;}
     if(nul)for(int d=0;d<4;d++)if(m>>d&1){int f=step(i,d^1);if(gate(m)||!(f>=0&&s.c[f]==NUL))s.inv[step(i,d)]^=1;}
     int k=__builtin_popcount(m);if(k==1){for(int d=0;d<4;d++)if(m>>d&1)s.sides[i]=1<<(d^1);}else if(k==2||k==3)s.sides[i]=15&~m;}
-  static vector<u8> last;last.clear();
+  static thread_local Arr<u8> last;last.clear();
   for(int pass=0;pass<256;pass++){
     s.held.assign(N,0);
     for(int i=0;i<N;i++){ if(s.c[i]==SWI){int h=0;for(int d=0;d<4;d++)if(s.sides[i]>>d&1){pair<int,int> k{s.id[i],d};if(!seen_(s,step(i,d)))s.flips.erase(k);else if(!s.flips.count(k))h|=1<<d;}
@@ -138,7 +143,7 @@ void upd(S&s){
   pops(s);
 }
 // ---- moving
-static set<int> bmov,btar,contested,into,extending; static bool bypist=false;
+static thread_local set<int> bmov,btar,contested,into,extending; static thread_local bool bypist=false;
 void noburn(){bmov.clear();btar.clear();}
 bool diesk(const S&s,int a){return s.p[a]!=NO||s.h[a]==PRISM||lampy(s.c[a]);}
 bool burns(const S&s,int a){return s.c[a]!=KIL&&(s.h[a]==NO||s.h[a]==PRISM);} // everything but kill blocks and junctions
@@ -273,7 +278,7 @@ int walk(S&s,int d,vector<int>*moved=0){
   if(!r)return 0; upd(s);pops(s); for(int q:s.pls)if(beltblk(s.c[q])||s.c[q]==TOG)s.quirk=true; endstep(s);settle(s);pops(s);return r;}
 bool won(const S&s){if(!s.dead)for(int q:s.pls)if(s.h[q]==PRISM)return true;return false;}
 void press(S&s){ if(s.dead)return; if(!s.carry)beginstep(s); s.carry=false;
-  static vector<char> fz;fz.assign(N,0);st.clear();
+  static thread_local vector<char> fz;fz.assign(N,0);st.clear();
   for(int i=0;i<N;i++)if(s.c[i]==NUL)for(int d=0;d<4;d++){int n=step(i,d);if(n>=0&&colr(s.c[n])&&!fz[n]){fz[n]=1;st.push_back(n);}}
   while(st.size()){int j=st.back();st.pop_back();for(int d=0;d<4;d++){int n=step(j,d);if(n>=0&&s.c[n]==s.c[j]&&!fz[n]){fz[n]=1;st.push_back(n);}}}
   for(int i=0;i<N;i++)if(colr(s.c[i])&&!fz[i])s.c[i]=3-s.c[i];
@@ -310,10 +315,11 @@ void place(S&s,int i,int q){ switch(q){case 1:s.c[i]=BLK;break;case 2:s.h[i]=OFF
     case 14:s.c[i]=RED;break;case 15:s.c[i]=BLU;break;case 16:s.h[i]=RED;break;case 17:s.h[i]=BLU;break;case 18:s.c[i]=TOG;break;case 19:s.c[i]=NUL;break;case 20:s.c[i]=KIL;break;case 21:s.h[i]=WILD;break;case 31:s.c[i]=BLI;break;case 32:s.c[i]=SWI;break;case 33:s.c[i]=IDX;break;}
   s.id[i]=i;s.nid=N;
   if(q>=10&&q<14)s.c[i]=BLT+q-10; if(q>=22&&q<30){int d=(q-22)&3;s.p[i]=d;if(q>=26)s.hd[step(i,d)]=d;} }
-void blank(S&s){s.c.assign(N,NO);s.h=s.p=s.hd=s.f=s.c;s.id.assign(N,NO);}
+void blank(S&s){s.c.assign(N,NO);s.h=s.p=s.hd=s.f=s.c;s.on.assign(N,0);s.frz=s.bed=s.pw=s.net=s.kon=s.sides=s.linked=s.inv=s.held=s.on;s.id.assign(N,NO);}
 int flc(const S&s,int i){return s.f[i]==NO?0:s.f[i]==F_TOG?5:s.f[i]+1;}
 struct L{string id,name;vector<string> rows;vector<array<int,3>> under;};
-S load0(const L&l){ H=l.rows.size();W=0;for(auto&r:l.rows)W=max(W,(int)r.size());N=W*H;S s;blank(s);
+S load0(const L&l){ {int w=0,h=l.rows.size();for(auto&r:l.rows)w=max(w,(int)r.size());if(w!=W||h!=H){W=w;H=h;N=W*H;grid();}} // (threads share these: only touched when they change)
+  S s;blank(s);
   for(int y=0;y<H;y++)for(int x=0;x<(int)l.rows[y].size();x++){char c=l.rows[y][x];int i=y*W+x;if(c=='#')c='k';if(c=='f'){s.f[i]=F_TOG;continue;}if(c=='@'){s.pid.push_back(s.pls.size());s.pls.push_back(i);continue;}
     size_t q=PCH.find(c);if(q==string::npos||(q>=26&&q<31)){fprintf(stderr,"bad char %c\n",c);exit(1);} if(q>=10&&q<14)s.f[i]=q-10;else place(s,i,q);}
   for(auto&u:l.under)s.f[u[1]*W+u[0]]=u[2];
@@ -325,7 +331,7 @@ string board(const S&s){string k(N+1,0);for(int i=0;i<N;i++)k[i]=code(s,i)*6+flc
 // what the game shows (trace): the board, then each power block on or off
 string trk(const S&s){string k=board(s);for(int i=0;i<N;i++)if(s.c[i]==POW)k+=(char)works(s,i);return k;}
 // the board plus what the observers remember
-string key(const S&s){string k=board(s);if(!s.obs)return k;map<int,int> at;for(int i=0;i<N;i++)if(s.id[i]!=NO)at[s.id[i]]=i;set<array<int,3>> v;
+string key(const S&s){string k=board(s);if(!s.obs||(s.bits.empty()&&s.flips.empty()&&s.touch.empty()))return k;map<int,int> at;for(int i=0;i<N;i++)if(s.id[i]!=NO)at[s.id[i]]=i;set<array<int,3>> v;
   for(auto&b:s.bits)if(at.count(b.first)&&at.count(b.second))v.insert({1,at[b.first],at[b.second]});for(auto&b:s.flips)if(at.count(b.first))v.insert({2,at[b.first],b.second});for(auto&b:s.touch)if(at.count(b.first)&&at.count(b.second))v.insert({3,at[b.first],at[b.second]});
   for(auto&a:v){k+=(char)a[0];k+=(char)a[1];k+=(char)a[2];}return k;}
 S unkey(const string&k){S s;blank(s);for(int i=0;i<N;i++){int q=(u8)k[i];int fl=q%6;q/=6;s.f[i]=fl==0?NO:fl==5?F_TOG:fl-1;if(q!=30)place(s,i,q);}int np=(u8)k[N];for(int q=0;q<np;q++){s.pls.push_back((u8)k[N+1+2*q]|((u8)k[N+2+2*q]<<8));s.pid.push_back(q);}s.nid=N;
@@ -368,7 +374,7 @@ Res solve(const S&s0,size_t cap,bool count){
   }
   r.states=K.size(); if(win<0)return r; r.cost=c; for(int u=win;par[u]>=0;u=par[u])r.path+=pm[u]; reverse(r.path.begin(),r.path.end()); return r;
 }
-vector<L> readset(istream&in){vector<L> v;string l;while(getline(in,l)){while(l.size()&&(l.back()==' '||l.back()=='\r'))l.pop_back(); if(l.empty()||l[0]=='|')continue; if(l.rfind("= ",0)==0){L x;stringstream ss(l.substr(2));ss>>x.id;getline(ss,x.name);if(x.name.size())x.name=x.name.substr(1);v.push_back(x);} else if(l[0]=='&'){stringstream ss(l.substr(1));int a,b;char c;ss>>a>>b>>c;v.back().under.push_back({a,b,c=='f'?F_TOG:(int)PCH.find(c)-10});} else v.back().rows.push_back(l);}return v;}
+vector<L> readset(istream&in){vector<L> v;string l;while(getline(in,l)){while(l.size()&&(l.back()==' '||l.back()=='\r'))l.pop_back(); if(l.empty()||l[0]=='|'||l[0]==';'||l[0]=='~')continue; if(l.rfind("= ",0)==0){L x;stringstream ss(l.substr(2));ss>>x.id;getline(ss,x.name);if(x.name.size())x.name=x.name.substr(1);v.push_back(x);} else if(l[0]=='&'){stringstream ss(l.substr(1));int a,b;char c;ss>>a>>b>>c;v.back().under.push_back({a,b,c=='f'?F_TOG:(int)PCH.find(c)-10});} else v.back().rows.push_back(l);}return v;}
 int main(int ac,char**av){
   string mode=av[1];
   if(mode=="trace"){ // "= id", rows, "! moves"
@@ -399,4 +405,5 @@ int main(int ac,char**av){
     if(loose.size())printf("   ? loose black that changes nothing:%s\n",loose.c_str());
     printf(ok&&r.sets==1?"   ALL GOOD\n":ok?"   pieces good, %zu ways\n":"   NOT YET\n",r.sets);
   }
+  return 0;
 }

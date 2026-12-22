@@ -15,8 +15,8 @@ const EDITOR_SCENE := "res://scenes/main.tscn"
 const PISTON_TICK := 0.1
 const INTERACT_COOLDOWN := 0.25
 ## Holding a direction key walks one step every MOVE_REPEAT seconds (the
-## first repeat comes after the same 0.2 s: no longer first delay).
-const MOVE_REPEAT := 0.2
+## first repeat comes after the same time: no longer first delay).
+const MOVE_REPEAT := 0.15
 const TITLE_TIME := 5.0
 const WIN_DELAY := 2.4
 
@@ -3055,6 +3055,10 @@ func _zoom_out_of_level() -> void:
 		w.position = old.position - z * pvb.position
 	place.call(0.0)
 	_fade_blur(0.0, 1.0, LEVEL_ZOOM)
+	# everything round the board fades in, as it faded out on the way in (all of
+	# it at once in one frame looked like the background flashing)
+	w.modulate.a = 0.0
+	w.create_tween().tween_property(w, "modulate:a", 1.0, LEVEL_ZOOM)
 	if _pv_tween:
 		_pv_tween.kill()
 	_pv_tween = create_tween().set_parallel(true)
