@@ -1485,7 +1485,7 @@ func _handle_edit_key(k: InputEventKey) -> bool:
 
 ## A direction key in play mode: one step now; holding it repeats every
 ## MOVE_REPEAT seconds from _process (the OS key repeat is ignored).
-const MOVE_REPEAT := 0.2
+const MOVE_REPEAT := 0.15
 var _held_dir := Vector2i.ZERO
 var _held_t := 0.0
 
