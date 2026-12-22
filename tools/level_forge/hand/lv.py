@@ -7,7 +7,7 @@ def read(path):
     out = []
     for l in open(path):
         l = l.rstrip()
-        if not l or l[0] == "|":
+        if not l or l[0] in "|;~":
             continue
         if l.startswith("= "):
             a = l[2:].split(" ", 1)
