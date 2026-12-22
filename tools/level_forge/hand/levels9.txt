@@ -1,0 +1,281 @@
+= x01 Double Entry
+| both plates must end up the way you found them
+JkkkkkkkkkkJ
+k..........k
+@...kJ..J..k
+k.J.IPrrPI.k
+kk.kkkWkkk.k
+k.....f....k
+kkkkkk*kkkkk
+JkkkkkkkkkkJ
+
+= x02 Odd and Even
+| count how often you step on each plate
+JkkkkkkkkkJ
+k*rrPkkkkkk
+kfWXIkkkkkk
+k.g.o.k...k
+k...J.J...@
+kkk...f.J.k
+kkkkkkWkXIk
+kkkkkkrrrPk
+JkkkkkkkkkJ
+
+= x03 Fire and Ice
+| a cold kill block is only a block
+JkkkkkkkkkkJ
+kk2rPkk1rPkk
+k.K...gK...k
+k.k...g.J..@
+k.k..g...k.k
+k*kkkkkkkkkk
+JkkkkkkkkkkJ
+
+= x04 Loading Bay
+| two crates, one door, and no room to turn round
+Jk@kkkkkJ
+k...kkkkk
+k...Xkkkk
+k...SPkkk
+k...krkkk
+k...krkkk
+k...kWf*k
+k.o....kk
+kk.....kk
+kkkkkkkkk
+JkkkkkkkJ
+
+= x05 Shift Work
+| switch, blinker and null all on the last door
+JkkkkkkkkkkJ
+k*rPkkkkkkkk
+kfWBXkkkkkkk
+k.X..k.....k
+k....J....o@
+kk...f.k...k
+kkkkkWkkkXSk
+kkkkkrrrrrPk
+JkkkkkkkkkkJ
+
+= x06 Cold Feet
+| freeze one colour, then change the other
+JkkkkkkkkkJ
+kPrr12rrPkk
+@...ff...kk
+k..X.k..g.k
+k....k....k
+kkkkkkSXWfk
+kkkkkkPrr*k
+JkkkkkkkkkJ
+
+= x07 Breakfast in Bed
+| the belt brings it to you, if you keep the plate down
+JkkkkkkkkkJ
+k.g...o.kkk
+@..J.J.o.kk
+k.J...o..kk
+kkkkSkJk.kk
+kkkkPkkk..k
+k*>>>>>...k
+kkkkkkk...k
+JkkkkkkkkkJ
+& 1 6 >
+
+= x08 Drawbridge Down
+| the bridge only stands while its plate is covered
+JkkkkkkkkkJ
+k...J...g.k
+k...J.o...@
+k.kkJkSkk.k
+k.kkkkPkJ.k
+k..<<<<<<.k
+k.JkIkkkk.k
+kfWrPkkkkkk
+k*kkkkkkkkk
+JkkkkkkkkkJ
+
+= x09 Sensor Shuffle
+| nothing watches the door until you bring a switch
+JkkkkkkkkkJ
+kkk...kkkkk
+kkkS.okPrkk
+@.g.g...Wkk
+kkk..g..fkk
+kkk...kk*kk
+kkk..Xkkkkk
+JkkkkkkkkkJ
+
+= x10 In and Out
+| a crate for each door, and one of them is on the wrong side
+JkkkkkkkkkkJ
+kkkkkkPrrrkk
+kkkkkkSXkWkk
+k.g.kk...f*k
+k..o.k.g..kk
+@....f....kk
+kXSkkWkkkkkk
+kkPrrrkkkkkk
+JkkkkkkkkkkJ
+
+= x11 Quick Peek
+| the blinker pulls the piston back for a moment
+JkkkkkkkkkkJ
+kkkkkPrrrr*k
+kkkkkIkkkWfk
+k...k.o.k..k
+k..g...J...k
+@.o...g....k
+kkXBJkUkkkkk
+kkkPrrWkkkkk
+JkkkkkkkkkkJ
+
+= x12 Handshake
+| both sides of the switch at once
+J@kkkkkkJ
+k..k*kkkk
+kokkf...k
+k..kWk..k
+k..krkg.k
+k..kPk.ok
+k.JXS...k
+k..kPk.gk
+k.kkkkJ.k
+k.......k
+JkkkkkkkJ
+
+= x13 Twin Engines
+| two pistons on one key, out of step
+JkkkkkkkkkkJ
+kPr1kkkkPr2k
+kkkDkkkkkkDk
+@o.....k.X.k
+k.....o.J.gk
+k....kk..s.k
+kkkSXkWfkkkk
+kkkPrrr*kkkk
+JkkkkkkkkkkJ
+
+= x14 Metronome
+| the piston sets the crate down for you
+JkkkkkkkkkkJ
+kkkkPrWkPr*k
+kkkkS.DXSWfk
+k..k.......k
+k..........k
+@...o.k.k..k
+kkkUkkkkkkkk
+kPr1kkkkkkkk
+JkkkkkkkkkkJ
+
+= x15 Blast Door
+| switch the fire off, then push it aside
+JkkkkkkkkkkJ
+k.k..K....kk
+@o.g.K.....k
+k....K.....k
+kSXkkWkkkk.k
+kPrrrrkkkk*k
+JkkkkkkkkkkJ
+
+= x16 Greenlight
+| each room lends the other a crate
+JkkkkkkkkkJ
+kPrrkkkkkkk
+kSXWkkkkkkk
+k..f....o.k
+@o.kkkk.g.k
+k...k*ko..k
+k...kf....k
+kkkkkWkkXSk
+kkkkkrrrrPk
+JkkkkkkkkkJ
+
+= x17 Snowplow
+| slime and a piston: what moves, moves together
+JkkkkkkkkkJ
+kkkWrrrPkkk
+kkkDkkkBXkk
+kk..J.o...@
+kk.s.J.X..k
+kk..s...kkk
+kkfWJIkkkkk
+kk*rrPkkkkk
+JkkkkkkkkkJ
+
+= x18 Piston Relay
+| the first piston has to let you through twice
+Jkk@kkkkJ
+kkX.kkkkk
+kPS..kkkk
+krk.o.kkk
+krJg..Xkk
+krk...SPk
+kWRg.gkrk
+kkk...krk
+kkk..Xkrk
+kkkk..Wrk
+kkkkk.f*k
+JkkkkkkkJ
+
+= x19 Signal Box
+| get your crates out before you go down
+JkkkkkkkkkkJ
+kkkkkkrrPkkk
+kkkkkkWkIkkk
+k.....fo...k
+k..k..k....@
+k..k..k....k
+k..kkkkkkkkk
+k.kkSPrrWf*k
+ko.X......kk
+k....k.g..kk
+JkkkkkkkkkkJ
+
+= x20 Burnt Offering
+| something has to burn: choose what you can spare
+JkkkkkkkkkkJ
+kkkkkkrrPkkk
+kkWrkkWkSXkk
+k*K.k.f....k
+kkt.P.k...P@
+kk...kkk.g.k
+JkkkkkkkkkkJ
+
+= x21 Flicker
+| the index counts your colour changes
+Jkk@kkkkJ
+kkko.kkkk
+kPk...kkk
+kr....kkk
+krk...Xkk
+kIJo..SPk
+kPk...krk
+krkg..krk
+kWR..kWrk
+kkk...f*k
+kkk...kkk
+JkkkkkkkJ
+
+= x22 Cold Fire
+| the fence is also your last crate
+JkkkkkkkkkkJ
+k*rPkkkkkkkk
+kfWSXkkkkkkk
+k...Xk...k.k
+k.g...J.o..k
+kkk..K.....@
+kkkkkKkJkSXk
+kkkkkWrrrPkk
+JkkkkkkkkkkJ
+
+= x23 Hot Potato
+| pistons, fire and a teleport block, in the right order
+JkkkkkkkkkkJ
+kkPrrrrrkkkk
+kkkkkkkWkkkk
+k.o.k..K..kk
+@o.t.J.K...k
+k......K...k
+kUkkkkkXSWfk
+k1rPkkkkPr*k
+JkkkkkkkkkkJ

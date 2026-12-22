@@ -33,6 +33,7 @@ const DEFAULTS := [
 	["summit", "Summit"],
 	["together", "Together"],
 	["abyss", "Abyss"],
+	["haven", "Haven"],
 ]
 
 ## Set by the game before it opens the editor for a map's level, read by the

@@ -1,0 +1,354 @@
+{
+	"id": "haven",
+	"nodes": [
+		{
+			"id": "start",
+			"kind": "start",
+			"slot": [
+				3,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x01.json",
+			"id": "x01",
+			"kind": "main",
+			"slot": [
+				2,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x02.json",
+			"id": "x02",
+			"kind": "main",
+			"slot": [
+				1,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x03.json",
+			"id": "x03",
+			"kind": "main",
+			"slot": [
+				1,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x04.json",
+			"id": "x04",
+			"kind": "main",
+			"slot": [
+				1,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x05.json",
+			"id": "x05",
+			"kind": "main",
+			"slot": [
+				1,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x06.json",
+			"id": "x06",
+			"kind": "main",
+			"slot": [
+				0,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x07.json",
+			"id": "x07",
+			"kind": "main",
+			"slot": [
+				1,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x08.json",
+			"id": "x08",
+			"kind": "main",
+			"slot": [
+				2,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x10.json",
+			"id": "x10",
+			"kind": "main",
+			"slot": [
+				3,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x11.json",
+			"id": "x11",
+			"kind": "main",
+			"slot": [
+				4,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x13.json",
+			"id": "x13",
+			"kind": "main",
+			"slot": [
+				5,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x14.json",
+			"id": "x14",
+			"kind": "main",
+			"slot": [
+				6,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x15.json",
+			"id": "x15",
+			"kind": "main",
+			"slot": [
+				7,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x17.json",
+			"id": "x17",
+			"kind": "main",
+			"slot": [
+				6,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x18.json",
+			"id": "x18",
+			"kind": "main",
+			"slot": [
+				6,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x19.json",
+			"id": "x19",
+			"kind": "main",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x20.json",
+			"id": "x20",
+			"kind": "main",
+			"slot": [
+				6,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x21.json",
+			"id": "x21",
+			"kind": "main",
+			"slot": [
+				5,
+				7
+			]
+		},
+		{
+			"id": "end",
+			"kind": "end",
+			"slot": [
+				4,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x09.json",
+			"id": "x09",
+			"kind": "side",
+			"slot": [
+				2,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x12.json",
+			"id": "x12",
+			"kind": "side",
+			"slot": [
+				3,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x22.json",
+			"id": "x22",
+			"kind": "side",
+			"slot": [
+				4,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x16.json",
+			"id": "x16",
+			"kind": "hard",
+			"slot": [
+				3,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/haven/x23.json",
+			"id": "x23",
+			"kind": "hard",
+			"slot": [
+				4,
+				3
+			]
+		}
+	],
+	"order": 9,
+	"panels": [],
+	"roads": [
+		{
+			"a": "start",
+			"b": "x01",
+			"style": "solid"
+		},
+		{
+			"a": "x01",
+			"b": "x02",
+			"style": "solid"
+		},
+		{
+			"a": "x02",
+			"b": "x03",
+			"style": "solid"
+		},
+		{
+			"a": "x03",
+			"b": "x04",
+			"style": "solid"
+		},
+		{
+			"a": "x04",
+			"b": "x05",
+			"style": "solid"
+		},
+		{
+			"a": "x05",
+			"b": "x06",
+			"style": "solid"
+		},
+		{
+			"a": "x06",
+			"b": "x07",
+			"style": "solid"
+		},
+		{
+			"a": "x07",
+			"b": "x08",
+			"style": "solid"
+		},
+		{
+			"a": "x08",
+			"b": "x10",
+			"style": "solid"
+		},
+		{
+			"a": "x10",
+			"b": "x11",
+			"style": "solid"
+		},
+		{
+			"a": "x11",
+			"b": "x13",
+			"style": "solid"
+		},
+		{
+			"a": "x13",
+			"b": "x14",
+			"style": "solid"
+		},
+		{
+			"a": "x14",
+			"b": "x15",
+			"style": "solid"
+		},
+		{
+			"a": "x15",
+			"b": "x17",
+			"style": "solid"
+		},
+		{
+			"a": "x17",
+			"b": "x18",
+			"style": "solid"
+		},
+		{
+			"a": "x18",
+			"b": "x19",
+			"style": "solid"
+		},
+		{
+			"a": "x19",
+			"b": "x20",
+			"style": "solid"
+		},
+		{
+			"a": "x20",
+			"b": "x21",
+			"style": "solid"
+		},
+		{
+			"a": "x21",
+			"b": "end",
+			"style": "solid"
+		},
+		{
+			"a": "x05",
+			"b": "x09",
+			"style": "dotted"
+		},
+		{
+			"a": "x09",
+			"b": "x12",
+			"style": "dotted"
+		},
+		{
+			"a": "x12",
+			"b": "x16",
+			"style": "dotted"
+		},
+		{
+			"a": "x12",
+			"b": "x22",
+			"style": "dotted"
+		},
+		{
+			"a": "x22",
+			"b": "x23",
+			"style": "dotted"
+		}
+	],
+	"theme": "haven",
+	"title": "Haven"
+}
