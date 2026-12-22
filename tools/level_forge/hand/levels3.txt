@@ -1,0 +1,310 @@
+| The 30 hand-made map 3 levels. | lines say the one idea; see sim.cpp for the letters.
+= r01 Blue Shift
+| press E: power leaves the red junction, the door lies down
+..JkkkkkJ
+..kPrrrkk
+..kkkk1kk
+@.....f.*
+..JkkkkkJ
+= r02 Red Light
+| E only swaps which junction holds the door: take the battery away
+..JkkkkkJ...
+.....P.kkk..
+..kkrrkkkk..
+..Jk12kkkJ..
+@...ff...*k.
+..JkkkkkkkJ.
+= r03 Airlock
+| one door for each colour: stand between them and press E
+..JkkkkkkkJ
+..kPrrrrkkk
+..kk1kJ2kkk
+@...f..f..*
+..JkkkkkkkJ
+= r04 Broken Wire
+| push one red block out and the wire is dead
+............
+.Jk.kkkkkJ..
+.kPrrrrkkk..
+.kk.k12kkk..
+.Jkkkffkkk..
+@....ff..*k.
+.JkkkkkkkkJ.
+= r05 In the Doorway
+| press E on the belt and it sweeps you away: press it while standing in the door
+..JkkkkkkJ
+..kPrrrkkk
+..kk2J1kkk
+@...fvf.*k
+..kkkvPkkk
+..kkk..kkk
+..JkkkkkkJ
+= r06 Make Way
+| one press: the junction rides out of the way and knocks the wire apart
+..JkkkkkkkJ
+..kk.rrrkkk
+..Prrr12kkk
+@...J.ff*kk
+..kk^Pkkkkk
+..JkkkkkkkJ
+& 4 3 ^
+= r07 Doorstop
+| park the small block on the door line before the power arrives
+............
+.JkokJkkPkkJ
+.kk.kkkk.kkk
+.kkffffk.kkk
+.kkfk21k.kkk
+.kkfJrrr.kkk
+@..f....>*kk
+.JkkkkkkkkkJ
+= r08 Steal the Power
+| the battery that shuts the door is the one the belt needs
+............
+.JkkkkkkkJ..
+...P....kk..
+.JkrkJk>kk..
+.kk1kkk>kk..
+@..f...>*k..
+.JkkkkkkkJ..
+= r09 Runaway
+| a coloured junction can ride away on a belt
+...JkkkkkJ
+...kkrPkkk
+...kk1>>kk
+@....f..*k
+...kk2kkkk
+...kPrkkkk
+...JkkkkkJ
+& 5 2 >
+= r10 Pull the Fuse
+| glue pulls a red block out of the wire
+............
+............
+....gg......
+....g.......
+.JkkgkkkkkJ.
+.kPrrrrrkkk.
+.kkkkk12kkk.
+@.....ff.*k.
+.JkkkkkkkkJ.
+= r11 Knock-Out
+| a belt carries the small block to knock out what you cannot reach
+...JkkkPkkkJ
+...kPkkrkkkk
+.o.>>>>r.kkk
+...kkkrrkkkk
+...Jkk12kkkk
+@.....ff..*k
+...JkkkkkkkJ
+= r12 There and Back
+| the battery sits behind its own doors: go in, move it, come back out
+..JkkkkJ.
+..kkk*kkk
+.....^kkk
+..Jkk^.kk
+..krrrPkk
+..k2J1.kk
+@..fvf..k
+..kkvPkkk
+..kk.kkkk
+..JkkkkkJ
+= r13 Half and Half
+| two doors, two answers: cut one, swap the other
+............
+.Jk.kkkkkkJ.
+.kPbbbkkkkk.
+.kk.k1kkkkk.
+.Jkkkfkkkkk.
+@....f...*k.
+.Jkkkfkkkkk.
+.kkkk1kkkkk.
+.kkkPrkkkkJ.
+.Jkkkkkk....
+= r14 Room Service
+| you cannot walk against the belt: open the door and let the prism come to you
+............
+.Jk.kkkkkkkJ
+.kPrrrrkkkkk
+.kk.J12kkPkk
+@....ff<<*kk
+.JkkkkkkkkkJ
+& 9 4 <
+= r15 Shove Over
+| push the whole wire past its junctions
+............
+.JkkkkkkkJ..
+..Prr...kkk.
+.kJ12kkkkkk.
+@..ff....*k.
+.JkkkkkkkkJ.
+= r16 Train
+| the wire pushes the battery: two steps, not one or three
+............
+.JkkkkkkkJ..
+..rrP...kkk.
+.J12Jkk>kkk.
+@.ff...>*kk.
+.JkkkkkkkkJ.
+= r17 Round Trip
+| a loop has two ways round: cut where they meet
+.............
+.JkkkJ.kkkkJ.
+.kkkkk.kkkkk.
+.kPrrrrrrkkk.
+.kkrJk.Jrkkk.
+.kkrrrrrrkkk.
+.kkkkk.12kkk.
+.Jkkkk.ffJkk.
+.kkkkkkffkkk.
+@......ff..*k
+.JkkkkkkkkkkJ
+= r18 Right Depth
+| the doorstop must sit past the point where the power comes in
+............
+.JkokJkkPkkJ
+.kk.kkkk.kkk
+.kkf1rJk.kkk
+.kkf2rkk.kkk
+.kkfJrrr.kkk
+@..f....>*kk
+.JkkkkkkkkkJ
+= r19 Choke Point
+| find the one tile all the power has to cross
+...........
+.okkkJPkkJ.
+.fJkkk.kkk.
+.frrrr.kkk.
+.f12kr.kkk.
+.fffJr.kkk.
+.JkfJr.kkk.
+@..f..>*kk.
+.JkkkkkkkJ.
+= r20 Just Right
+| stop the battery exactly where it feeds the belt and no wire
+.............
+.JkkkkkkkkkkJ
+...P......kkk
+.JkrkJ>kkrkkk
+.k2rkk>J2rkkk
+.kf1kk>kf1kkk
+@.ff..>.ff*kk
+.JkkkkkkkkkkJ
+= r21 Hand-Off
+| small block, belt and battery pass the push along
+...JkkkkkkJ
+...kPkkkkkk
+.o.>>>P.kkk
+...kkrr>kkk
+...Jk21>kkk
+@....ff>*kk
+...JkkkkkkJ
+= r22 Side Effect
+| one battery: opening one thing shuts another
+............
+..JkkkkJ....
+..kf1r......
+..kf2r......
+..kf.Pv.....
+..kfkkkkkkJ.
+@..f....*kk.
+.JkkkkkkkkJ.
+= r23 Leapfrog
+| take the battery from the gate behind you to the gate in front
+..JkkkkkJ
+..kkkkkkk
+..kk...kk
+..kk.J.kk
+..kkv.P^k
+..kkf1r.k
+..kkf2r.k
+..kk*kk.k
+..JkkkJ..
+@........
+= r24 Braid
+| two woven wires, one push cuts both
+............
+.Jkk.kkkkJ.
+.kPrrrr1fkk
+.kPbbbb1fkk
+.kkk.Jkkfkk
+@.......f*k
+.JkkkkkkkkJ
+= r25 Crane
+| lift the battery with glue to the belt above
+............
+............
+.....gg.....
+.....g......
+.JkkkgkkkkJ.
+.kkkkgv>kkk.
+.kkJkPJ>kkk.
+.kkkrrk>kkk.
+.kkk21k>kkk.
+@...ff.>*kk.
+.JkkkkkkkkJ.
+= r26 Countdown
+| a junction creeps in with every E: the short way takes one E too many
+.JkkkkkkkkkkkJ
+.kkkkkkkkkkJPk
+.kPrrrrrkkk.kk
+.kk1J2J1kkk.kk
+@..f.f.f....*k
+.k.kkkJkkk.kkk
+.k.f...fo...kk
+.kk1kJk1kkkkkk
+.kPrrrrrkkkkkk
+.JkkkkkkkkkkkJ
+& 11 1 v
+& 11 2 v
+& 11 3 v
+= r27 Borrowed Ride
+| HARD the battery is on loan: first the ride, then the gate
+.JkkkkkkkJ
+.kkkkkkkkk
+.P.....kkk
+.kr1.J>kkk
+.kPfkk>kkk
+.Jkfkk>kkk
+@..f..>*kk
+.kk2kkkkkk
+.kPrkkkkkk
+.JkkkkkkkJ
+& 3 3 >
+= r28 Dead Drop
+| HARD post the small block onto the door line, then use the battery that posted it
+.JkkkkkkkkJ
+.P......vkk
+.kJovJkrvkk
+.kkkvrrrvkk
+.Pr2f1Jkvkk
+.Jkkfkkkvkk
+@...f...v*k
+.JkkkkkkkkJ
+& 3 2 >
+= r29 Escort
+| HARD take the small block through the airlock and spend it inside
+.JkkkkkkkkkkJ
+.kkkkkk.....k
+.kkPrrr.kkk.k
+.kkk2J1..kJPk
+@.o.f.f..1r.k
+.Jkkkkk.f2r.k
+.kkkkkk.fJr.k
+.kkkkkk.f..>*
+.JkkkkkkkkkkJ
+= r30 Heart of the Forest
+| HARD doorstop, doorway and stolen battery in one
+.........
+.JokkkkkJ
+.kf1rrrkk
+.kf2rJrkk
+.kfk*krkk
+..f.^krkk
+.kkJ^.rkk
+.krrrPkkk
+.J2J1.kkk
+@.fvf..kk
+.kkvPkkkk
+.kk.kkkkk
+.JkkkkkkJ

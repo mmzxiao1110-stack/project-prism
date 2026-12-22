@@ -1,0 +1,282 @@
+| The 30 hand-made map 4 levels. | lines say the one idea; see sim.cpp for the letters.
+= p01 Knock Knock
+| a piston's head blocks the way: E pulls it back in
+..JkkkkkJ
+..kPrrkkk
+..kkk1kkk
+..kkkDkkk
+@......*k
+..JkkkkkJ
+= p02 Delivery
+| pistons are sticky: it brings the prism out with it
+..JkkkkJ
+..kPrkkk
+..kk1kkk
+..kkDkkk
+@.....kk
+..kk*kkk
+..JkkkkJ
+= p03 Stand Your Ground
+| stand where a piston wants to go and it can't come out
+..JkkkkkkJ
+..kPrrrrkk
+..kkkkk2kk
+..kkkkkDkk
+@........*
+..kkkkUkkk
+..kkkk1kkk
+..kkPrrkkk
+..JkkkkkkJ
+= p04 Keep Calm
+| a null block keeps a wire's colour: hold one door still, then press E
+............
+.JkkXkkkkkJ.
+.kkk.kkkkkk.
+.kPrrrrkkkk.
+.kkkkk2kkkk.
+.kkkJ.Dkkkk.
+@........*k.
+.kkkkUkkkkk.
+.kkkk1kkkkk.
+.kkPrrkkkkk.
+.JkkkkkkkkJ.
+= p05 Safe to Cross
+| kill blocks are only deadly while they're lit
+..JkkkkJ.
+..kPrrkkk
+..kkk1kkk
+@....KK*k
+..JkkkkkJ
+= p06 Incinerator
+| a lit kill block burns what you push into it
+..JkkkkkkJ
+..kPrrrkkk
+..kkkk1kkk
+@..g..K*kk
+..JkkkkkkJ
+= p07 Either Way
+| a wild junction takes both colours: cut the power
+..JkkkkkJ...
+.....P.kkk..
+..kkrrkkkk..
+..JkWkkkkJ..
+..kkDkkkkk..
+@........*k.
+..JkkkkkkkJ.
+= p08 Drill
+| a piston drives a kill block through a locked wall
+..JkkkkkJ
+..kPbbkkk
+..kkk1kkk
+..kkkDkkk
+..kkkKkkk
+@....k.*k
+..JkkJkkJ
+= p09 Loaded
+| a piston works wherever it stands: push it to the junction
+..JkkkkkkJ
+..kkPrWkkk
+..D....kkk
+..JkkkKkkk
+@.....k.*k
+..JkkkJkkJ
+= p10 Sacrifice
+| a power block and a kill block burn each other: spend one
+..........
+.JkPkkkkJ.
+.kk.kPrkkk
+.kk.kkWkkk
+@...g.K*kk
+.JkkkkkkkJ
+= p11 Handle With Care
+| push the kill block away while it's off
+..........
+.Jkkk.kkkJ
+.kkkkgkkkk
+@....K.*kk
+.kPr1KUkkk
+.kkkk.2rPk
+.kkkk.kkkk
+.JkkkkkkkJ
+= p12 Post Office
+| one null block, two pistons: freeze the right one each time
+..JPkkkkJ
+.Xbbbb1kk
+..kkJkDkk
+..b1R*.kk
+..PJkkvPk
+@.......k
+..JkkkkkJ
+= p13 Unlock
+| a piston can push the junction that locks the wall
+.JkkkkkkkkJ
+.kkkkkkkkkk
+.kPb1RJ..*k
+@.....k....
+= p14 Swap Seats
+| two doors, one null block: which press counts for which door
+..JPkkkkkJ
+..rrrrrkkk
+..kkkk2kkk
+..kkJ.Dkkk
+@......*kk
+..JkkUkkkk
+..kkk1kkkk
+.Xrrrrkkkk
+..JPkkkkkJ
+= p15 Fill the Gap
+| the piston is one block too short
+.............
+.JkkkkokkkkJ.
+.kPb1R.P.kkk.
+.kkkkkrrkkkk.
+.kkkkkkWkkkk.
+.kkkkkkDkkkk.
+@.........*k.
+.JkkkkkkkkkJ.
+= p16 Middle Man
+| stand in the gap and be the missing block
+@.........
+.Jkkk.kkkJ
+.Pb1R.J.kk
+.kkkk.k.*k
+.kkkJk.kkk
+.JkkkkkkkJ
+= p17 Weak Link
+| burn one link and the rest of the chain goes dark
+.JkkkkkkJ.
+.kkPrWkkk.
+.kkkkKkkk.
+...P.Kkkk.
+.JkkkKkkk.
+@....K.*k.
+.JkkkkkkJ.
+= p18 Pickpocket
+| bring your own piston and pull the battery off the wire
+..JkkkkkkkJ.
+..kkPr1kkkk.
+..D....kkkk.
+..Jkkk.kkkk.
+..kkkkPrWkk.
+..kkkkkkDkk.
+@.........*J
+..JkkkkkkkJ.
+= p19 Reel It In
+| pull the whole chain up until nothing lights it
+..JkPr1kkJ
+..D....kkk
+..Jkkk.kkk
+..kkkkKkkk
+@.....K.*k
+..kkkkKkkk
+..kkPrWkkk
+..JkkkkkkJ
+= p20 Torpedo
+| load the teleport block and let the piston fire it
+..............
+.JkkktkkkkkkJ.
+.kkkk.kkkkkkk.
+.Pb1R....KWrP.
+.JkkkkkkkKkkk.
+@........K.*k.
+.JkkkkkkkkkkJ.
+= p21 Claw Machine
+| park the block under the claw
+..JkkkkkkkJ
+..kPrrrkkkk
+..kkkk1kkkk
+..kkkkDkkkk
+..kkkk.kkkk
+@..g.....*k
+..JkkkkkkkJ
+= p22 Forklift
+| whatever touches the glue gets lifted with it
+..JkkkkkJ
+..kkk*kkk
+@....>kkk
+..Jkk..kk
+...P..gkk
+..kkkkUkk
+..kkkk1kk
+..kkPbbkk
+..JkkkkkJ
+= p23 Pause
+| a null block pauses a belt: walk up it
+...........
+.JkkkXkkkkJ
+.kkkk.Pkkkk
+@...<<<.*kk
+.JkkkkkkkkJ
+= p24 Meltdown
+| burn the null block that keeps the door shut
+..JkkkkkkkkJ.
+..kkPrWkkkkk.
+..D....kkkkk.
+..JkkkKkkkkk.
+..kkkkXkkkkk.
+..kkPrrrkkkk.
+..kkkkk1kkkk.
+..kkkkkDkkkk.
+@..........*J
+..JkkkkkkkkJ.
+= p25 Ammunition
+| push the kill block under the piston with something else
+..JkPb1kkkJ
+..kkkkDkkkk
+.gK....kkkk
+..kJk.k.*kk
+@.....kkkkk
+..JkkkkkkkJ
+= p26 Last Use
+| the battery that let you in is the one to burn
+.JkkkkkkkJ
+.kkPrkkkkk
+.kkkWkkkkk
+.k*.K..P^k
+.kkkkkkk.k
+@........k
+.JkkkkkkkJ
+= p27 Telescope
+| HARD two pistons in a row reach twice as far
+.............
+.JkkkkRkkkkJ.
+.kkkkk.kkkkk.
+.Pb1RW..P.kk.
+.kkkkPrkrkkk.
+.kkkkkkkWkkk.
+.kkkkkkkDkkk.
+@..........*k
+.JkkkkkkkkkkJ
+= p28 Combination
+| HARD every press turns all the wires but the one the null block touches
+..JPkkkkkJ
+..rrrrrkkk
+..kkkk1kkk
+..JkkkDkkk
+@....K.K*k
+..Jkk2.2kk
+..rrrrkrkk
+..JPkkJrkk
+.Xrrrrrrkk
+..JkkkkkkJ
+= p29 Dead Battery
+| HARD pause the belt that runs on the battery, then burn the battery
+............
+.JkkkkkkkXkJ
+.kkPrkkkk.kk
+.kkkWkkkk.kk
+.k*.K..Pv.kk
+.kkkkkkk.kkk
+@...........
+.JkkkkkkkkJ.
+= p30 Machine Room
+| HARD claw and kill block share one E
+.JkkkkkkkkkkkJ.
+.kkPr1kk....kkk
+.kkkkDkk.Jk.kkk
+.kkkk.kk.kkgkkk
+@..g.......K.*k
+.kkkkkkkPr1KUkk
+.kkkkkkkkkk.2rP
+.kkkkkkkkkk.kkk
+.JkkkkkkkkkkkJ.

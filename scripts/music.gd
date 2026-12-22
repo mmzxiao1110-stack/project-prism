@@ -31,6 +31,7 @@ const MAP_SONGS := {
 	"mono": "white-space",
 	"farewell": "wave-effect",
 	"summit": "teserra",
+	"together": "teserra-menu",
 }
 const VOLUME_DB := -6.0     # under the sound effects
 const FADE_IN := 2.5        # seconds: a new song coming in

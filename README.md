@@ -27,7 +27,7 @@ Open the folder in Godot and press F5: it opens on the **main menu**: a big **Pl
 | Esc | In a level: back to the map. On the map: main menu |
 
 ### The campaign
-Six maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit** (each with its own background and title; Farewell has its own purple sky and plays every sound in a minor key). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
+Seven maps, in order: **Aquarium, Dream, Forest, Mono, Farewell, Summit, Together** (each with its own background and title; Farewell has its own purple sky and plays every sound in a minor key; every Together level has several Nanos). Each map is its own file in `levels/campaign/maps/` (e.g. `1-aquarium.json`), and its levels live in `levels/campaign/<map>/`.
 
 A map is an invisible 22 × 22 grid; levels sit on every other square. You start on the small white square (the start) and walk the roads as the cat, stop to stop. The other small white square (the end) takes you to the next map.
 - **Main** levels make the main route from start to end, joined by **solid** roads.
@@ -149,6 +149,6 @@ They're saved in Godot's user folder (`user://levels`). The Open dialog shows th
 - `scripts/level_state.gd`: the rules. The board is held as number matrices.
 - `scripts/level_data.gd`: creating, resizing, saving and loading levels.
 - `scripts/board.gd`: draws and animates the board.
-- `scripts/pixel_sky.gd` + `shaders/pixel_sky.gdshader`: the animated background, ported from the Tesella background pack, with its colour presets (aquarium, dream, summit, forest, mono, and flat black and dark grey; old files naming a removed preset get dark grey).
+- `scripts/pixel_sky.gd` + `shaders/pixel_sky.gdshader`: the animated background, ported from the Tesella background pack, with its colour presets (aquarium, dream, summit, together, forest, mono, and flat black and dark grey; old files naming a removed preset get dark grey).
 - `scripts/ui_theme.gd`: the editor's look.
 - `assets/`: block, hold and UI sprites.

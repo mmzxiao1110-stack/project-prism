@@ -10,8 +10,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f01.json",
-			"id": "f01",
+			"file": "res://levels/campaign/forest/r01.json",
+			"id": "r01",
 			"kind": "main",
 			"slot": [
 				1,
@@ -19,8 +19,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f02.json",
-			"id": "f02",
+			"file": "res://levels/campaign/forest/r02.json",
+			"id": "r02",
 			"kind": "main",
 			"slot": [
 				2,
@@ -28,62 +28,8 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f03.json",
-			"id": "f03",
-			"kind": "main",
-			"slot": [
-				3,
-				4
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f04.json",
-			"id": "f04",
-			"kind": "main",
-			"slot": [
-				4,
-				4
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f05.json",
-			"id": "f05",
-			"kind": "main",
-			"slot": [
-				5,
-				4
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f06.json",
-			"id": "f06",
-			"kind": "main",
-			"slot": [
-				5,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f07.json",
-			"id": "f07",
-			"kind": "main",
-			"slot": [
-				4,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f08.json",
-			"id": "f08",
-			"kind": "main",
-			"slot": [
-				3,
-				3
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f09.json",
-			"id": "f09",
+			"file": "res://levels/campaign/forest/r03.json",
+			"id": "r03",
 			"kind": "main",
 			"slot": [
 				2,
@@ -91,64 +37,260 @@
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f10.json",
-			"id": "f10",
+			"file": "res://levels/campaign/forest/r04.json",
+			"id": "r04",
 			"kind": "main",
 			"slot": [
-				1,
+				3,
 				3
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f11.json",
-			"id": "f11",
+			"file": "res://levels/campaign/forest/r05.json",
+			"id": "r05",
 			"kind": "main",
 			"slot": [
-				1,
-				2
+				3,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r06.json",
+			"id": "r06",
+			"kind": "main",
+			"slot": [
+				3,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r07.json",
+			"id": "r07",
+			"kind": "main",
+			"slot": [
+				4,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r08.json",
+			"id": "r08",
+			"kind": "main",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r09.json",
+			"id": "r09",
+			"kind": "main",
+			"slot": [
+				5,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r10.json",
+			"id": "r10",
+			"kind": "main",
+			"slot": [
+				5,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r11.json",
+			"id": "r11",
+			"kind": "main",
+			"slot": [
+				6,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r12.json",
+			"id": "r12",
+			"kind": "main",
+			"slot": [
+				7,
+				3
 			]
 		},
 		{
 			"id": "end",
 			"kind": "end",
 			"slot": [
-				2,
+				7,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r13.json",
+			"id": "r13",
+			"kind": "side",
+			"slot": [
+				3,
 				2
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f12.json",
-			"id": "f12",
+			"file": "res://levels/campaign/forest/r14.json",
+			"id": "r14",
 			"kind": "side",
+			"slot": [
+				4,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r15.json",
+			"id": "r15",
+			"kind": "side",
+			"slot": [
+				2,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r16.json",
+			"id": "r16",
+			"kind": "side",
+			"slot": [
+				5,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r17.json",
+			"id": "r17",
+			"kind": "side",
+			"slot": [
+				3,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r18.json",
+			"id": "r18",
+			"kind": "side",
+			"slot": [
+				4,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r19.json",
+			"id": "r19",
+			"kind": "side",
+			"slot": [
+				3,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r20.json",
+			"id": "r20",
+			"kind": "side",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r21.json",
+			"id": "r21",
+			"kind": "side",
+			"slot": [
+				6,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r22.json",
+			"id": "r22",
+			"kind": "side",
+			"slot": [
+				1,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r23.json",
+			"id": "r23",
+			"kind": "side",
+			"slot": [
+				7,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r24.json",
+			"id": "r24",
+			"kind": "side",
+			"slot": [
+				1,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r25.json",
+			"id": "r25",
+			"kind": "side",
+			"slot": [
+				5,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r26.json",
+			"id": "r26",
+			"kind": "side",
+			"slot": [
+				6,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r27.json",
+			"id": "r27",
+			"kind": "hard",
+			"slot": [
+				7,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r28.json",
+			"id": "r28",
+			"kind": "hard",
+			"slot": [
+				0,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/forest/r29.json",
+			"id": "r29",
+			"kind": "hard",
 			"slot": [
 				1,
 				1
 			]
 		},
 		{
-			"file": "res://levels/campaign/forest/f13.json",
-			"id": "f13",
-			"kind": "side",
+			"file": "res://levels/campaign/forest/r30.json",
+			"id": "r30",
+			"if": [
+				"r12",
+				"r17",
+				"r20",
+				"r22",
+				"r23"
+			],
+			"kind": "hard",
 			"slot": [
-				1,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f14.json",
-			"id": "f14",
-			"kind": "side",
-			"slot": [
-				2,
-				0
-			]
-		},
-		{
-			"file": "res://levels/campaign/forest/f15.json",
-			"id": "f15",
-			"kind": "side",
-			"slot": [
-				3,
+				7,
 				0
 			]
 		}
@@ -158,82 +300,177 @@
 	"roads": [
 		{
 			"a": "start",
-			"b": "f01",
+			"b": "r01",
 			"style": "solid"
 		},
 		{
-			"a": "f01",
-			"b": "f02",
+			"a": "r01",
+			"b": "r02",
 			"style": "solid"
 		},
 		{
-			"a": "f02",
-			"b": "f03",
+			"a": "r02",
+			"b": "r03",
 			"style": "solid"
 		},
 		{
-			"a": "f03",
-			"b": "f04",
+			"a": "r03",
+			"b": "r04",
 			"style": "solid"
 		},
 		{
-			"a": "f04",
-			"b": "f05",
+			"a": "r04",
+			"b": "r05",
 			"style": "solid"
 		},
 		{
-			"a": "f05",
-			"b": "f06",
+			"a": "r05",
+			"b": "r06",
 			"style": "solid"
 		},
 		{
-			"a": "f06",
-			"b": "f07",
+			"a": "r06",
+			"b": "r07",
 			"style": "solid"
 		},
 		{
-			"a": "f07",
-			"b": "f08",
+			"a": "r07",
+			"b": "r08",
 			"style": "solid"
 		},
 		{
-			"a": "f08",
-			"b": "f09",
+			"a": "r08",
+			"b": "r09",
 			"style": "solid"
 		},
 		{
-			"a": "f09",
-			"b": "f10",
+			"a": "r09",
+			"b": "r10",
 			"style": "solid"
 		},
 		{
-			"a": "f10",
-			"b": "f11",
+			"a": "r10",
+			"b": "r11",
 			"style": "solid"
 		},
 		{
-			"a": "f11",
+			"a": "r11",
+			"b": "r12",
+			"style": "solid"
+		},
+		{
+			"a": "r12",
 			"b": "end",
 			"style": "solid"
 		},
 		{
-			"a": "f11",
-			"b": "f12",
+			"a": "r04",
+			"b": "r13",
 			"style": "dotted"
 		},
 		{
-			"a": "f12",
-			"b": "f13",
+			"a": "r13",
+			"b": "r15",
 			"style": "dotted"
 		},
 		{
-			"a": "f13",
-			"b": "f14",
+			"a": "r13",
+			"b": "r14",
 			"style": "dotted"
 		},
 		{
-			"a": "f14",
-			"b": "f15",
+			"a": "r15",
+			"b": "r17",
+			"style": "dotted"
+		},
+		{
+			"a": "r14",
+			"b": "r17",
+			"style": "dotted"
+		},
+		{
+			"a": "r06",
+			"b": "r24",
+			"style": "dotted"
+		},
+		{
+			"a": "r07",
+			"b": "r18",
+			"style": "dotted"
+		},
+		{
+			"a": "r18",
+			"b": "r19",
+			"style": "dotted"
+		},
+		{
+			"a": "r24",
+			"b": "r22",
+			"style": "dotted"
+		},
+		{
+			"a": "r19",
+			"b": "r22",
+			"style": "dotted"
+		},
+		{
+			"a": "r08",
+			"b": "r16",
+			"style": "dotted"
+		},
+		{
+			"a": "r09",
+			"b": "r26",
+			"style": "dotted"
+		},
+		{
+			"a": "r16",
+			"b": "r20",
+			"style": "dotted"
+		},
+		{
+			"a": "r26",
+			"b": "r20",
+			"style": "dotted"
+		},
+		{
+			"a": "r10",
+			"b": "r25",
+			"style": "dotted"
+		},
+		{
+			"a": "r11",
+			"b": "r21",
+			"style": "dotted"
+		},
+		{
+			"a": "r25",
+			"b": "r23",
+			"style": "dotted"
+		},
+		{
+			"a": "r21",
+			"b": "r23",
+			"style": "dotted"
+		},
+		{
+			"a": "r20",
+			"b": "r27",
+			"style": "dotted"
+		},
+		{
+			"a": "r22",
+			"b": "r28",
+			"style": "dotted"
+		},
+		{
+			"a": "r17",
+			"b": "r29",
+			"style": "dotted"
+		},
+		{
+			"a": "r23",
+			"b": "r30",
 			"style": "dotted"
 		}
 	],

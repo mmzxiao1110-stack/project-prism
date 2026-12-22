@@ -1,0 +1,630 @@
+{
+	"id": "together",
+	"nodes": [
+		{
+			"id": "start",
+			"kind": "start",
+			"slot": [
+				3,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v01.json",
+			"id": "v01",
+			"kind": "main",
+			"slot": [
+				3,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v02.json",
+			"id": "v02",
+			"kind": "main",
+			"slot": [
+				2,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v03.json",
+			"id": "v03",
+			"kind": "main",
+			"slot": [
+				1,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v04.json",
+			"id": "v04",
+			"kind": "main",
+			"slot": [
+				1,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v05.json",
+			"id": "v05",
+			"kind": "main",
+			"slot": [
+				1,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v06.json",
+			"id": "v06",
+			"kind": "main",
+			"slot": [
+				2,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v07.json",
+			"id": "v07",
+			"kind": "main",
+			"slot": [
+				3,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v08.json",
+			"id": "v08",
+			"kind": "main",
+			"slot": [
+				3,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v09.json",
+			"id": "v09",
+			"kind": "main",
+			"slot": [
+				4,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v10.json",
+			"id": "v10",
+			"kind": "main",
+			"slot": [
+				4,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v11.json",
+			"id": "v11",
+			"kind": "main",
+			"slot": [
+				5,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v12.json",
+			"id": "v12",
+			"kind": "main",
+			"slot": [
+				6,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v13.json",
+			"id": "v13",
+			"kind": "main",
+			"slot": [
+				6,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v14.json",
+			"id": "v14",
+			"kind": "main",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v15.json",
+			"id": "v15",
+			"kind": "main",
+			"slot": [
+				5,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v16.json",
+			"id": "v16",
+			"kind": "main",
+			"slot": [
+				4,
+				6
+			]
+		},
+		{
+			"id": "end",
+			"kind": "end",
+			"slot": [
+				4,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v17.json",
+			"id": "v17",
+			"kind": "side",
+			"slot": [
+				0,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v18.json",
+			"id": "v18",
+			"kind": "side",
+			"slot": [
+				0,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v19.json",
+			"id": "v19",
+			"kind": "side",
+			"slot": [
+				0,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v20.json",
+			"id": "v20",
+			"kind": "side",
+			"slot": [
+				0,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v21.json",
+			"id": "v21",
+			"kind": "side",
+			"slot": [
+				2,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v22.json",
+			"id": "v22",
+			"kind": "side",
+			"slot": [
+				2,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v23.json",
+			"id": "v23",
+			"kind": "side",
+			"slot": [
+				2,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v24.json",
+			"id": "v24",
+			"kind": "side",
+			"slot": [
+				2,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v25.json",
+			"id": "v25",
+			"kind": "side",
+			"slot": [
+				1,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v26.json",
+			"id": "v26",
+			"kind": "side",
+			"slot": [
+				2,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v27.json",
+			"id": "v27",
+			"kind": "side",
+			"slot": [
+				5,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v28.json",
+			"id": "v28",
+			"kind": "side",
+			"slot": [
+				7,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v29.json",
+			"id": "v29",
+			"kind": "side",
+			"slot": [
+				7,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v30.json",
+			"id": "v30",
+			"kind": "side",
+			"slot": [
+				7,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v31.json",
+			"id": "v31",
+			"kind": "side",
+			"slot": [
+				7,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v32.json",
+			"id": "v32",
+			"kind": "side",
+			"slot": [
+				5,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v33.json",
+			"id": "v33",
+			"kind": "side",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v34.json",
+			"id": "v34",
+			"kind": "side",
+			"slot": [
+				6,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v35.json",
+			"id": "v35",
+			"kind": "side",
+			"slot": [
+				5,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v36.json",
+			"id": "v36",
+			"kind": "hard",
+			"slot": [
+				3,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v37.json",
+			"id": "v37",
+			"kind": "hard",
+			"slot": [
+				0,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v38.json",
+			"id": "v38",
+			"kind": "hard",
+			"slot": [
+				4,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v39.json",
+			"id": "v39",
+			"kind": "hard",
+			"slot": [
+				7,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/together/v40.json",
+			"id": "v40",
+			"if": [
+				"v39"
+			],
+			"kind": "hard",
+			"slot": [
+				5,
+				3
+			]
+		}
+	],
+	"order": 7,
+	"panels": [],
+	"roads": [
+		{
+			"a": "start",
+			"b": "v01",
+			"style": "solid"
+		},
+		{
+			"a": "v01",
+			"b": "v02",
+			"style": "solid"
+		},
+		{
+			"a": "v02",
+			"b": "v03",
+			"style": "solid"
+		},
+		{
+			"a": "v03",
+			"b": "v04",
+			"style": "solid"
+		},
+		{
+			"a": "v04",
+			"b": "v05",
+			"style": "solid"
+		},
+		{
+			"a": "v05",
+			"b": "v06",
+			"style": "solid"
+		},
+		{
+			"a": "v06",
+			"b": "v07",
+			"style": "solid"
+		},
+		{
+			"a": "v07",
+			"b": "v08",
+			"style": "solid"
+		},
+		{
+			"a": "v08",
+			"b": "v09",
+			"style": "solid"
+		},
+		{
+			"a": "v09",
+			"b": "v10",
+			"style": "solid"
+		},
+		{
+			"a": "v10",
+			"b": "v11",
+			"style": "solid"
+		},
+		{
+			"a": "v11",
+			"b": "v12",
+			"style": "solid"
+		},
+		{
+			"a": "v12",
+			"b": "v13",
+			"style": "solid"
+		},
+		{
+			"a": "v13",
+			"b": "v14",
+			"style": "solid"
+		},
+		{
+			"a": "v14",
+			"b": "v15",
+			"style": "solid"
+		},
+		{
+			"a": "v15",
+			"b": "v16",
+			"style": "solid"
+		},
+		{
+			"a": "v16",
+			"b": "end",
+			"style": "solid"
+		},
+		{
+			"a": "v03",
+			"b": "v17",
+			"style": "dotted"
+		},
+		{
+			"a": "v17",
+			"b": "v18",
+			"style": "dotted"
+		},
+		{
+			"a": "v04",
+			"b": "v18",
+			"style": "dotted"
+		},
+		{
+			"a": "v18",
+			"b": "v19",
+			"style": "dotted"
+		},
+		{
+			"a": "v05",
+			"b": "v19",
+			"style": "dotted"
+		},
+		{
+			"a": "v19",
+			"b": "v20",
+			"style": "dotted"
+		},
+		{
+			"a": "v20",
+			"b": "v21",
+			"style": "dotted"
+		},
+		{
+			"a": "v06",
+			"b": "v21",
+			"style": "dotted"
+		},
+		{
+			"a": "v02",
+			"b": "v22",
+			"style": "dotted"
+		},
+		{
+			"a": "v22",
+			"b": "v23",
+			"style": "dotted"
+		},
+		{
+			"a": "v23",
+			"b": "v24",
+			"style": "dotted"
+		},
+		{
+			"a": "v03",
+			"b": "v25",
+			"style": "dotted"
+		},
+		{
+			"a": "v25",
+			"b": "v26",
+			"style": "dotted"
+		},
+		{
+			"a": "v11",
+			"b": "v27",
+			"style": "dotted"
+		},
+		{
+			"a": "v27",
+			"b": "v28",
+			"style": "dotted"
+		},
+		{
+			"a": "v28",
+			"b": "v29",
+			"style": "dotted"
+		},
+		{
+			"a": "v12",
+			"b": "v29",
+			"style": "dotted"
+		},
+		{
+			"a": "v29",
+			"b": "v30",
+			"style": "dotted"
+		},
+		{
+			"a": "v13",
+			"b": "v30",
+			"style": "dotted"
+		},
+		{
+			"a": "v30",
+			"b": "v31",
+			"style": "dotted"
+		},
+		{
+			"a": "v14",
+			"b": "v31",
+			"style": "dotted"
+		},
+		{
+			"a": "v13",
+			"b": "v32",
+			"style": "dotted"
+		},
+		{
+			"a": "v32",
+			"b": "v33",
+			"style": "dotted"
+		},
+		{
+			"a": "v15",
+			"b": "v33",
+			"style": "dotted"
+		},
+		{
+			"a": "v14",
+			"b": "v34",
+			"style": "dotted"
+		},
+		{
+			"a": "v34",
+			"b": "v35",
+			"style": "dotted"
+		},
+		{
+			"a": "v21",
+			"b": "v36",
+			"style": "dotted"
+		},
+		{
+			"a": "v25",
+			"b": "v37",
+			"style": "dotted"
+		},
+		{
+			"a": "v27",
+			"b": "v38",
+			"style": "dotted"
+		},
+		{
+			"a": "v34",
+			"b": "v39",
+			"style": "dotted"
+		},
+		{
+			"a": "v32",
+			"b": "v40",
+			"style": "dotted"
+		}
+	],
+	"theme": "together",
+	"title": "Together"
+}

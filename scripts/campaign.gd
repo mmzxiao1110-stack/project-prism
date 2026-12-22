@@ -31,6 +31,7 @@ const DEFAULTS := [
 	["mono", "Mono"],
 	["farewell", "Farewell"],
 	["summit", "Summit"],
+	["together", "Together"],
 ]
 
 ## Set by the game before it opens the editor for a map's level, read by the

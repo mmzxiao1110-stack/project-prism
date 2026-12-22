@@ -1,42 +1,479 @@
 {
 	"id": "mono",
 	"nodes": [
-		{"id": "start", "kind": "start", "slot": [0, 4]},
-		{"file": "res://levels/campaign/mono/m01.json", "id": "m01", "kind": "main", "slot": [1, 4]},
-		{"file": "res://levels/campaign/mono/m02.json", "id": "m02", "kind": "main", "slot": [2, 4]},
-		{"file": "res://levels/campaign/mono/m03.json", "id": "m03", "kind": "main", "slot": [3, 4]},
-		{"file": "res://levels/campaign/mono/m04.json", "id": "m04", "kind": "main", "slot": [4, 4]},
-		{"file": "res://levels/campaign/mono/m05.json", "id": "m05", "kind": "main", "slot": [5, 4]},
-		{"file": "res://levels/campaign/mono/m06.json", "id": "m06", "kind": "main", "slot": [5, 3]},
-		{"file": "res://levels/campaign/mono/m07.json", "id": "m07", "kind": "main", "slot": [4, 3]},
-		{"file": "res://levels/campaign/mono/m08.json", "id": "m08", "kind": "main", "slot": [3, 3]},
-		{"file": "res://levels/campaign/mono/m09.json", "id": "m09", "kind": "main", "slot": [2, 3]},
-		{"file": "res://levels/campaign/mono/m10.json", "id": "m10", "kind": "main", "slot": [1, 3]},
-		{"file": "res://levels/campaign/mono/m11.json", "id": "m11", "kind": "main", "slot": [1, 2]},
-		{"id": "end", "kind": "end", "slot": [2, 2]},
-		{"file": "res://levels/campaign/mono/m12.json", "id": "m12", "kind": "side", "slot": [1, 1]},
-		{"file": "res://levels/campaign/mono/m13.json", "id": "m13", "kind": "side", "slot": [1, 0]},
-		{"file": "res://levels/campaign/mono/m14.json", "id": "m14", "kind": "side", "slot": [2, 0]},
-		{"file": "res://levels/campaign/mono/m15.json", "id": "m15", "kind": "side", "slot": [3, 0]}
+		{
+			"id": "start",
+			"kind": "start",
+			"slot": [
+				0,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p01.json",
+			"id": "p01",
+			"kind": "main",
+			"slot": [
+				1,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p02.json",
+			"id": "p02",
+			"kind": "main",
+			"slot": [
+				1,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p03.json",
+			"id": "p03",
+			"kind": "main",
+			"slot": [
+				3,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p04.json",
+			"id": "p04",
+			"kind": "main",
+			"slot": [
+				6,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p05.json",
+			"id": "p05",
+			"kind": "main",
+			"slot": [
+				6,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p06.json",
+			"id": "p06",
+			"kind": "main",
+			"slot": [
+				6,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p07.json",
+			"id": "p07",
+			"kind": "main",
+			"slot": [
+				4,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p08.json",
+			"id": "p08",
+			"kind": "main",
+			"slot": [
+				2,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p09.json",
+			"id": "p09",
+			"kind": "main",
+			"slot": [
+				2,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p10.json",
+			"id": "p10",
+			"kind": "main",
+			"slot": [
+				4,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p11.json",
+			"id": "p11",
+			"kind": "main",
+			"slot": [
+				4,
+				4
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p12.json",
+			"id": "p12",
+			"kind": "main",
+			"slot": [
+				3,
+				4
+			]
+		},
+		{
+			"id": "end",
+			"kind": "end",
+			"slot": [
+				3,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p13.json",
+			"id": "p13",
+			"kind": "side",
+			"slot": [
+				7,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p14.json",
+			"id": "p14",
+			"kind": "side",
+			"slot": [
+				7,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p15.json",
+			"id": "p15",
+			"kind": "side",
+			"slot": [
+				5,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p16.json",
+			"id": "p16",
+			"kind": "side",
+			"slot": [
+				7,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p17.json",
+			"id": "p17",
+			"kind": "side",
+			"slot": [
+				7,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p18.json",
+			"id": "p18",
+			"kind": "side",
+			"slot": [
+				4,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p19.json",
+			"id": "p19",
+			"kind": "side",
+			"slot": [
+				3,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p20.json",
+			"id": "p20",
+			"kind": "side",
+			"slot": [
+				6,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p21.json",
+			"id": "p21",
+			"kind": "side",
+			"slot": [
+				1,
+				0
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p22.json",
+			"id": "p22",
+			"kind": "side",
+			"slot": [
+				4,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p23.json",
+			"id": "p23",
+			"kind": "side",
+			"slot": [
+				7,
+				1
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p24.json",
+			"id": "p24",
+			"kind": "side",
+			"slot": [
+				0,
+				3
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p25.json",
+			"id": "p25",
+			"kind": "side",
+			"slot": [
+				1,
+				6
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p26.json",
+			"id": "p26",
+			"kind": "side",
+			"slot": [
+				1,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p27.json",
+			"id": "p27",
+			"if": [
+				"p17"
+			],
+			"kind": "hard",
+			"slot": [
+				5,
+				5
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p28.json",
+			"id": "p28",
+			"if": [
+				"p14"
+			],
+			"kind": "hard",
+			"slot": [
+				7,
+				2
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p29.json",
+			"id": "p29",
+			"kind": "hard",
+			"slot": [
+				0,
+				7
+			]
+		},
+		{
+			"file": "res://levels/campaign/mono/p30.json",
+			"id": "p30",
+			"if": [
+				"p12",
+				"p14",
+				"p17",
+				"p26",
+				"p24",
+				"p22"
+			],
+			"kind": "hard",
+			"slot": [
+				0,
+				1
+			]
+		}
 	],
 	"order": 4,
 	"roads": [
-		{"a": "start", "b": "m01", "style": "solid"},
-		{"a": "m01", "b": "m02", "style": "solid"},
-		{"a": "m02", "b": "m03", "style": "solid"},
-		{"a": "m03", "b": "m04", "style": "solid"},
-		{"a": "m04", "b": "m05", "style": "solid"},
-		{"a": "m05", "b": "m06", "style": "solid"},
-		{"a": "m06", "b": "m07", "style": "solid"},
-		{"a": "m07", "b": "m08", "style": "solid"},
-		{"a": "m08", "b": "m09", "style": "solid"},
-		{"a": "m09", "b": "m10", "style": "solid"},
-		{"a": "m10", "b": "m11", "style": "solid"},
-		{"a": "m11", "b": "end", "style": "solid"},
-		{"a": "m11", "b": "m12", "style": "dotted"},
-		{"a": "m12", "b": "m13", "style": "dotted"},
-		{"a": "m13", "b": "m14", "style": "dotted"},
-		{"a": "m14", "b": "m15", "style": "dotted"}
+		{
+			"a": "start",
+			"b": "p01",
+			"style": "solid"
+		},
+		{
+			"a": "p01",
+			"b": "p02",
+			"style": "solid"
+		},
+		{
+			"a": "p02",
+			"b": "p03",
+			"style": "solid"
+		},
+		{
+			"a": "p03",
+			"b": "p04",
+			"style": "solid"
+		},
+		{
+			"a": "p04",
+			"b": "p05",
+			"style": "solid"
+		},
+		{
+			"a": "p05",
+			"b": "p06",
+			"style": "solid"
+		},
+		{
+			"a": "p06",
+			"b": "p07",
+			"style": "solid"
+		},
+		{
+			"a": "p07",
+			"b": "p08",
+			"style": "solid"
+		},
+		{
+			"a": "p08",
+			"b": "p09",
+			"style": "solid"
+		},
+		{
+			"a": "p09",
+			"b": "p10",
+			"style": "solid"
+		},
+		{
+			"a": "p10",
+			"b": "p11",
+			"style": "solid"
+		},
+		{
+			"a": "p11",
+			"b": "p12",
+			"style": "solid"
+		},
+		{
+			"a": "p12",
+			"b": "end",
+			"style": "solid"
+		},
+		{
+			"a": "p02",
+			"b": "p21",
+			"style": "dotted"
+		},
+		{
+			"a": "p21",
+			"b": "p19",
+			"style": "dotted"
+		},
+		{
+			"a": "p19",
+			"b": "p15",
+			"style": "dotted"
+		},
+		{
+			"a": "p15",
+			"b": "p14",
+			"style": "dotted"
+		},
+		{
+			"a": "p04",
+			"b": "p23",
+			"style": "dotted"
+		},
+		{
+			"a": "p23",
+			"b": "p14",
+			"style": "dotted"
+		},
+		{
+			"a": "p05",
+			"b": "p13",
+			"style": "dotted"
+		},
+		{
+			"a": "p13",
+			"b": "p16",
+			"style": "dotted"
+		},
+		{
+			"a": "p16",
+			"b": "p17",
+			"style": "dotted"
+		},
+		{
+			"a": "p06",
+			"b": "p20",
+			"style": "dotted"
+		},
+		{
+			"a": "p20",
+			"b": "p17",
+			"style": "dotted"
+		},
+		{
+			"a": "p07",
+			"b": "p18",
+			"style": "dotted"
+		},
+		{
+			"a": "p18",
+			"b": "p26",
+			"style": "dotted"
+		},
+		{
+			"a": "p08",
+			"b": "p25",
+			"style": "dotted"
+		},
+		{
+			"a": "p25",
+			"b": "p26",
+			"style": "dotted"
+		},
+		{
+			"a": "p09",
+			"b": "p24",
+			"style": "dotted"
+		},
+		{
+			"a": "p10",
+			"b": "p22",
+			"style": "dotted"
+		},
+		{
+			"a": "p23",
+			"b": "p28",
+			"style": "dotted"
+		},
+		{
+			"a": "p16",
+			"b": "p27",
+			"style": "dotted"
+		},
+		{
+			"a": "p26",
+			"b": "p29",
+			"style": "dotted"
+		},
+		{
+			"a": "p24",
+			"b": "p30",
+			"style": "dotted"
+		}
 	],
 	"theme": "mono",
 	"title": "Mono"

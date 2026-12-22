@@ -1,0 +1,377 @@
+| The 40 hand-made map 7 levels (several Nanos). | lines say the one idea; see sim.cpp for the letters.
+= v01 In Step
+| two Nanos, one set of keys: one holds the door while the other is still behind it
+JkkkkkkkkkJ
+@......>*kk
+kkkkkkkPkkk
+kkkkkkkSkkk
+kkk@....kkk
+JkkkkkkkkkJ
+= v02 Line Up
+| a step into the wall moves only one of them
+JkkkkkkkkkkkJ
+kkkkkk*kkkkkk
+kkkkkkfWrrkkk
+@......kkrkkk
+kkkkkkkkkPkkk
+kkkkkkkkkSXkk
+....@.......k
+JkkkkkkkkkkkJ
+= v03 Let Me Through
+| step out of line and hold the door for the other one
+JkkkkkkkkkkJ
+kkkkk.SPkkkk
+@@.....>..*k
+kkkkkkkkkkkk
+JkkkkkkkkkkJ
+= v04 You First
+| a lit kill block takes one Nano and burns with it: it doesn't have to be you both
+JkkkkkkkJ
+kkkkPrkkk
+kkkkkWkkk
+@@...K.*k
+JkkkkkkkJ
+= v05 All Clear
+| this plate turns the kill block off: get there before the other Nano does
+JkkkkkkkkJ
+..@...K.*k
+kkkkkkWkkk
+kkkkkkrkkk
+kkkkkkPkkk
+kkkkkkSXkk
+.@.....kkk
+JkkkkkkkkJ
+= v06 Two Rooms
+| lean on the walls: one room is free to move while the other is stuck
+....SPkkkk
+.J..k>*kkk
+..J.k.kkkk
+.J..k...kk
+@..kk.J.kk
+kkkkk@..kk
+JkkkkkkkkJ
+= v07 Red Light
+| what one steps on lights up under the other: don't walk in step
+JkkkkkkkkkkJ
+.@...K...>*k
+kkkkkWkkk>kk
+kkkkkrkkk>kk
+kkkkkPkkkPkk
+kkkkkSkkkSkk
+k@........kk
+JkkkkkkkkkkJ
+= v08 Nudge
+| E only shoves the one in front of the piston: now they are one step apart
+JkkkkkkkkkkJ
+Pr2R@...>*kk
+kkkkkkkkPkkk
+kkkkkkkkSkkk
+kkkkkk@....k
+JkkkkkkkkkkJ
+= v09 Mind the Gap
+| side by side they count as one: leave a gap and the Index counts twice
+JkkkkkkkkkkJ
+kkkkkPrrWkkk
+kkkkkIJkfkkk
+@@..>.>.f*kk
+kkkkPkPkkkkk
+JkkkkkkkkkkJ
+= v10 Separate Jobs
+| one room has the battery, the other has the belt
+....kkkkk
+..P.kkkkk
+@..kkkkkk
+Jk.^*kkkk
+kkk.kkkkk
+...@.kkkk
+JkkkkkkkJ
+= v11 Your Turn
+| you hold my door, then I hold yours
+JkkkkkkkkkJ
+kkkk.SPkkkk
+*.<.@@>...k
+kk>kJkkk.kk
+kk>kkkkkSkk
+kk>>>>>^Pkk
+JkkkkkkkkkJ
+= v12 Treadmill
+| you can't walk against a belt: every step is only for the other one
+JkkkkPkkkJ
+kk<<<<<@kk
+kkkkSkkkkk
+kkkkPkkkkk
+@...>*kkkk
+JkkkkkkkkJ
+& 7 1 <
+= v13 Weak Spot
+| the chain is only two kill blocks long: send one Nano in to break it
+JkkkkkkkkJ
+kkPrrWkkkk
+kkkkkKkkkk
+k@...Kkkkk
+kkkkkKkkkk
+...@.K.*kk
+JkkkkkkkkJ
+= v14 Hot Floor
+| find the steps that are safe in both rooms
+JkkkkkkkkkkkJ
+PrWKKKKKkkkkk
+kkkK@..Kkkkkk
+kkkK...Kkkkkk
+kkkKK....>*kk
+kkkkkKKKkPkkk
+kkk..kJkkSkkk
+kk@.J.....kkk
+kkk...k.kkkkk
+JkkkkkkkkkkkJ
+= v15 Stay Behind
+| two doors, two stay behind, one gets there
+JkkkkkkkkkkkkJ
+kkkk.SPkkkkkkk
+@@@...>kkkkkkk
+kkkkkk..kkkkkk
+kkkkkkk..SPkkk
+kkkkkkk...>kkk
+kkkkkkkkkk*kkk
+JkkkkkkkkkkkkJ
+= v16 Square Dance
+| two pillared rooms, two plates, one way out
+JkkkkkkkkkkkJ
+k....SP^^^^*k
+@.k.kkkkkk.kk
+kJkkkkkkkk.kk
+@k...SP^^^.kk
+...k.kkkk.kkk
+kkkkkkkkk@kkk
+JkkkkkkkkkkkJ
+= v17 Side Step
+| the corner of the room is what lets the other one through
+JkkkkkkkkkJ
+kk..kkkkkkk
+@...SP^*kkk
+kk..kk.kkkk
+kkkkkk.kkkk
+kkkkk@.kkkk
+JkkkkkkkkkJ
+= v18 Last One Standing
+| three in a line, two lit walls: only one is left
+JkkkkkkkkkkJ
+kkkPrrrrkkkk
+kkkkWkkWkkkk
+@@@.K..K.*kk
+kkkkkkkkkkkk
+JkkkkkkkkkkJ
+= v19 Don't Step There
+| walking over the plate lights the way: wait for a safe step
+JkkkkkkkkkJ
+k.kkkkkkkkk
+@..KKK.>*kk
+kkkkWkk>kkk
+kkkkrkk>kkk
+kkkkPkkPkkk
+kkkkSkkSkkk
+@.......kkk
+JkkkkkkkkkJ
+= v20 Morse Code
+| the Index counts steps: take one back
+JkkkkkkkJ
+@...>.f*k
+kkkkPrWkk
+kkkkIkkkk
+kk@..kkkk
+JkkkkkkkJ
+= v21 Bodyguard
+| the shy door shuts in front of you: a friend on the other plate keeps it open
+Jkkk@JrrkkkJ
+kkkk.SPWkkkk
+kkkkkkSfkkkk
+@......f.*kk
+JkkkkkkkkkkJ
+= v22 Step Aside
+| the end of the corridor is the wrong place to wait
+JkkkkkkkkkJ
+@......f*kk
+kkkkkkrWkkk
+JkkkkkPkkkk
+kkkkkkSkkkk
+.@.....kkkk
+kkk.kkkkkkk
+JkkkkkkkkkJ
+= v23 Left Hand, Right Hand
+| two different mazes, one path
+@.kkkkkkkk
+....SP^*kk
+J.J.kk.kkk
+..k.k..kkk
+.J..k.kkkk
+....k....k
+kkkkkkkk@k
+JkkkkkkkkJ
+= v24 Shuffle Along
+| the row shuffles along until both plates are covered
+JkkkkkkkJ
+@@.....kk
+kkkk.SSkk
+kkkkvPPvk
+kkkk.Jkvk
+kkkkv<<<k
+kkkk*kkkk
+JkkkkkkkJ
+= v25 Out of Phase
+| one door is always the wrong colour: change it when both are in step
+JkkkkkkkkkJ
+@...f..>*kk
+Jkkk1JkPkkk
+kkkPrrkSkkk
+kkkk2kk.kkk
+@...f...kkk
+JkkkkkkkkkJ
+= v26 Foot in the Door
+| open the gate for the friend who opens the next one for you
+JkkkkkXkkkkkkJ
+kkkkk.SPrWkkkk
+@@.......f>*kk
+kkkkkkkk.SPkkk
+JkkkkkkkkkkkkJ
+= v27 Special Order
+| hold the plate and the prism rides to the other one
+JkkkkkkkkkJ
+k*>>>>.@.kk
+kkkPkkkkkkk
+kkkSkkkkkkk
+kkk....@..k
+JkkkkkkkkkJ
+& 1 1 >
+= v28 Catch
+| a Nano can stop a teleport block
+JkkkkkkkkJ
+@.t.....kk
+.JkkkkS@kk
+.kkkkkPkkk
+......>*kk
+JkkkkkkkkJ
+= v29 Spotter
+| be the wall that the teleport block lands on
+JkkkkkkkkkJ
+krrrrWkkkkk
+krkkkDkkkkk
+krk@t.kkkkk
+krkJk.kkkkk
+krPkk.SPkkk
+kkBkkkk>kkk
+....@..>*kk
+JkkkkkkkkkJ
+= v30 Long Haul
+| the belt carries you past one plate and then the next
+kkkkPkkkkkkJ
+kk<<<<<@kkkk
+kkkSkSkkk@kk
+kkkPJPvvvv.k
+kkk>kkkkkk.k
+kkk>vvvvvvvk
+kkkkkkkkkk*k
+JkkkkkkkkkkJ
+& 7 1 <
+= v31 Two Red Lights
+| a niche changes who walks ahead
+JkkkkkkkkkkkkJ
+kkkkkk.kkkkkkk
+.@...K..K..>*k
+kkkkkWkkWkk>kk
+kkkkkrkkrrk>kk
+kkkkkPkkkPkPkk
+kkkkkSkkkSkSkk
+k@..........kk
+JkkkkkkkkkkkkJ
+= v32 Handyman
+| one works the drill, the other walks through
+JkkkkkkkkkJ
+@...kkkkkkk
+..D.kkkkkkk
+....PrWkkkk
+.......kkkk
+JkkkkkKkkkk
+@.....k.*kk
+JkkkkkJkkkJ
+= v33 Loose Change
+| three Nanos and a battery: spend each of them in the right place
+JkkkkkkkkkkkkJ
+kkkkkPrrrkkkkk
+kkkkkkWkWkkkkk
+@@....K.K..*kk
+kkk.Pkkkkkkkkk
+kkk..kkkkkkkkk
+JkkkkkkkkkkkkJ
+= v34 Group Effort
+| two stay on their plates while the third walks round
+JkkkkkkkkkkkJk
+@......kk...@k
+kkkkkkSkk.kkkk
+JkkkkkPvvv.kkk
+kkkkkkkkkk.kkk
+kkkkkkPvvvvkkk
+kkkkkkSkkk*kkk
+...@...kkkkkkk
+JkkkkkkkkkkkkJ
+= v35 Fair Trade
+| round and round: every plate opens the other one's way
+JkkkkkkkkkkkkkkkJ
+kkkk>>>>>>>>>>kkk
+kkkk>kJkkkkkk>kkk
+kk.SPkk.SPkkk>kkk
+kk...<.@@>...>*kk
+kkkkk<kJkkk.kkkkk
+kkkkk<kkkkkSkkkkk
+kkkkk<<<<<^Pkkkkk
+JkkkkkkkkkkkkkkkJ
+= v36 Full House
+| HARD burn one, leave two behind, bring one home
+JkkkkkkkkkkkkkkkJ
+kkkPrkkkkkkkkkkkk
+kkkkWk.SPkkkkkkkk
+@@@@K...>kkkkkkkk
+kkkkkkkk..kkkkkkk
+kkkkkkkkk..SPkkkk
+kkkkkkkkk...>kkkk
+kkkkkkkkkkkk*kkkk
+JkkkkkkkkkkkkkkkJ
+= v37 Big Shove
+| HARD get shoved in a line, more than once
+JkkkkkkkkkJ
+Pr2R..J.kkk
+Jkkkk.kSkkk
+kkkkk.kPkkk
+@@.....>*kk
+JkkkkkkkkkJ
+= v38 Zipper
+| HARD one niche, two corridors: open it from both sides
+JkkkkkkkkkkkJ
+kkkkk.....kkk
+@....>Jkk.kkk
+Jkk.SPkPS.kkk
+@......>*kkkk
+JkkkkkkkkkkkJ
+= v39 Roll Call
+| HARD count twice, burn once, leave one at the door
+JkkkkkkkkkkkkkkkkkkJ
+kkkkkPrrWkkPrkkkkkkk
+kkkkkIJkfkkkWk.SPkkk
+@@@.>.>.f...K...>*kk
+kkkkPkPkkkkkkkkkkkkk
+JkkkkkkkkkkkkkkkkkkJ
+= v40 Remote Control
+| HARD three plates, three doors and two traps: never let the other one drift
+JkkkkkkkkkkkkkJ
+@....kkkk@kkkkk
+kk.kSkkkk.kkkkk
+kk.kPvvvvv.kkkk
+kk.kkkkkkk.kkkk
+kk...kkkkk.kkkk
+kk.kSkPrWK.kkkk
+kk.kPvvvvvv.kkk
+kk.kkkkkkkk.kkk
+kk...kkkkkk.kkk
+kkkkSkkPrWK.kkk
+kkkkPvvvvvvv.kk
+kkkkkkkkkkkk*kk
+JkkkkkkkkkkkkkJ
