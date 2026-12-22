@@ -143,13 +143,13 @@ void upd(S&s){
   pops(s);
 }
 // ---- moving
-static thread_local set<int> bmov,btar,contested,into,extending; static thread_local bool bypist=false;
+static thread_local set<int> bmov,btar,contested,into,extending;
 void noburn(){bmov.clear();btar.clear();}
 bool diesk(const S&s,int a){return s.p[a]!=NO||s.h[a]==PRISM||lampy(s.c[a]);}
 bool burns(const S&s,int a){return s.c[a]!=KIL&&(s.h[a]==NO||s.h[a]==PRISM);} // everything but kill blocks and junctions
 bool fight(S&s,int a,int o){ // true: something burned, o isn't pushed
-  if(live(s,o)&&burns(s,a)){bmov.insert(a);if(diesk(s,a))btar.insert(o);return true;}
-  if(s.c[a]==KIL&&(live(s,a)||bypist)&&burns(s,o)){btar.insert(o);if(diesk(s,o))bmov.insert(a);return true;}
+  if(live(s,o)&&burns(s,a)){bmov.insert(a);if(diesk(s,a)||s.c[a]==TEL)btar.insert(o);return true;}
+  if(live(s,a)&&burns(s,o)){btar.insert(o);if(diesk(s,o))bmov.insert(a);return true;}
   return false;}
 int front(const S&s,int b){int d=s.p[b],q=step(b,d);if(ext(s,b)&&q>=0)q=step(q,d);return q;}
 bool stick(const S&s,int a,int b){
@@ -172,7 +172,7 @@ bool stick(const S&s,int a,int b){
 vector<int> cells(const S&s,int a){vector<int> v{a};if(s.p[a]!=NO&&ext(s,a))v.push_back(step(a,s.p[a]));return v;}
 // _push_group: walking = Nano (or a belt rider) pushes; shove = a piston head pushes Nano
 vector<int> group(S&s,int start,int d,bool shove,bool walking){
-  noburn();bypist=false; vector<int> g{isp_(start)?start:anchor(s,start)};
+  noburn(); vector<int> g{isp_(start)?start:anchor(s,start)};
   for(size_t k=0;k<g.size();k++){int a=g[k];vector<int> cs;
     if(isp_(a))cs.push_back(s.pls[-2-a]);
     else{ if(s.bed[a]||s.c[a]==TOG)return{}; if(!shove&&s.h[a]!=NO&&s.h[a]!=PRISM)return{};
@@ -208,7 +208,7 @@ void mv(S&s,const vector<int>&g,int d){
   noburn();}
 // ---- pistons
 vector<int> pcluster(S&s,int start,int d,int skip,bool away,bool&small){
-  noburn();bypist=true;small=false; map<int,int> sp; vector<int> g{panchor(s,start)}; if(at(s,start))g.push_back(pt(pch(s,start)));
+  noburn();small=false; map<int,int> sp; vector<int> g{panchor(s,start)}; if(at(s,start))g.push_back(pt(pch(s,start)));
   for(size_t k=0;k<g.size();k++){int a=g[k];
     if(isp_(a)){int t=step(s.pls[-2-a],d);if(t<0)return{};int o=anchor(s,t);if(o!=NO&&o==skip)return{};if(at(s,t)){if(!HAS(g,pt(pch(s,t))))g.push_back(pt(pch(s,t)));continue;}if(o!=NO&&s.c[o]==KIL)continue;if(o!=NO&&!HAS(g,o))g.push_back(o);continue;}
     if(s.c[a]==SML)small=true; bool pl=away&&sp.count(a);
@@ -250,7 +250,7 @@ bool tick(S&s){
             if(!lets(s,a,to)&&!HAS(g,to))return false;
             if(at(s,to)&&s.c[a]!=KIL)return false;
             int o=anchor(s,to);if(o!=NO&&(o==b||!HAS(g,o))){if(o!=b&&fight(s,a,o))continue;return false;}}return true;};
-        noburn();bypist=true;vector<int> g{anchor(s,f)};bool bad=false;
+        noburn();vector<int> g{anchor(s,f)};bool bad=false;
         for(size_t k=0;k<g.size()&&!bad;k++){int a=g[k];if(s.bed[a]){bad=true;break;}for(int c:cells(s,a))for(int z=0;z<4;z++){int n=step(c,z);if(n<0)continue;if(togp(s,a)&&offt(s,n)&&!offree(s,n))bad=true;int o=panchor(s,n);if(o!=NO&&o!=b&&!HAS(g,o)&&stick(s,a,o))g.push_back(o);}}
         if(!bad&&can(g))mv(s,g,d^1);
         else{int a=anchor(s,f);if(colr(s.c[a])&&!contested.count(s.id[a])){vector<int> o{a};if(can(o))mv(s,o,d^1);}}}

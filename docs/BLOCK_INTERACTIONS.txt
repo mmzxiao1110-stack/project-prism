@@ -113,7 +113,8 @@ PUSHING
 BURNING  (kill blocks)
   - A kill block chain is LIVE while any block of it touches an ON junction.
     A live one destroys (burns) any burnable piece that would share its cell.
-    A kill block a piston drives into a piece burns it even while off.
+    An off one burns nothing: moved into a piece (by a piston too), it
+    pushes it like any block.
   - Burn: player (pops), prism, black, red, blue, small, power, grey, green
     slime, teleport, null, Blinker, Switch, Index, off belt, on toggle,
     piston. Never burn: kill blocks, junctions.
@@ -436,8 +437,8 @@ Prism + Index
   The prism arriving on a watched side flips the Index.
 Prism + Kill block
   Burns on a live kill block and takes that kill block with it. A belt
-  won't carry it into one (it just waits). A kill block a piston drives
-  into it burns it even while off.
+  won't carry it into one (it just waits). An off kill block a piston
+  drives into it just pushes it.
 Prism + Conveyor belt
   Rides running belts on E [P2]. An off belt is a block that can push it.
 Prism + Toggle block
@@ -786,7 +787,8 @@ Teleport + Switch
 Teleport + Index
   Landing on a watched side flips the Index (passing through doesn't).
 Teleport + Kill block
-  Zooming into a live kill block breaks both (they pop) [T8]. An off kill
+  Pushed into a live kill block, touching it or from any distance, both
+  break (they pop) [T8]. An off kill
   block is stepped over: the zoom goes on past it, or stops in front of it
   if the cell beyond is taken.
 Teleport + Conveyor belt
@@ -940,8 +942,8 @@ Kill + Toggle block
   go onto off toggles.
 Kill + Piston
   Kill blocks stick to a piston's front face; pistons push and pull whole
-  chains. A kill block a piston drives into a piece burns it even while
-  off. A piston burns on a live kill block (kill dies).
+  chains. Driven into a piece, a live one burns it and an off one pushes
+  it. A piston burns on a live kill block (kill dies).
 Kill + Black junction
   The black junction never makes kill blocks live.
 Kill + Red junction

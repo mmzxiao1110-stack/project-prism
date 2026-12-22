@@ -2222,7 +2222,8 @@ const OV_ZOOM := 0.42         # the zoomed out map: 3 x 3 levels on screen
 const OV_TIME := 0.42         # seconds: zooming between the 9 and the 1
 const OV_BAR := 2.4           # how much thicker the bars are, zoomed out
 var _ov_focus := false        # zoomed out map: zoomed in on one level (E once)
-var _ov_blur := 1.0           # the edge blur, less of it zoomed out (so the outer levels show)
+const OV_BLUR := 1.0          # how strong the edge blur is, zoomed out (1 = as much as zoomed in)
+var _ov_blur := 1.0           # ... and right now, partway through a zoom
 var _pv_tween: Tween
 var _pv_bars := {}   # node -> its LevelBar on the previews
 var _codes := {}     # map id -> {level id: "map.level" code name}
@@ -2640,7 +2641,7 @@ func _pv_apply(cam: Vector2, at: Vector2, z: float) -> void:
 	for i in _pv_bars:
 		if is_instance_valid(_pv_bars[i]):
 			(_pv_bars[i] as LevelBar).bold = bold
-	var ob := remap(clampf(z, OV_ZOOM, 1.0), OV_ZOOM, 1.0, 0.2, 1.0)
+	var ob := remap(clampf(z, OV_ZOOM, 1.0), OV_ZOOM, 1.0, OV_BLUR, 1.0)
 	if not is_equal_approx(ob, _ov_blur):
 		_ov_blur = ob
 		if _pv_blur != null:
@@ -2649,9 +2650,10 @@ func _pv_apply(cam: Vector2, at: Vector2, z: float) -> void:
 			_pv_blur.visible = bs > 0.001
 
 
-## The map's zoom at rest: 1 level a screen, or (zoomed out map) 3 x 3.
+## The map's zoom at rest: 1 level a screen, or (zoomed out map) 3 x 3. A
+## map's start and end pages are never zoomed out.
 func _pv_rest_zoom() -> float:
-	return OV_ZOOM if overview and not _ov_focus else 1.0
+	return OV_ZOOM if overview and not _ov_focus and not _on_gate_page() else 1.0
 
 
 ## Whether the level you're on shows its stats (never on the zoomed out map).

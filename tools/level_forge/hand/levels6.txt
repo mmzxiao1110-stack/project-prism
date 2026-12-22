@@ -3,7 +3,7 @@
 | drill the wall first, then send the teleport block through the hole
 JkkPb1kkkkJ
 kkkkkDkkkkk
-kkkkkKkkkkk
+kkkkkKWrPkk
 .t...k..kkk
 .kkkkJkSkkk
 .kPr1kkPkkk
@@ -34,7 +34,7 @@ JkkkkkkkkJ
 JkkkkkkkkJ
 kkkPrWkkkk
 kkkSJDkkkk
-kkk.kKkkkk
+kkk.kKWrPk
 @....k.*kk
 JkkkJkkkkJ
 = u05 Lean on It
@@ -79,7 +79,7 @@ JkkkkkkkkkkJ
 .Jk.kkkkkk
 .Pr.rWkkkk
 .kJkkDkkkk
-.kkkkKkkkk
+.kkkkKWrPk
 @....k.*kk
 JkkkJkkkkJ
 = u10 Royal Tour
@@ -136,7 +136,7 @@ XkkSkkkkk
 .kkrkkkkk
 .kk2kkkkk
 .kkDkkkkk
-.kkKkkkkk
+.kkKWrPkk
 @..k.*kkk
 JkkJkkkkJ
 & 1 1 >
@@ -215,7 +215,7 @@ JkkkkkkkkkkJ
 .kkk.kkkKkk
 .kPr.rWkKkk
 .JkkkkDkKkk
-.kkkkkKkKkk
+.kkPrWKkKkk
 @.....k.K*k
 JkkkkkJkkkJ
 = u24 Plumbing
@@ -358,8 +358,8 @@ JkkkkkkkkkkkkkJ
 .JkrrrrPkkk
 .kk1Jk2kkkk
 .D.....kkkk
-.kkKkkKkkkk
-.JkPkkrPkkk
+.rWKkkKWrPk
+.PkPkkrPkkk
 .kk>kkrkkkk
 .kk>kkWkkkk
 @..>..f*kkk
@@ -384,7 +384,7 @@ JkkkkkkkJ
 .kkk.kkkKkk>kk
 .kPr.rWkKkk>kk
 .JkkkkDkKkk>kk
-.kkkkkKkKkk>kk
+.kkPrWKkKkk>kk
 @.....k.K..>*k
 JkkkkkJkkkkkkJ
 = u40 Summit

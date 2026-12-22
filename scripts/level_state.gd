@@ -135,7 +135,6 @@ var _kill_on := PackedByteArray()
 var _burn_movers := {}   # pieces that burn instead of moving (they moved into a live kill block)
 var _burn_targets := {}  # pieces a live kill block moves into, burned before the move
 var _kill_player := false
-var _by_piston := false  # the move being worked out is a piston's (push or pull)
 var color_map := PackedInt32Array()
 var floor_map := PackedInt32Array()  # EMPTY, or a conveyor belt (its direction)
 var floor_id := PackedInt32Array()   # entity id of a belt lying on the floor, kept for when it stands up
@@ -718,7 +717,6 @@ func _life_room(j: int) -> bool:
 ## or the board edge.
 func _push_group(start: int, d: int, push_player: bool) -> Array[int]:
 	_reset_contest()
-	_by_piston = false
 	var group: Array[int] = [start if is_ptok(start) else anchor(start)]
 	var k := 0
 	while k < group.size():
@@ -2052,13 +2050,11 @@ func _reset_contest() -> void:
 
 ## Piece `a` is about to move into the cell of piece `o`. While a kill block is
 ## on, that's a contest: whichever of them isn't the kill block burns, if the
-## burn table says so. A kill block a piston drives into a piece burns it even
-## while the kill block is off. Otherwise it's an ordinary push.
+## burn table says so. Otherwise (an off kill block too) it's an ordinary push.
 func _contest(a: int, o: int) -> int:
 	if kill_live(o) and burns_piece(a):
 		return CONTEST_BURN_MOVER
-	# A kill block a piston drives into a piece burns it even while it's off.
-	if color_map[a] == KILL and (kill_live(a) or _by_piston) and burns_piece(o):
+	if kill_live(a) and burns_piece(o):
 		return CONTEST_BURN_TARGET
 	return CONTEST_NONE
 
@@ -2071,7 +2067,9 @@ func _resolve_contest(a: int, o: int) -> bool:
 	match _contest(a, o):
 		CONTEST_BURN_MOVER:   # a moved into a live kill block (o)
 			_burn_movers[a] = true
-			if kill_dies.get(burn_kind(a), false):
+			# A teleport block always takes the kill block with it, from right
+			# next to it just like from afar (_zoom).
+			if color_map[a] == TELEPORT or kill_dies.get(burn_kind(a), false):
 				_burn_targets[o] = true
 			return true
 		CONTEST_BURN_TARGET:  # a live kill block (a) moved into o
@@ -3005,7 +3003,6 @@ func _special_sticks(a: int, b: int) -> bool:
 var _push_saw_small := false
 func _push_cluster(start: int, d: int, skip: int, breakaway := false) -> Array[int]:
 	_reset_contest()
-	_by_piston = true
 	_push_saw_small = false
 	var small_pushed := {}   # piece -> 1 touched by the small block, 2 further ahead
 	var group: Array[int] = [_panchor(start)]
@@ -3096,7 +3093,6 @@ func _push_cluster(start: int, d: int, skip: int, breakaway := false) -> Array[i
 ## sticky clusters like this on retraction. Empty if any piece in it can't move.
 func _cluster(start: int, skip: int) -> Array[int]:
 	_reset_contest()
-	_by_piston = true
 	var group: Array[int] = [anchor(start)]
 	var k := 0
 	while k < group.size():

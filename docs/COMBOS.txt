@@ -77,8 +77,8 @@ FIRE
 
 8. Two for one   [R]
    A power block pushed into a lit kill block burns, and takes that kill
-   block with it. A null, a Switch, a piston or the prism does the same.
-   Everything else (small, teleport, black, red, grey) burns for
+   block with it. A null, a Switch, a piston, a teleport or the prism does
+   the same. Everything else (small, black, red, grey) burns for
    nothing.
       @PKWrP      .@.WrP
       ......      ......
@@ -334,9 +334,8 @@ WHAT THIS MEANS FOR BUILDING LEVELS
   - A machine must be out of reach. Put the battery and the wire in the
     outer row, the Switch in the row below it, and walls beside both;
     otherwise Nano pushes the machine apart.
-  - Bombs that open fences are P, X, S, B, I, pistons and the prism.
-    Crates and teleports only burn, unless a belt or a piston carries
-    them in.
+  - Bombs that open fences are P, X, S, B, I, pistons, teleports and the
+    prism. Crates only burn, unless a belt or a piston carries them in.
   - A battery in a hole needs glue. The glue needs a cell Nano can push
     from, so its shape is the puzzle.
   - Standing belts can be pushed too: end every belt line at a wall, and

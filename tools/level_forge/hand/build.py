@@ -1,6 +1,6 @@
 """A level set -> levels/campaign/<map>/<id>.json with solutions, each one
 replayed in the real game.  python3 build.py <godot> <set.txt> <map>
-(levels2.txt dream, levels3.txt forest, levels4.txt mono, levels5.txt farewell, levels6.txt summit, levels7.txt together, levels8.txt abyss)
+(levels2.txt dream, levels3.txt forest, levels4.txt mono, levels5.txt farewell, levels6.txt summit, levels7.txt together, levels8.txt abyss, levels9.txt haven)
 Map 8 is too deep for sim: deep solves it, 4 levels at a time (the fewest keys; the fewest pushes where that takes too long)."""
 import json, os, re, subprocess, sys, tempfile
 import lv
