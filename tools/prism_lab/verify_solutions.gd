@@ -20,7 +20,7 @@ func _init() -> void:
 		if not f.ends_with(".json"):
 			continue
 		var level := LevelData.load_file(folder.path_join(f))
-		var keys: String = level.get("solution", "")
+		var keys: String = str(level.get("solution", "")).replace(" ", "")
 		if keys == "":
 			print("%s: no stored solution" % f)
 			continue
