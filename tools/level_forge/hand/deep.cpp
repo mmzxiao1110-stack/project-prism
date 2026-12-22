@@ -89,7 +89,7 @@ struct Quo{ size_t states=0;bool big=false,broke=false;int win=-1,acts=0;string 
     {S t=s0;canon(t);string k=key(t);id[Deep::hs(k)]=0;nd.push_back({-1,(short)s0.pls[0],0,0});cur.push_back({0,k});}
     vector<u8> h0;vector<int> r0;vector<short> p0;
     while(cur.size()){nxt.clear();
-      for(auto&c:cur){S s=unkey(c.second);hotc(s,h0);flood(s,h0,s.pls[0],r0,p0);
+      for(auto&c:cur){S s=unkey(c.second);if(s.pls.size()!=1)continue;hotc(s,h0);flood(s,h0,s.pls[0],r0,p0);
         auto go=[&](int from,int m){S t=s;t.pls[0]=from;if(m==4){t.facing=-1;press(t);}else{vector<int> g;int k=walk(t,m,&g);if(!k)return;if(k==2)for(int a:g)if(!isp_(a)&&mach[a]&&code(s,a)==code0[a])broke=true;}
           if(t.dead||t.quirk)return;bool w=won(t);if(!w)canon(t);string k=key(t);u64 h=Deep::hs(k);auto it=id.find(h);if(it!=id.end())return;int v=nd.size();id[h]=v;nd.push_back({c.first,(short)from,(char)m,nd[c.first].cost+1});if(w){if(win<0)win=v;}else nxt.push_back({v,k});};
         for(int x:r0){for(int d=0;d<4;d++){int n=step(x,d);if(n<0)continue;if(!h0[x]&&!h0[n]&&!occ(s,n))continue;if((s.c[n]==BLK&&s.bed[n])||(s.h[n]!=NO&&s.h[n]!=PRISM))continue;go(x,d);if(broke){states=nd.size();return;}}
