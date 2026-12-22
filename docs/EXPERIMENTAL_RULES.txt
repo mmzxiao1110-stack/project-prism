@@ -257,8 +257,9 @@ T5  Sticks to nothing (pistons can push it, never pull it).
 T6  Burns on a live kill block. A small block a belt carries into it pushes
     it (it zooms off) and follows.
 T7  In free roam it stops at the edge of the current play area.
-T8  A kill block never stops it. Zooming into a live one, the teleport
-    block and that kill block both break (pop). An off kill block is
+T8  A kill block never stops it. Pushed into a live one, from right next
+    to it or from any distance, the teleport block and that kill block both
+    break (pop). An off kill block is
     stepped over: the zoom carries on past it (past a row of them too),
     or stops in front of it if the cell beyond is taken.
 
