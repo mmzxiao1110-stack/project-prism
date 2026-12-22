@@ -2650,9 +2650,10 @@ func _pv_apply(cam: Vector2, at: Vector2, z: float) -> void:
 			_pv_blur.visible = bs > 0.001
 
 
-## The map's zoom at rest: 1 level a screen, or (zoomed out map) 3 x 3.
+## The map's zoom at rest: 1 level a screen, or (zoomed out map) 3 x 3. A
+## map's start and end pages are never zoomed out.
 func _pv_rest_zoom() -> float:
-	return OV_ZOOM if overview and not _ov_focus else 1.0
+	return OV_ZOOM if overview and not _ov_focus and not _on_gate_page() else 1.0
 
 
 ## Whether the level you're on shows its stats (never on the zoomed out map).
