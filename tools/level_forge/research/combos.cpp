@@ -30,7 +30,11 @@ string evs(S s,const string&mv,set<string>&out,int&last){ // the effects, one la
       if(colr(s.c[i])&&s.id[i]==b.id[i]&&s.c[i]==b.c[i]&&mv[m]=='E')L("colour stays on E");}
     if(won(s)){L("wins");break;} if(s.dead)break;}
   return all;}
+#ifdef COMBOS_LIB
+int combos_main(int ac,char**av){
+#else
 int main(int ac,char**av){
+#endif
   int k=atoi(av[1]);double secs=atof(av[2]);mt19937 R(atoi(av[3]));
   add("grey",{"g"});add("grey2",{"gg"});add("slime",{"s"});add("teleport",{"t"});add("small",{"o"});add("black",{"k"});add("null",{"X"});add("kill",{"K"});add("kills",{"KKK"});add("toggle",{"f"});add("toggles",{"fff"});
   add("power",{"P"});add("prism",{"*"});add("Nano2",{"@"});add("wire",{"rr"});add("live wire",{"Prr"});add("signal",{"PrW"});add("red signal",{"Pr1"});add("piston",{"R"});add("arm",{"PrWR"});add("red arm",{"Pr1R"});add("junction",{"W"});add("red junction",{"1"});add("wall",{"kJ"});
@@ -50,4 +54,5 @@ int main(int ac,char**av){
         auto it=best.find(q);if(it==best.end()||(int)len<it->second.first){string o;S s0=s;for(int y=0;y<H;y++){for(int x=0;x<W;x++){int i=y*W+x;int c=code(s0,i);char h=PCH[c];if(c==30)h=s0.hd[i]<2?'-':'|';else if(c>=26)h="RLDU"[c-26];if(c>=10&&c<14)h="}{!~"[c-10];if(c==0&&s0.f[i]>=0)h=offt(s0,i)?'f':"><v^"[s0.f[i]];if(c==20&&live(s0,i))h='%';if(at(s0,i))h='@';o+=h;}o+='/';}best[q]={len,mv.substr(0,len)+" "+o};}}
   }
   fprintf(stderr,"%ld boards, %zu effects\n",n,best.size()); for(auto&b:best)printf("%d\t%s\t%d\t%s\n",num[b.first],b.first.c_str(),b.second.first,b.second.second.c_str());
+  return 0;
 }
