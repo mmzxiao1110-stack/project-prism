@@ -1,10 +1,20 @@
 """A level set -> levels/campaign/<map>/<id>.json with solutions, each one
 replayed in the real game.  python3 build.py <godot> <set.txt> <map>
-(levels2.txt dream, levels3.txt forest, levels4.txt mono, levels5.txt farewell, levels6.txt summit, levels7.txt together)"""
+(levels2.txt dream, levels3.txt forest, levels4.txt mono, levels5.txt farewell, levels6.txt summit, levels7.txt together, levels8.txt abyss)
+Map 8 is too deep for sim: deep solves it, 4 levels at a time (the fewest keys; the fewest pushes where that takes too long)."""
 import json, os, re, subprocess, sys, tempfile
 import lv
 here = os.path.dirname(os.path.abspath(__file__)); root = here + "/../../.."
-out = subprocess.run([here + "/sim", "check", sys.argv[2], "--quick", "--cap", "4000000"], capture_output=True, text=True).stdout
+if sys.argv[3] == "abyss":
+    from concurrent.futures import ThreadPoolExecutor
+    def one(i):
+        for how in (["--cap", "3000000"], ["--acts", "--cap", "300000"]):
+            o = subprocess.run([here + "/deep", sys.argv[2], i, "--jobs", "1"] + how, capture_output=True, text=True).stdout
+            if re.search(r"\n   [UDLRE]+\n", o) and "BREAKS" not in o: return o
+        return ""
+    with ThreadPoolExecutor(4) as ex: out = "".join(ex.map(one, [v["id"] for v in lv.read(sys.argv[2])]))
+else:
+    out = subprocess.run([here + "/sim", "check", sys.argv[2], "--quick", "--cap", "4000000"], capture_output=True, text=True).stdout
 sol = dict(re.findall(r"^== (\w+) .*\n   ([UDLRE]+)$", out, re.M))
 cases = []
 for v in lv.read(sys.argv[2]):

@@ -14,7 +14,9 @@ static int strayed(const L&l){auto w=[](char c){return c=='k'||c=='J';};int n=0;
 int lumps(const L&l){int n=0;auto w=[&](int x,int y){char c=l.rows[y][x];return c=='k'||c=='J';};for(int y=0;y+1<H;y++)for(int x=0;x+1<W;x++)n+=w(x,y)&&w(x+1,y)&&w(x,y+1)&&w(x+1,y+1);return n;}
 Ev eval(const L&l,size_t cap){Ev e;S s0=load0(l);machines(l,LOOSE);upd(s0);for(int i=0;i<N;i++)if(l.rows[i/W][i%W]=='k'&&!s0.bed[i])return e;
   S s=s0;settle(s);if(s.dead||won(s)||s.quirk)return e;struct{string path;size_t states;}d;int acts=0;
-  if(s.pls.size()==1){Quo z;z.run(s,cap,MACH);if(z.win<0||z.broke||z.path.empty()||z.path=="?")return e;d.path=z.path;d.states=z.states;acts=z.acts;}
+  if(s.pls.size()==1){Quo z;z.run(s,cap,MACH);if(z.win<0||z.broke||z.path.empty()||z.path=="?")return e;d.path=z.path;d.states=z.states;acts=z.acts;
+    bool col=false;for(auto&r:l.rows)for(char c:r)col|=c=='1'||c=='2'||c=='K'; // fewest actions isn't fewest keys: E or a step over dark fire can be a way round
+    if(col){Deep x;x.jobs=1;x.strict=true;x.run(s,cap,false);if(x.broke>=0)return e;if(x.win>=0&&x.path.size()&&x.path.size()<d.path.size()){d.path=x.path;}}}
   else{Deep x;x.jobs=1;x.strict=true;x.run(s,cap,false);if(x.win<0||x.path.empty())return e;d.path=x.path;d.states=x.states;}
 
   e.len=d.path.size();e.path=d.path;e.states=d.states;e.t=tale(s,d.path);int fill=0;for(auto&r:l.rows)for(char c:r)fill+=c=='k'||c=='J';
